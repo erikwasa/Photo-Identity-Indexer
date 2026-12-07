@@ -5,7 +5,7 @@ param(
     [string]$ExcludePrefix = "2024/",
     [ValidateRange(1, 500)]
     [int]$BatchSize = 500,
-    [string]$PlanPath = (Join-Path $PSScriptRoot "artifacts\exact-duplicate-prefix-cleanup-plan.json"),
+    [string]$PlanPath = (Join-Path $PSScriptRoot "..\..\artifacts\exact-duplicate-prefix-cleanup-plan.json"),
     [switch]$IncludeMissing,
     [switch]$Apply
 )

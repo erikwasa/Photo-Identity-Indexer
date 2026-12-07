@@ -5,7 +5,7 @@ WI-0163 dry-run reports can contain hundreds of photo-level proposals. Review th
 ## Summarize a dry run
 
 ~~~powershell
-.\review-metadata-enrichment.ps1 `
+.\scripts\ops\review-metadata-enrichment.ps1 `
   -Report .\artifacts\wi-0163-place-tier1-dry-run.json
 ~~~
 
@@ -24,7 +24,7 @@ Use `-SamplesPerRule 0` for summary only, or a larger value when a rule needs cl
 To approve every rule represented by the reviewed report:
 
 ~~~powershell
-.\review-metadata-enrichment.ps1 `
+.\scripts\ops\review-metadata-enrichment.ps1 `
   -Report .\artifacts\wi-0163-place-tier1-dry-run.json `
   -Rules .\metadata-place-rules-tier1.json `
   -ApproveAll `
@@ -34,7 +34,7 @@ To approve every rule represented by the reviewed report:
 To approve only selected rules, repeat `-ApproveRule` through an array:
 
 ~~~powershell
-.\review-metadata-enrichment.ps1 `
+.\scripts\ops\review-metadata-enrichment.ps1 `
   -Report .\artifacts\wi-0163-place-tier1-dry-run.json `
   -Rules .\metadata-place-rules-tier1.json `
   -ApproveRule @(

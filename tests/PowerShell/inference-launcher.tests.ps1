@@ -7,7 +7,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $launcher = Join-Path $repo "Start-PhotoIdentity.ps1"
-$reader = Join-Path $repo "Get-PhotoIdentityApprovedInference.ps1"
+$reader = Join-Path $repo "scripts\ops\Get-PhotoIdentityApprovedInference.ps1"
 $root = Join-Path ([IO.Path]::GetTempPath()) ("pi-inference-settings-" + [guid]::NewGuid().ToString("N"))
 $configPath = Join-Path $root "launcher.json"
 $envName = "PHOTOIDENTITY_INFERENCE_CONFIG_TEST_CONNECTION"

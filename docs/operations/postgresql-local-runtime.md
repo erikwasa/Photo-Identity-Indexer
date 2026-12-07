@@ -33,7 +33,7 @@ Podman WSL user-mode networking can still be useful for VPN/network compatibilit
 From the repository root:
 
 ~~~powershell
-./verify-postgres.ps1
+./scripts/db/verify-postgres.ps1
 ~~~
 
 The Windows application requires a stable localhost endpoint for PostgreSQL. The local Podman runtime does not configure PostgreSQL TLS or GSS encryption, so the supported local connection string explicitly disables both Npgsql negotiation modes. Npgsql defaults both SSL and GSS encryption to `Prefer`; explicit disable avoids a Windows/WSL relay timeout during the optional negotiation round trip while keeping this development/runtime boundary limited to the local machine. WSL normally forwards Linux-bound ports to Windows localhost. If the container is healthy but localhost is unreachable, the verifier now reports the active WSL networking mode, relevant `.wslconfig` settings and whether the Podman-machine IP itself is reachable. It does not silently use the machine IP because that address can change after WSL restart. For Photo Identity, a failing mirrored-networking setup should be changed to WSL NAT with `localhostForwarding=true`, followed by `wsl --shutdown` and a Podman-machine restart.
@@ -123,4 +123,4 @@ podman machine set --user-mode-networking=true
 podman machine start
 ~~~
 
-Then rerun `./verify-postgres.ps1`. Podman documents user-mode networking as the Windows/WSL option that relays guest traffic through a host-side user-space process; the WSL backend otherwise defaults to the standard WSL network path. Because WSL shares its kernel/networking across distributions, enabling this setting while the Podman machine is running can also affect other active WSL distributions; stop the Podman machine to restore the original WSL networking path.
+Then rerun `./scripts/db/verify-postgres.ps1`. Podman documents user-mode networking as the Windows/WSL option that relays guest traffic through a host-side user-space process; the WSL backend otherwise defaults to the standard WSL network path. Because WSL shares its kernel/networking across distributions, enabling this setting while the Podman machine is running can also affect other active WSL distributions; stop the Podman machine to restore the original WSL networking path.

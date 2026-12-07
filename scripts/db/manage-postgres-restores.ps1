@@ -25,7 +25,7 @@ if (-not [string]::IsNullOrWhiteSpace($RemoveDatabase)) {
 $script:podman = Get-Command podman -ErrorAction SilentlyContinue
 if ($null -eq $script:podman) { throw 'Podman is required.' }
 $script:containerId = $null
-Push-Location (Join-Path $PSScriptRoot 'deploy\postgres')
+Push-Location (Join-Path $PSScriptRoot '..\..\deploy\postgres')
 try {
     $script:containerId = (& $script:podman.Source compose ps -q postgres).Trim()
     if ([string]::IsNullOrWhiteSpace($script:containerId)) {

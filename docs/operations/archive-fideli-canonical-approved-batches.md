@@ -49,7 +49,7 @@ Run on Windows PowerShell 7.6, with the PR branch checked out:
 
 ```powershell
 pwsh -NoProfile -File '.\tests\PowerShell\archive-fideli-canonical-preview.tests.ps1'
-.\verify-postgres.ps1 -SkipContainerStart
+.\scripts\db\verify-postgres.ps1 -SkipContainerStart
 ```
 
 The synthetic test checks lowercase canonical selection, verified

@@ -2,7 +2,7 @@
 # OneDrive, production dumps or an operator's approved backup directory.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$tool = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'manage-postgres-backups.ps1'
+$tool = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'scripts\db\manage-postgres-backups.ps1'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('wi0209-backups-' + [Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root) | Out-Null
 $script:assertions = 0

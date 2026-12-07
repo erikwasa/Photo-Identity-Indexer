@@ -1,7 +1,7 @@
 # Source-free, Podman-free destructive-path guard checks for WI-0208.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'postgres-restore-lifecycle.ps1')
+. (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'scripts\db\postgres-restore-lifecycle.ps1')
 
 $script:validName = 'photoidentity_restore_20261031235500_abcdef'
 $script:validMarker = 'photoidentity-restore:v1:' + ('a' * 32) + ':' + ('b' * 64)

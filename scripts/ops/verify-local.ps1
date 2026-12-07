@@ -12,15 +12,15 @@ completed those checks for the same checkout can opt out of repeating them with
 -SkipBuild and -SkipTests.
 
 .EXAMPLE
-./verify-local.ps1 -InstallModels
+./scripts/ops/verify-local.ps1 -InstallModels
 
 .EXAMPLE
-./verify-local.ps1 `
+./scripts/ops/verify-local.ps1 `
   -Image "C:\PrivateVerification\normal.jpg","C:\PrivateVerification\pixel-rotated.jpg","C:\PrivateVerification\sample.png" `
   -UnsupportedImage "C:\PrivateVerification\sample.heic"
 
 .EXAMPLE
-./verify-local.ps1 `
+./scripts/ops/verify-local.ps1 `
   -Image @(
     "C:\PrivateVerification\normal.jpg"
     "C:\PrivateVerification\pixel-rotated.jpg"
@@ -29,7 +29,7 @@ completed those checks for the same checkout can opt out of repeating them with
   -UnsupportedImage "C:\PrivateVerification\sample.heic"
 
 .EXAMPLE
-./verify-local.ps1 `
+./scripts/ops/verify-local.ps1 `
   -SkipBuild `
   -SkipTests `
   -SkipModels `
@@ -71,7 +71,7 @@ if ($InstallModels -and $SkipModels) {
     throw "InstallModels and SkipModels cannot be used together."
 }
 
-$root = $PSScriptRoot
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $artifactDirectory = Join-Path $root ".artifacts/local-verification"
 $reportPath = Join-Path $artifactDirectory "verification-report.json"
 New-Item -ItemType Directory -Path $artifactDirectory -Force | Out-Null

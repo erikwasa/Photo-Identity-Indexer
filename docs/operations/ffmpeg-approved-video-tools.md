@@ -45,7 +45,7 @@ the SHA-256 does not cure this failure.
 6. Validate from the repository root without starting video processing:
 
 ~~~powershell
-$approved = .\Get-PhotoIdentityApprovedVideoTools.ps1
+$approved = .\scripts\video\Get-PhotoIdentityApprovedVideoTools.ps1
 & $approved.FfmpegPath -version | Select-Object -First 1
 & $approved.FfprobePath -version | Select-Object -First 1
 .\Start-PhotoIdentity.ps1 -ValidateConfigurationOnly
@@ -64,7 +64,7 @@ Use the approved persistent launcher configuration, **not** Get-Command,
 PATH, freshly calculated ad hoc hashes or old sample absolute paths:
 
 ~~~powershell
-$approved = .\Get-PhotoIdentityApprovedVideoTools.ps1
+$approved = .\scripts\video\Get-PhotoIdentityApprovedVideoTools.ps1
 $ffmpeg = $approved.FfmpegPath
 $ffmpegSha = $approved.FfmpegSha256
 $ffmpegHash = $approved.FfmpegSha256

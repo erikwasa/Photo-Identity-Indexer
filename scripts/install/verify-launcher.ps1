@@ -10,7 +10,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$repositoryRoot = $PSScriptRoot
+$repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $artifactRoot = Join-Path $repositoryRoot ".artifacts\launcher-verification"
 $publishPath = Join-Path $artifactRoot "app"
 $configurationPath = Join-Path $artifactRoot "launcher.json"

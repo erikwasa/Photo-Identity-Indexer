@@ -3,8 +3,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$verifier = Join-Path $root 'verify-postgres-backup-restore.ps1'
-$manager = Join-Path $root 'manage-postgres-restores.ps1'
+$verifier = Join-Path $root 'scripts\db\verify-postgres-backup-restore.ps1'
+$manager = Join-Path $root 'scripts\db\manage-postgres-restores.ps1'
 $global:MockPodman = Join-Path $PSScriptRoot 'fake-podman-restore.ps1'
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('wi0208-endtoend-' + [Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($temp) | Out-Null

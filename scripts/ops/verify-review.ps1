@@ -10,13 +10,13 @@ browser inspection. The script never changes a real catalogue and never creates
 firewall rules.
 
 .EXAMPLE
-./verify-review.ps1
+./scripts/ops/verify-review.ps1
 
 .EXAMPLE
-./verify-review.ps1 -Mode Smoke -Configuration Release
+./scripts/ops/verify-review.ps1 -Mode Smoke -Configuration Release
 
 .EXAMPLE
-./verify-review.ps1 -Mode Prepare -SkipBuild
+./scripts/ops/verify-review.ps1 -Mode Prepare -SkipBuild
 #>
 [CmdletBinding()]
 param(
@@ -42,7 +42,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$root = $PSScriptRoot
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $artifactDirectory = Join-Path $root ".artifacts/review-verification"
 $reportPath = Join-Path $artifactDirectory "verification-report.json"
 $stdoutPath = Join-Path $artifactDirectory "api.stdout.log"

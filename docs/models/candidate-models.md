@@ -54,7 +54,7 @@ Model files remain outside Git. Installation verifies exact byte size and SHA-25
 
 ```powershell
 ./models/install-models.ps1 -Id sface-2021dec-int8
-./verify-local.ps1
+./scripts/ops/verify-local.ps1
 ```
 
 Expected success signals:

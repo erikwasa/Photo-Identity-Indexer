@@ -1,13 +1,13 @@
 [CmdletBinding()]
 param(
-    [string]$EnvironmentPath = (Join-Path $PSScriptRoot "deploy\postgres\.env"),
+    [string]$EnvironmentPath = (Join-Path $PSScriptRoot "..\..\deploy\postgres\.env"),
     [switch]$SkipContainerStart
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$composeDirectory = Join-Path $PSScriptRoot "deploy\postgres"
+$composeDirectory = Join-Path $PSScriptRoot "..\..\deploy\postgres"
 $composePath = Join-Path $composeDirectory "compose.yaml"
 $environmentExamplePath = Join-Path $composeDirectory ".env.example"
 
@@ -169,7 +169,7 @@ function Invoke-LivePostgresTest {
             "Process")
 
         Write-Host "Building the Release solution before live PostgreSQL acceptance..."
-        & dotnet build (Join-Path $PSScriptRoot "PhotoIdentity.slnx") --configuration Release | Out-Host
+        & dotnet build (Join-Path $PSScriptRoot "..\..\PhotoIdentity.slnx") --configuration Release | Out-Host
         if ($LASTEXITCODE -ne 0) {
             return [int]$LASTEXITCODE
         }
@@ -177,13 +177,13 @@ function Invoke-LivePostgresTest {
         Write-Host "Running PostgreSQL persistence and video derivative maintenance acceptance..."
         # Keep this filter aligned with the required package-verification CI gate.
         # Video derivative maintenance tests exercise PostgreSQL despite their names.
-        & dotnet test (Join-Path $PSScriptRoot "tests\PhotoIdentity.Persistence.Tests\PhotoIdentity.Persistence.Tests.csproj") --configuration Release --no-build --filter "FullyQualifiedName~Postgres|FullyQualifiedName~VideoRegisteredDerivativeMaintenanceTests|FullyQualifiedName~VideoDerivativeRecoveryJanitorTests|FullyQualifiedName~VideoScopedOneShotControlTests|FullyQualifiedName~VideoDerivativePublicationTests" | Out-Host
+        & dotnet test (Join-Path $PSScriptRoot "..\..\tests\PhotoIdentity.Persistence.Tests\PhotoIdentity.Persistence.Tests.csproj") --configuration Release --no-build --filter "FullyQualifiedName~Postgres|FullyQualifiedName~VideoRegisteredDerivativeMaintenanceTests|FullyQualifiedName~VideoDerivativeRecoveryJanitorTests|FullyQualifiedName~VideoScopedOneShotControlTests|FullyQualifiedName~VideoDerivativePublicationTests" | Out-Host
         if ($LASTEXITCODE -ne 0) {
             return [int]$LASTEXITCODE
         }
 
         Write-Host "Running PostgreSQL runtime/composition and archive alias pilot acceptance..."
-        & dotnet test (Join-Path $PSScriptRoot "tests\PhotoIdentity.Integration.Tests\PhotoIdentity.Integration.Tests.csproj") --configuration Release --no-build --filter "FullyQualifiedName~PostgresRuntimeApplicationTests|FullyQualifiedName~CataloguePersistenceCompositionTests|FullyQualifiedName~DetectorRolloutCommandTests.Status_and_apply_use_only_selected_postgres_catalogue_when_live_postgres_is_configured|FullyQualifiedName~ArchiveCaseAliasPilotCommandTests" | Out-Host
+        & dotnet test (Join-Path $PSScriptRoot "..\..\tests\PhotoIdentity.Integration.Tests\PhotoIdentity.Integration.Tests.csproj") --configuration Release --no-build --filter "FullyQualifiedName~PostgresRuntimeApplicationTests|FullyQualifiedName~CataloguePersistenceCompositionTests|FullyQualifiedName~DetectorRolloutCommandTests.Status_and_apply_use_only_selected_postgres_catalogue_when_live_postgres_is_configured|FullyQualifiedName~ArchiveCaseAliasPilotCommandTests" | Out-Host
         return [int]$LASTEXITCODE
     }
     finally {
@@ -466,7 +466,7 @@ if (-not $localhostProtocol) {
             Write-Host "Direct Podman-machine PostgreSQL protocol check passed at $($directProtocolAddress):$hostPort."
         }
 
-        throw "PostgreSQL is authenticated and healthy inside the container, but the default Windows/WSL network path is not carrying the PostgreSQL protocol correctly. Podman user-mode networking is disabled. Run: podman machine stop; podman machine set --user-mode-networking=true; podman machine start. Then rerun verify-postgres.ps1."
+        throw "PostgreSQL is authenticated and healthy inside the container, but the default Windows/WSL network path is not carrying the PostgreSQL protocol correctly. Podman user-mode networking is disabled. Run: podman machine stop; podman machine set --user-mode-networking=true; podman machine start. Then rerun scripts/db/verify-postgres.ps1."
     }
 
     if ($null -ne $directProtocolAddress) {
@@ -500,7 +500,7 @@ if ($null -ne $directProtocolAddress) {
         }
 
         if ($userModeNetworking -eq "false") {
-            throw "The PostgreSQL acceptance suite succeeds through the Podman-machine address but fails through Windows localhost. Enable Podman WSL user-mode networking with: podman machine stop; podman machine set --user-mode-networking=true; podman machine start. Then rerun verify-postgres.ps1. Do not use the dynamic Podman-machine IP as the permanent application connection string."
+            throw "The PostgreSQL acceptance suite succeeds through the Podman-machine address but fails through Windows localhost. Enable Podman WSL user-mode networking with: podman machine stop; podman machine set --user-mode-networking=true; podman machine start. Then rerun scripts/db/verify-postgres.ps1. Do not use the dynamic Podman-machine IP as the permanent application connection string."
         }
 
         throw "The PostgreSQL acceptance suite succeeds through the Podman-machine address but fails through Windows localhost even though Podman reports user-mode networking=$userModeNetworking. Restart/update Podman and rerun verification; do not use the dynamic machine IP as permanent configuration."
