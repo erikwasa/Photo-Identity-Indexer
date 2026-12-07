@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$helper = Join-Path $repoRoot 'review-metadata-enrichment.ps1'
+$helper = Join-Path $repoRoot 'scripts\ops\review-metadata-enrichment.ps1'
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('photoidentity-wi0163-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempRoot | Out-Null
 

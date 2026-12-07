@@ -8,7 +8,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$composeDirectory = Join-Path $PSScriptRoot "deploy\postgres"
+$composeDirectory = Join-Path $PSScriptRoot "..\..\deploy\postgres"
 $podman = Get-Command podman -ErrorAction SilentlyContinue
 if ($null -eq $podman) {
     throw "Podman is required for PostgreSQL catalogue backup."
@@ -48,7 +48,7 @@ function Resolve-LauncherConfigurationPath {
         return (Resolve-Path -LiteralPath $candidate).Path
     }
 
-    $adjacent = Join-Path $PSScriptRoot "PhotoIdentity.launcher.json"
+    $adjacent = Join-Path $PSScriptRoot "..\..\PhotoIdentity.launcher.json"
     if (Test-Path -LiteralPath $adjacent -PathType Leaf) {
         return (Resolve-Path -LiteralPath $adjacent).Path
     }
@@ -201,7 +201,7 @@ $containerDumpPath = $null
 try {
     $containerId = (& $podman.Source compose ps -q postgres).Trim()
     if ([string]::IsNullOrWhiteSpace($containerId)) {
-        throw "The repository PostgreSQL service is not running. Run ./verify-postgres.ps1 first."
+        throw "The repository PostgreSQL service is not running. Run ./scripts/db/verify-postgres.ps1 first."
     }
 
     $catalogueDatabase = Resolve-CatalogueDatabase -ContainerId $containerId

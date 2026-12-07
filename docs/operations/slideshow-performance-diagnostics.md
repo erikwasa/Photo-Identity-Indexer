@@ -24,7 +24,7 @@ The normal API-family request timings continue to include HTTP response/streamin
 Start the normal PostgreSQL-authoritative application, identify a saved Smart Collection to measure, then run from the repository root:
 
 ```powershell
-.\measure-slideshow-performance.ps1 `
+.\scripts\measure\measure-slideshow-performance.ps1 `
     -CollectionId <smart-collection-guid>
 ```
 
@@ -45,7 +45,7 @@ Use `-SequenceItemCount` between 1 and 50 to change the bounded ordered sample a
 For a representative collection with at least ten photos:
 
 ```powershell
-.\measure-slideshow-performance.ps1 `
+.\scripts\measure\measure-slideshow-performance.ps1 `
     -CollectionId <smart-collection-guid> `
     -SequenceItemCount 10
 ```
@@ -59,7 +59,7 @@ Prepared-original probing is opt-in because preparation can request OneDrive hyd
 For a one-photo collection:
 
 ```powershell
-.\measure-slideshow-performance.ps1 `
+.\scripts\measure\measure-slideshow-performance.ps1 `
     -CollectionId <smart-collection-guid> `
     -IncludePreparedOriginals `
     -MaximumPreparationItems 1
@@ -118,7 +118,7 @@ The prefetch classification uses the slideshow's explicit in-memory prefetch sta
 Start the application normally and verify `/health`. On the Windows host, reset diagnostics:
 
 ```powershell
-.\measure-slideshow-browser-performance.ps1 -Reset
+.\scripts\measure\measure-slideshow-browser-performance.ps1 -Reset
 ```
 
 On the supported phone/browser:
@@ -133,7 +133,7 @@ On the supported phone/browser:
 Back on Windows, capture the report:
 
 ```powershell
-.\measure-slideshow-browser-performance.ps1
+.\scripts\measure\measure-slideshow-browser-performance.ps1
 ```
 
 The JSON goes under the current user's temporary `PhotoIdentity\slideshow-performance` directory unless `-OutputPath` is supplied. It contains the browser timing/prefetch evidence plus the server-side `collection-viewer-preview-open`, `original-verification-hash`, `api-collection-request` and `api-slideshow-request` stages and aggregate original hash-read statistics from the same diagnostics generation.

@@ -12,15 +12,15 @@
     environment before relying on it as your only recovery option.
 
 .EXAMPLE
-    .\backup-postgres-catalogue-improved.ps1 `
+    .\scripts\db\backup-postgres-catalogue-improved.ps1 `
         -DatabaseName 'photoidentity_main' `
         -CopyToOneDrive
 
 .EXAMPLE
-    .\backup-postgres-catalogue-improved.ps1 -ConfigurationPath '.\PhotoIdentity.launcher.json'
+    .\scripts\db\backup-postgres-catalogue-improved.ps1 -ConfigurationPath '.\PhotoIdentity.launcher.json'
 
 .EXAMPLE
-    .\backup-postgres-catalogue-improved.ps1 `
+    .\scripts\db\backup-postgres-catalogue-improved.ps1 `
         -DatabaseName 'photoidentity_main' `
         -OutputPath 'D:\Backups\photoidentity.dump' -CopyToOneDrive
 #>
@@ -139,7 +139,7 @@ function Invoke-PodmanBinary {
 # potentially stale, hardcoded container name. Explicit override is retained.
 function Resolve-PostgresContainer {
     if (-not [string]::IsNullOrWhiteSpace($ContainerName)) { return $ContainerName }
-    $composeDirectory = Join-Path $PSScriptRoot 'deploy\\postgres'
+    $composeDirectory = Join-Path $PSScriptRoot '..\..\deploy\postgres'
     if (-not (Test-Path -LiteralPath $composeDirectory -PathType Container)) {
         throw 'PostgreSQL Compose directory is missing.'
     }
@@ -213,7 +213,7 @@ function Resolve-LauncherConfigurationPath {
         return (Resolve-Path -LiteralPath $candidate).Path
     }
     $candidates = @(
-        (Join-Path $PSScriptRoot 'PhotoIdentity.launcher.json'),
+        (Join-Path $PSScriptRoot '..\..\PhotoIdentity.launcher.json'),
         (Join-Path $env:LOCALAPPDATA 'PhotoIdentity\launcher.json')
     )
     foreach ($candidate in $candidates) {

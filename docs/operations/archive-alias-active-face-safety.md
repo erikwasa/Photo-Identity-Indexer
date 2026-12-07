@@ -48,7 +48,7 @@ not deleted, and restoration reopens the normal active workflows.
 Use PowerShell 7.6 on Windows:
 
 ~~~powershell
-.\verify-postgres.ps1 -SkipContainerStart
+.\scripts\db\verify-postgres.ps1 -SkipContainerStart
 ~~~
 
 The existing disposable-database retirement service integration test

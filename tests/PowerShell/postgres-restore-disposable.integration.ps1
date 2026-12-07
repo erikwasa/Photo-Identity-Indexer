@@ -71,33 +71,33 @@ try {
         Pop-Location
     }
 
-    & (Join-Path $root 'backup-postgres-catalogue.ps1') -DatabaseName $sourceDb -OutputPath $backupPath
+    & (Join-Path $root 'scripts\db\backup-postgres-catalogue.ps1') -DatabaseName $sourceDb -OutputPath $backupPath
     Assert-Test (Test-Path -LiteralPath $backupPath -PathType Leaf) 'synthetic backup was not created'
 
-    & (Join-Path $root 'verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped
+    & (Join-Path $root 'scripts\db\verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped
     $report = Get-TestReport
     Assert-Test ($report.passed -and $report.cleanupStatus -eq 'removed' -and -not $report.cleanupRequired) 'successful restore not removed'
-    $inventory = @(& (Join-Path $root 'manage-postgres-restores.ps1'))
+    $inventory = @(& (Join-Path $root 'scripts\db\manage-postgres-restores.ps1'))
     Assert-Test (@($inventory | Where-Object Name -eq $report.verificationDatabase).Count -eq 0) 'successful restore still exists'
     Assert-Test (Test-Path -LiteralPath "$backupPath.json" -PathType Leaf) 'backup hash report disappeared'
     Write-Host 'PASS: successful isolated restore removed, backup preserved.'
 
-    & (Join-Path $root 'verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped -RetainRestoredDatabase
+    & (Join-Path $root 'scripts\db\verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped -RetainRestoredDatabase
     $report = Get-TestReport
     Assert-Test ($report.passed -and $report.cleanupStatus -eq 'retained') 'explicit retain failed'
     $retainedName = $report.verificationDatabase
 
     $duplicateRejected = $false
-    try { & (Join-Path $root 'verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped }
+    try { & (Join-Path $root 'scripts\db\verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped }
     catch { $duplicateRejected = $true }
     Assert-Test $duplicateRejected 'same-backup unsafe retry was not refused'
 
-    & (Join-Path $root 'verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped -VerificationDatabaseName $retainedName -ResumeRestoredDatabase
+    & (Join-Path $root 'scripts\db\verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped -VerificationDatabaseName $retainedName -ResumeRestoredDatabase
     $report = Get-TestReport
     Assert-Test ($report.passed -and $report.cleanupStatus -eq 'retained') 'read-only resume removed its copy'
 
-    & (Join-Path $root 'manage-postgres-restores.ps1') -RemoveDatabase $report.verificationDatabase -ExpectedMarker $report.restoreOwnershipMarker -ProductionDatabaseName $sourceDb -ConfirmRemoval
-    $inventory = @(& (Join-Path $root 'manage-postgres-restores.ps1'))
+    & (Join-Path $root 'scripts\db\manage-postgres-restores.ps1') -RemoveDatabase $report.verificationDatabase -ExpectedMarker $report.restoreOwnershipMarker -ProductionDatabaseName $sourceDb -ConfirmRemoval
+    $inventory = @(& (Join-Path $root 'scripts\db\manage-postgres-restores.ps1'))
     Assert-Test (@($inventory | Where-Object Name -eq $retainedName).Count -eq 0) 'confirmed removal failed'
     Write-Host 'PASS: retain/resume/duplicate protection/confirmed cleanup.'
 
@@ -111,14 +111,14 @@ try {
         Pop-Location
     }
     $comparisonRejected = $false
-    try { & (Join-Path $root 'verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped }
+    try { & (Join-Path $root 'scripts\db\verify-postgres-backup-restore.ps1') -BackupPath $backupPath -ApplicationStopped }
     catch { $comparisonRejected = $true }
     Assert-Test $comparisonRejected 'deliberate comparison mismatch did not fail'
     $report = Get-TestReport
     Assert-Test (-not $report.passed -and $report.cleanupStatus -eq 'retained-failure') 'failed comparison was not retained'
-    $inventory = @(& (Join-Path $root 'manage-postgres-restores.ps1'))
+    $inventory = @(& (Join-Path $root 'scripts\db\manage-postgres-restores.ps1'))
     Assert-Test (@($inventory | Where-Object Name -eq $report.verificationDatabase).Count -eq 1) 'failed copy missing from inventory'
-    & (Join-Path $root 'manage-postgres-restores.ps1') -RemoveDatabase $report.verificationDatabase -ExpectedMarker $report.restoreOwnershipMarker -ProductionDatabaseName $sourceDb -ConfirmRemoval
+    & (Join-Path $root 'scripts\db\manage-postgres-restores.ps1') -RemoveDatabase $report.verificationDatabase -ExpectedMarker $report.restoreOwnershipMarker -ProductionDatabaseName $sourceDb -ConfirmRemoval
     Write-Host 'PASS: comparison failure retained for diagnosis and exact-name cleanup.'
 }
 finally {

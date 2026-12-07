@@ -51,7 +51,7 @@ Install one model explicitly:
 Verify the local installation:
 
 ```powershell
-./verify-local.ps1
+./scripts/ops/verify-local.ps1
 ```
 
 Expected success signals:

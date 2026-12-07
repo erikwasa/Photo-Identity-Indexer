@@ -22,7 +22,7 @@ MSI/MSIX packaging is not required for this milestone. A ZIP/folder package keep
 From the repository root:
 
 ```powershell
-./Package-PhotoIdentity.ps1 -Configuration Release
+./scripts/install/Package-PhotoIdentity.ps1 -Configuration Release
 ```
 
 The default outputs are:
@@ -169,7 +169,7 @@ To check it after an upgrade: start the new package against the same catalogue, 
 Automated package verification is:
 
 ```powershell
-./verify-package.ps1 -Configuration Release
+./scripts/install/verify-package.ps1 -Configuration Release
 ```
 
 It uses disposable local application data and a dedicated loopback port. The verification:

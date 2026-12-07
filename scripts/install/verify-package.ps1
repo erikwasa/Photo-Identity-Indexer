@@ -9,14 +9,14 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$repositoryRoot = $PSScriptRoot
+$repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $artifactRoot = Join-Path $repositoryRoot ".artifacts\package-verification"
 $packageOutputRoot = Join-Path $artifactRoot "packages"
 $installV1 = Join-Path $artifactRoot "install-v1"
 $installV2 = Join-Path $artifactRoot "install-v2"
 $localAppData = Join-Path $artifactRoot "localappdata"
 $archiveRoot = Join-Path $artifactRoot "archive-source"
-$packageScript = Join-Path $repositoryRoot "Package-PhotoIdentity.ps1"
+$packageScript = Join-Path $PSScriptRoot "Package-PhotoIdentity.ps1"
 $packageZip = Join-Path $packageOutputRoot "PhotoIdentity-win-x64.zip"
 $url = "http://127.0.0.1:$Port"
 $postgresEnvironmentName = "PHOTOIDENTITY_PACKAGE_VERIFICATION_POSTGRES_CONNECTION"

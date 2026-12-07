@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-$sqlPath = Join-Path $PSScriptRoot "tools\postgres-gallery-plan.sql"
+$sqlPath = Join-Path $PSScriptRoot "..\..\tools\postgres-gallery-plan.sql"
 if (-not (Test-Path -LiteralPath $sqlPath -PathType Leaf)) {
     throw "PostgreSQL gallery plan SQL was not found."
 }

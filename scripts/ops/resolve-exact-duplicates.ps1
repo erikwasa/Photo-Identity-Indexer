@@ -9,7 +9,7 @@ param(
     [ValidateRange(1, 500)]
     [int]$BatchSize = 500,
 
-    [string]$PlanPath = (Join-Path $PSScriptRoot "artifacts\exact-duplicate-resolution-plan.json"),
+    [string]$PlanPath = (Join-Path $PSScriptRoot "..\..\artifacts\exact-duplicate-resolution-plan.json"),
 
     # By default, missing source copies are not submitted for exclusion.
     [switch]$IncludeMissing,

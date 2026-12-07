@@ -10,8 +10,8 @@ if ([string]::IsNullOrWhiteSpace($ConfigurationPath)) {
     if (-not [string]::IsNullOrWhiteSpace($env:PHOTOIDENTITY_LAUNCHER_CONFIG)) {
         $ConfigurationPath = $env:PHOTOIDENTITY_LAUNCHER_CONFIG
     }
-    elseif (Test-Path -LiteralPath (Join-Path $PSScriptRoot "PhotoIdentity.launcher.json")) {
-        $ConfigurationPath = Join-Path $PSScriptRoot "PhotoIdentity.launcher.json"
+    elseif (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\PhotoIdentity.launcher.json")) {
+        $ConfigurationPath = Join-Path $PSScriptRoot "..\..\PhotoIdentity.launcher.json"
     }
     elseif (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
         $ConfigurationPath = Join-Path $env:LOCALAPPDATA "PhotoIdentity\launcher.json"

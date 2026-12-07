@@ -53,7 +53,7 @@ For a repeat check from the repository root:
 ```powershell
 $launcherPath = Join-Path $env:LOCALAPPDATA "PhotoIdentity\launcher.json"
 .\Start-PhotoIdentity.ps1 -ConfigurationPath $launcherPath -ValidateConfigurationOnly
-$verified = .\Get-PhotoIdentityApprovedInference.ps1 -ConfigurationPath $launcherPath -VerifyOllama
+$verified = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1 -ConfigurationPath $launcherPath -VerifyOllama
 $verified.OllamaVerified   # Expected: True while the approved bridge is running
 ```
 
@@ -122,12 +122,12 @@ port **11434**; the historical October bridge procedure used **11435**) in
 From the repository root, after approving and entering hashes:
 
 ```powershell
-$inference = .\Get-PhotoIdentityApprovedInference.ps1
+$inference = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1
 # Offline: verifies local CLIP model/vocabulary/merges bytes and configured
 # Ollama identity format; does not send a request or start the app.
 
 # Only when the local Ollama instance or explicitly authorized bridge is up:
-$inference = .\Get-PhotoIdentityApprovedInference.ps1 -VerifyOllama
+$inference = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1 -VerifyOllama
 # Makes GET /api/tags at a loopback origin; verifies the installed model
 # against the approval. No image, video, caption or original is sent.
 
@@ -153,7 +153,7 @@ hydrate online-only media, download model files, or contact Azure. Its
 
 ```powershell
 # Upstream address retrieval does not require installed CLIP or Ollama.
-$inference = .\Get-PhotoIdentityApprovedInference.ps1 -AzureUpstreamOnly
+$inference = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1 -AzureUpstreamOnly
 if (-not $inference.AzureOllamaUpstreamUrl) {
     throw "No operator-authorized Azure upstream was configured."
 }
@@ -183,8 +183,8 @@ validation, Azure ingress restrictions and separate scale controls.
    is running, its model inventory:
 
    ```powershell
-   $inference = .\Get-PhotoIdentityApprovedInference.ps1
-   $verified = .\Get-PhotoIdentityApprovedInference.ps1 -VerifyOllama
+   $inference = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1
+   $verified = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1 -VerifyOllama
    $verified.OllamaVerified
    ```
 

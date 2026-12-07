@@ -35,7 +35,7 @@ no PostgreSQL migration, no deletions or automatic cleanup.
 From Windows PowerShell 7.6 in the PR branch:
 
 ~~~powershell
-.\verify-postgres.ps1 -SkipContainerStart
+.\scripts\db\verify-postgres.ps1 -SkipContainerStart
 ~~~
 
 The integration tests cover old exact-key reuse, simultaneous photo

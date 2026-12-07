@@ -42,10 +42,12 @@ From the repository root:
 ```powershell
 ./build.ps1
 ./test.ps1
-./verify-local.ps1 -InstallModels
-./verify-review.ps1 -Mode Smoke -Configuration Release
-./verify-postgres.ps1
+./scripts/ops/verify-local.ps1 -InstallModels
+./scripts/ops/verify-review.ps1 -Mode Smoke -Configuration Release
+./scripts/db/verify-postgres.ps1
 ```
+
+[scripts/README.md](scripts/README.md) lists every operator script and whether it is safe to run.
 
 ## Supported production workflow
 

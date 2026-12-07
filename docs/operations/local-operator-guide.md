@@ -42,15 +42,15 @@ From the repository root:
 ```powershell
 ./build.ps1
 ./test.ps1
-./verify-local.ps1 -InstallModels
+./scripts/ops/verify-local.ps1 -InstallModels
 ./models/install-models.ps1 -Id centerface-2019-fp32
-./verify-review.ps1 -Mode Smoke -Configuration Release
+./scripts/ops/verify-review.ps1 -Mode Smoke -Configuration Release
 ```
 
 PostgreSQL-specific live acceptance is available through:
 
 ```powershell
-./verify-postgres.ps1
+./scripts/db/verify-postgres.ps1
 ```
 
 The permanent archive analysis profile is governed separately from generic evaluation defaults. Use the currently accepted values recorded by the bounded archive/detector work items rather than inventing production settings.
@@ -99,7 +99,7 @@ PostgreSQL is unconditional: `PhotoIdentity__CatalogueProvider` and `PhotoIdenti
 Normal operation uses the self-contained `win-x64` operator package. Build it with:
 
 ```powershell
-./Package-PhotoIdentity.ps1 -Configuration Release
+./scripts/install/Package-PhotoIdentity.ps1 -Configuration Release
 ```
 
 The default ZIP is:
