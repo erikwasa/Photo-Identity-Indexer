@@ -16,8 +16,7 @@ Switches named in brackets are what turns a dry run into a write.
 
 | Script | What it does | Safety |
 | --- | --- | --- |
-| `db/backup-postgres-catalogue.ps1` | `pg_dump` of one catalogue database to a dump plus a SHA-256 manifest. | read-only (reads the catalogue, writes the dump) |
-| `db/backup-postgres-catalogue-improved.ps1` | Streams `pg_dump` to a Windows file, checks free space, verifies the archive with `pg_restore` and can copy it to OneDrive. | read-only (reads the catalogue, writes the dump) |
+| `db/backup-postgres-catalogue.ps1` | Streams `pg_dump` of one catalogue database to a Windows file with a SHA-256 manifest. It checks free space, verifies the archive with `pg_restore` and can copy it to OneDrive (`-CopyToOneDrive`). | read-only (reads the catalogue, writes the dump) |
 | `db/manage-postgres-backups.ps1` | Inventories backups. It can also register pre-change backups, set the recovery checkpoint, and remove superseded or pre-change dumps. | read-only; deletes backup files with [`-RemovePreChange`/`-RemoveSuperseded` + `-ConfirmRemoval`] |
 | `db/manage-postgres-restores.ps1` | Lists restore-verification databases and removes one that the restore verifier owns. | read-only; writes DB with [`-RemoveDatabase` + `-ConfirmRemoval`] |
 | `db/postgres-restore-lifecycle.ps1` | Shared helpers for restore-copy ownership and cleanup. Dot-sourced by the two scripts above it; not run directly. | n/a (library) |

@@ -3,7 +3,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$scriptPath = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'scripts\db\backup-postgres-catalogue-improved.ps1'
+$scriptPath = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'scripts\db\backup-postgres-catalogue.ps1'
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('photoidentity-stream-backup-test-' + [Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($temp) | Out-Null
 $script:checks = 0
@@ -35,6 +35,23 @@ try {
         $match = @($functions | Where-Object Name -eq $name)
         Check ($match.Count -eq 1) "exactly one helper named $name"
         . ([scriptblock]::Create($match[0].Extent.Text))
+    }
+
+    # Contract used by /db-backup, the restore verifier, backup retention and the CLI checks.
+    $parameters = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+    foreach ($name in @('DatabaseName', 'OutputPath', 'ConfigurationPath')) {
+        Check ($parameters -contains $name) "parameter -$name is kept"
+    }
+    $report = @($ast.FindAll({
+        param($node)
+        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left.Extent.Text -eq '$report'
+    }, $true))
+    Check ($report.Count -eq 1) 'exactly one backup manifest'
+    $reportKeys = @($report[0].Right.FindAll({ param($node) $node -is [System.Management.Automation.Language.HashtableAst] }, $true)[0].KeyValuePairs |
+        ForEach-Object { $_.Item1.Extent.Text })
+    foreach ($key in @('capturedAtUtc', 'sourceDatabase', 'databaseSelectionSource', 'backupPath', 'backupBytes', 'backupSha256', 'format')) {
+        Check ($reportKeys -contains $key) "manifest field $key is kept"
     }
 
     Check ((Quote-WindowsArgument '') -ceq '""') 'empty native argument'

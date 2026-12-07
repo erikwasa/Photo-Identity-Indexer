@@ -68,7 +68,10 @@ Use the repository backup wrapper rather than copying the Podman volume or Postg
 .\scripts\db\backup-postgres-catalogue.ps1
 ```
 
-If multiple migrated/rehearsal databases remain in the server, select the accepted production authority explicitly:
+Without `-DatabaseName` the script backs up the database named in the launcher configuration
+(`-ConfigurationPath`, `PHOTOIDENTITY_LAUNCHER_CONFIG`, the repository's `PhotoIdentity.launcher.json` or
+`%LOCALAPPDATA%\PhotoIdentity\launcher.json`). If none is found it refuses to start; it never guesses among the
+databases on the server. To select the accepted production authority explicitly:
 
 ```powershell
 .\scripts\db\backup-postgres-catalogue.ps1 -DatabaseName <production-database-name>
@@ -76,17 +79,10 @@ If multiple migrated/rehearsal databases remain in the server, select the accept
 
 Do not inspect PostgreSQL's physical data files to decide which database is production. Database names and server activity are the supported operational level; PostgreSQL's internal relation files and OID directories are not a safe authority-identification mechanism.
 
-### Windows streaming backup (avoids Podman dump staging)
+### How the backup works
 
-To back up the confirmed production catalogue without writing a temporary dump into
-the Podman virtual disk, use the streaming wrapper:
-
-```powershell
-.\scripts\db\backup-postgres-catalogue-improved.ps1 `
-    -DatabaseName 'photoidentity_main'
-```
-
-The script discovers the running PostgreSQL container through this checkout's
+The backup streams `pg_dump` output straight to a Windows file, so no temporary dump is written into the
+Podman virtual disk. The script discovers the running PostgreSQL container through this checkout's
 `deploy/postgres` Compose service. Use `-ContainerName` only when intentionally
 targeting a different already-verified container. It refuses missing catalogue
 markers, existing backup/report paths, and a OneDrive destination identical to
@@ -105,12 +101,12 @@ and SHA-256-check the remote bytes before treating it as an independent recovery
 checkpoint; see [backup-file retention](#operator-managed-backup-file-retention-wi0209).
 The `.dump` contains private data and is not encrypted by the script.
 
-The streaming wrapper checks the complete PostgreSQL custom-archive decode,
+The backup checks the complete PostgreSQL custom-archive decode,
 SHA-256 and (if requested) the local copy's digest. **It does not perform a
 real database restore.** Its manifest explicitly says
 `restoreTestPerformed=false`. To qualify as a protected recovery checkpoint,
 stop Photo Identity *before* taking the backup and keep it stopped while running
-the isolated restore verifier below. Unlike streaming, that full verifier still
+the isolated restore verifier below. Unlike the backup, that full verifier still
 stages the dump in Podman and creates a temporary restored database; reserve
 approximately another full database's worth of Podman storage. A normal live
 `pg_dump` is transactionally consistent if a full row-count comparison is not
@@ -122,7 +118,7 @@ Synthetic Windows tests (no Podman or production data):
 pwsh -NoProfile -File .\tests\PowerShell\postgres-streaming-backup.tests.ps1
 ```
 
-The currently maintained streamed-backup implementation is a supervised
+The streamed backup is a supervised
 operator path until a real Windows/Podman backup and restore acceptance run
 has been recorded. Interrupted runs may leave an exact
 `*.dump.partial-<guid>` file; inspect the specific file before removing it.
