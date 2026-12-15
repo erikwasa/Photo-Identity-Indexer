@@ -1,0 +1,62 @@
+using PhotoIdentity.Cli;
+using Xunit;
+
+namespace PhotoIdentity_Integration_Tests;
+
+/// <summary>Pins which commands the CLI dispatches and lists in its help.</summary>
+public sealed class CliCommandSurfaceTests
+{
+    [Theory]
+    [InlineData("archive alias-bulk")]
+    [InlineData("archive alias-pilot")]
+    [InlineData("archive proxy measure")]
+    [InlineData("bundle process")]
+    [InlineData("decode")]
+    [InlineData("evaluate")]
+    [InlineData("inspect")]
+    [InlineData("metadata enrich")]
+    [InlineData("narration evaluate")]
+    [InlineData("rollout start")]
+    [InlineData("rollout resume")]
+    [InlineData("rollout status")]
+    [InlineData("rollout apply")]
+    [InlineData("video compatibility local-candidates")]
+    [InlineData("video compatibility local-check")]
+    [InlineData("video compatibility real-evaluate")]
+    [InlineData("video compatibility survey")]
+    [InlineData("video derivatives maintain")]
+    [InlineData("video derivatives recover")]
+    [InlineData("video derivatives requeue")]
+    [InlineData("video derivatives retention-plan")]
+    [InlineData("video faces selected-one-shot")]
+    [InlineData("video frames audit")]
+    [InlineData("video frames registered-proxy-pilot")]
+    [InlineData("video frames scratch-recover")]
+    [InlineData("video frames selected-one-shot")]
+    [InlineData("video ingest")]
+    [InlineData("video jobs status")]
+    [InlineData("video metadata refresh")]
+    [InlineData("video one-shot environment")]
+    [InlineData("video one-shot run")]
+    [InlineData("video one-shot source-proof")]
+    [InlineData("video onedrive preflight")]
+    [InlineData("video pilot")]
+    [InlineData("video posters")]
+    [InlineData("video posters-cleanup")]
+    [InlineData("video posters-from-proxies")]
+    [InlineData("video scratch-cleanup")]
+    [InlineData("video synthetic-proxy-pilot")]
+    public async Task Supported_command_is_listed_and_rejects_unknown_options_itself(string command)
+    {
+        using StringWriter help = new();
+        Assert.Equal(0, await Program.RunAsync(["help"], help, TextWriter.Null));
+        Assert.Contains(help.ToString().Split('\n'), line =>
+            $"{line.TrimEnd()} ".StartsWith($"  {command} ", StringComparison.Ordinal));
+
+        using StringWriter error = new();
+        string[] args = [.. command.Split(' '), "--no-such-option", "value"];
+        Assert.Equal(2, await Program.RunAsync(args, TextWriter.Null, error));
+        // The command's own parser answered, not the unknown-command fallback.
+        Assert.StartsWith("error: ", error.ToString(), StringComparison.Ordinal);
+    }
+}
