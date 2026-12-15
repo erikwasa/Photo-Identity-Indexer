@@ -54,11 +54,6 @@ public static class Program
                         VideoMetadataRefreshOptions.Parse(args.Skip(3).ToArray()),
                         output, cancellationToken),
                 "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "assess-photo-load" =>
-                    await VideoPhotoLoadEvidenceCommandRunner.RunAsync(
-                        VideoPhotoLoadEvidenceOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
                     args[1] == "one-shot" && args[2] == "source-proof" =>
                     await VideoOneShotSourceProofCommandRunner.RunAsync(
                         VideoOneShotSourceProofOptions.Parse(args.Skip(3).ToArray()),
@@ -92,16 +87,6 @@ public static class Program
                     args[1] == "compatibility" && args[2] == "real-evaluate" =>
                     await VideoRec709RealSourcePilotCommandRunner.RunAsync(
                         VideoRec709RealSourcePilotOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "candidates" =>
-                    await VideoOneShotCandidatesCommandRunner.RunAsync(
-                        VideoOneShotCandidatesOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "enqueue" =>
-                    await VideoSelectedEnqueueCommandRunner.RunAsync(
-                        VideoSelectedEnqueueOptions.Parse(args.Skip(3).ToArray()),
                         output, cancellationToken),
                 "video" when args.Length > 2 &&
                     args[1] == "one-shot" && args[2] == "run" =>
@@ -279,12 +264,6 @@ public static class Program
                                      (dry run by default; one current, SHA-256
                                       verified local revision, fill only NULL
                                       stream/device fields, append provenance)
-              video one-shot assess-photo-load --baseline-file ABS_JSON
-                                               --mixed-file ABS_JSON
-                                               --limits-file ABS_JSON
-                                               (offline numeric comparison;
-                                                no database, photo/video or tool IO;
-                                                never authorizes production)
               video one-shot source-proof --postgres-connection-env NAME --database DB
                                           --revision-id UUID [--read-local-bytes]
                                           [--require-rec709-fullrange-pixel-only]
@@ -331,16 +310,6 @@ public static class Program
                                         bounded full-range input and output probes,
                                         private unregistered review-proxy.mp4;
                                         never publishes or enqueues video jobs)
-              video one-shot candidates --postgres-connection-env NAME --database DB
-                                       [--limit COUNT (1..20)]
-                                       (read-only, UUID-only metadata shortlist;
-                                        no local file availability guarantee,
-                                        no media reads, hydration or queue writes)
-              video one-shot enqueue --postgres-connection-env NAME --database DB
-                                     --revision-id UUID --ffmpeg-sha256 HASH
-                                     [--apply]
-                                     (dry run; observes only local source status;
-                                      no media read, processing or lane enable)
               video one-shot run --postgres-connection-env NAME --database DB
                                  --job-id UUID --cache-root MARKED_PRIVATE_ROOT
                                  --ffmpeg ABS_EXE --ffmpeg-sha256 HASH
