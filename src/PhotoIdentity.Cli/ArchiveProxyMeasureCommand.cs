@@ -46,7 +46,6 @@ internal sealed record ArchiveProxyMeasureCommandOptions(
                     sourceRoot = Single(sourceRoot, value, option);
                     break;
                 case "--output":
-                case "--output-root":
                     outputRoot = Single(outputRoot, value, option);
                     break;
                 case "--profile":

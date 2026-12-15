@@ -64,7 +64,6 @@ internal sealed record DetectorRolloutCommandOptions(
                     postgresConnectionEnvironment = Single(postgresConnectionEnvironment, value, option);
                     break;
                 case "--run":
-                case "--run-id":
                     if (runId is not null)
                     {
                         throw new ArgumentException($"Option '{option}' may be supplied only once.");
@@ -79,7 +78,6 @@ internal sealed record DetectorRolloutCommandOptions(
                     revisionFile = Single(revisionFile, value, option);
                     break;
                 case "--output":
-                case "--output-root":
                     outputRoot = Single(outputRoot, value, option);
                     break;
                 case "--root":
