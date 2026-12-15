@@ -48,34 +48,6 @@ public static class Program
                     await ArchiveCaseAliasPilotCommandRunner.RunAsync(
                         ArchiveCaseAliasPilotOptions.Parse(args.Skip(2).ToArray()),
                         output, cancellationToken),
-                "catalogue" when args.Length > 1 && args[1] == "rehearse-v33" =>
-                    await VideoSchemaRehearsalCommandRunner.RunAsync(
-                        VideoSchemaRehearsalOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken, expectedRestoredSchemaVersion: 32),
-                "catalogue" when args.Length > 1 && args[1] == "rehearse-v34" =>
-                    await VideoSchemaRehearsalCommandRunner.RunAsync(
-                        VideoSchemaRehearsalOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken, expectedRestoredSchemaVersion: 33),
-                "catalogue" when args.Length > 1 && args[1] == "rehearse-v38" =>
-                    await VideoSchemaRehearsalCommandRunner.RunAsync(
-                        VideoSchemaRehearsalOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken, expectedRestoredSchemaVersion: 37),
-                "catalogue" when args.Length > 1 && args[1] == "rehearse-v39" =>
-                    await VideoSchemaRehearsalCommandRunner.RunAsync(
-                        VideoSchemaRehearsalOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken, expectedRestoredSchemaVersion: 38),
-                "catalogue" when args.Length > 1 && args[1] == "rehearse-v41" =>
-                    await VideoSchemaRehearsalCommandRunner.RunAsync(
-                        VideoSchemaRehearsalOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken, expectedRestoredSchemaVersion: 39),
-                "catalogue" when args.Length > 1 && args[1] == "rehearse-v40" =>
-                    await VideoSchemaRehearsalCommandRunner.RunAsync(
-                        VideoSchemaRehearsalOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken, expectedRestoredSchemaVersion: 39),
-                "catalogue" when args.Length > 1 && args[1] is "rehearse-v35" or "rehearse-v36" or "rehearse-v37" =>
-                    await VideoSchemaRehearsalCommandRunner.RunAsync(
-                        VideoSchemaRehearsalOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken, expectedRestoredSchemaVersion: 34),
                 "video" when args.Length > 2 &&
                     args[1] == "metadata" && args[2] == "refresh" =>
                     await VideoMetadataRefreshCommandRunner.RunAsync(
@@ -338,45 +310,6 @@ public static class Program
                                   (never deletes source files or database rows;
                                    approval uses full SHA-256; aborts on first
                                    stale DB conflict; keeps private JSONL receipts)
-
-              catalogue rehearse-v33 --postgres-connection-env NAME
-                                     --restore-report PATH
-                          (legacy v32 restore; applies v33 and the current v34)
-              catalogue rehearse-v34 --postgres-connection-env NAME
-                                     --restore-report PATH
-                          (verified v33 restore only; applies v34 job-queue schema)
-                          (both commands require a successful restore report and
-                           modify ONLY its matched local photoidentity_restore_* database)
-
-              catalogue rehearse-v38 --postgres-connection-env NAME
-                                     --restore-report ABSOLUTE_REPORT_PATH
-                                     (verified v37 isolated restore only;
-                                      apply through the current schema, check
-                                      retained counts/empty frame evidence)
-
-              catalogue rehearse-v41 --postgres-connection-env NAME
-                                     --restore-report ABSOLUTE_REPORT_PATH
-                                     (verified v39 restore only; apply both
-                                      v40 and v41, preserve table counts
-                                      and audit-table initialization)
-              catalogue rehearse-v40 --postgres-connection-env NAME
-                                     --restore-report ABSOLUTE_REPORT_PATH
-                                     (verified v39 isolated restore only;
-                                      apply nullable video metadata v40,
-                                      preserve every existing table row count)
-
-              catalogue rehearse-v39 --postgres-connection-env NAME
-                                     --restore-report ABSOLUTE_REPORT_PATH
-                                     (verified v38 isolated restore only;
-                                      apply v39, preserve counts, check empty
-                                      annotation tables and exclusion purge)
-
-              catalogue rehearse-v37 --postgres-connection-env NAME
-                                     --restore-report ABSOLUTE_REPORT_PATH
-                                     (v34 isolated restore: apply v35-v37,
-                                      verify control defaults and scoped fields)
-              catalogue rehearse-v35 / rehearse-v36
-                                     (legacy aliases; also apply through v37)
 
               video metadata refresh --enable-video --revision UUID
                                      --source-root ABS_LOCAL_ROOT --ffprobe ABS_EXE
