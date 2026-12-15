@@ -125,18 +125,9 @@ public static class Program
                     await VideoDerivativeRecoveryCommandRunner.RunAsync(
                         VideoDerivativeRecoveryOptions.Parse(args.Skip(3).ToArray()),
                         output, cancellationToken),
-                "video" when args.Length > 2 &&
-                    args[1] == "sandbox" && args[2] == "appcontainer-lab" =>
-                    await VideoAppContainerLabCommandRunner.RunAsync(
-                        VideoAppContainerLabOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
                 "video" when args.Length > 1 && args[1] == "synthetic-proxy-pilot" =>
                     await VideoSyntheticProxyPilotCommandRunner.RunAsync(
                         VideoSyntheticProxyPilotOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 1 && args[1] == "synthetic-frame-pilot" =>
-                    await VideoSyntheticFramePilotCommandRunner.RunAsync(
-                        VideoSyntheticFramePilotOptions.Parse(args.Skip(2).ToArray()),
                         output, cancellationToken),
                 "video" when args.Length > 2 && args[1] == "frames" && args[2] == "acceptance-harness" =>
                     await VideoFrameAcceptanceHarnessCommandRunner.RunAsync(
@@ -426,9 +417,6 @@ public static class Program
                                          unregistered opaque private output files;
                                          preserves every registered derivative)
 
-              video sandbox appcontainer-lab --scratch-root MARKED_TEMP_LAB [--apply]
-                                              (synthetic-only disposable Windows profile;
-                                               no database, originals or FFmpeg)
               video frames coverage --postgres-connection-env NAME --database DB
                                     --job-id FRAME_EVIDENCE_UUID
                                     --scene-boundaries-ms CUT1,CUT2,... | none
@@ -522,14 +510,6 @@ public static class Program
                   [--max-frames 1..4] [--query TEXT] [--apply]
                   (read-only one already-registered local proxy; actual
                    CLIP + loopback Ollama, no original/hydration/catalogue write)
-
-              video synthetic-frame-pilot --scratch-root TEMP_CHILD_ROOT
-                                          --ffmpeg ABSOLUTE_EXE --ffmpeg-sha256 HASH
-                                          [--apply]
-                                          (WI-0190 synthetic-only, dry-run default;
-                                           4 sampled JPEG frames each from 2 generated
-                                           portrait/landscape fixtures; no originals,
-                                           database or model inference)
 
               video synthetic-proxy-pilot --scratch-root TEMP_CHILD_ROOT
                                           --ffmpeg ABSOLUTE_EXE --ffmpeg-sha256 HASH
