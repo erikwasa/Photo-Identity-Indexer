@@ -138,9 +138,6 @@ try {
         throw "Review verification fixture preparation failed with exit code $LASTEXITCODE."
     }
     $manifest = ($manifestText -join [Environment]::NewLine) | ConvertFrom-Json
-    if ($null -eq $manifest.PSObject.Properties["DatabasePath"]) {
-        $manifest | Add-Member -NotePropertyName DatabasePath -NotePropertyValue $manifest.DatabaseName
-    }
 
     $notRunSmoke = [ordered]@{
         health = "not_run"

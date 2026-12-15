@@ -44,6 +44,14 @@ pwsh -NoProfile -File .\tests\PowerShell\postgres-streaming-backup.tests.ps1
 pwsh -NoProfile -File .\tests\PowerShell\claude-hooks.tests.ps1
 ~~~
 
+`review-smoke-privacy.tests.ps1` checks that the published review smoke test fails when a response
+contains the database name, the artifact directory or a private field. It uses synthetic strings
+only, starts no server or database, and runs in Windows CI:
+
+~~~powershell
+pwsh -NoProfile -File .\tests\PowerShell\review-smoke-privacy.tests.ps1
+~~~
+
 A real PostgreSQL backup, independently downloaded OneDrive copy and isolated
 restore still require the manual operator checks documented in
 [PostgreSQL production operations](../../docs/operations/postgresql-operations.md).

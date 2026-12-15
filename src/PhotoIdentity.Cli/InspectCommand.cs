@@ -205,7 +205,6 @@ internal sealed record InspectCommandOptions(
                     input = Single(input, value, option);
                     break;
                 case "--output":
-                case "--output-dir":
                     output = Single(output, value, option);
                     break;
                 case "--root":

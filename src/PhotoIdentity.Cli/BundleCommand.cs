@@ -33,15 +33,12 @@ internal sealed record BundleCommandOptions(
             switch (option)
             {
                 case "--job":
-                case "--job-bundle":
                     jobPath = Single(jobPath, value, option);
                     break;
                 case "--result":
-                case "--result-bundle":
                     resultPath = Single(resultPath, value, option);
                     break;
                 case "--work":
-                case "--working-dir":
                     workingDirectory = Single(workingDirectory, value, option);
                     break;
                 case "--root":

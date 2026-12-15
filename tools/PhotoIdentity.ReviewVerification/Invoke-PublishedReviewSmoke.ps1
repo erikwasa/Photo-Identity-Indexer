@@ -57,7 +57,7 @@ function Assert-PrivacyLimitedJson {
         [Parameter(Mandatory)] [string] $Description
     )
 
-    foreach ($privateValue in @($Manifest.DatabasePath, $Manifest.ArtifactDirectory)) {
+    foreach ($privateValue in @($Manifest.DatabaseName, $Manifest.ArtifactDirectory)) {
         if (-not [string]::IsNullOrWhiteSpace([string]$privateValue) -and
             $Content.IndexOf([string]$privateValue, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
             throw "$Description exposed a private verification path."

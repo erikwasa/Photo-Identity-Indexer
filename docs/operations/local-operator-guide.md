@@ -172,6 +172,8 @@ dotnet run --project src/PhotoIdentity.Cli -- --help
 
 Catalogue commands that require a database use a PostgreSQL connection string from an explicitly named environment variable. `bundle process` is database-free.
 
+[Video maintenance commands](video-maintenance-commands.md) covers the commands that repair or clean up proxies, posters, temporary video files and missing video metadata.
+
 ## 9. Back up and restore
 
 Use [PostgreSQL production operations](postgresql-operations.md) for routine logical backup, isolated restore verification, restart and upgrade procedures.
