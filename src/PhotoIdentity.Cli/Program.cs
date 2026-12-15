@@ -133,14 +133,6 @@ public static class Program
                     VideoFrameScratchRecoveryCommandRunner.Run(
                         VideoFrameScratchRecoveryOptions.Parse(args.Skip(3).ToArray()),
                         output),
-                "video" when args.Length > 2 && args[1] == "frames" && args[2] == "evaluate-live" =>
-                    await VideoFrameLiveRetrievalCommandRunner.RunAsync(
-                        VideoFrameLiveRetrievalOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 && args[1] == "frames" && args[2] == "evaluate-retrieval" =>
-                    await VideoFrameRetrievalEvaluationCommandRunner.RunAsync(
-                        VideoFrameRetrievalEvaluationOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
                 "video" when args.Length > 2 && args[1] == "frames" && args[2] == "audit" =>
                     await VideoFrameEvidenceAuditCommandRunner.RunAsync(
                         VideoFrameEvidenceAuditOptions.Parse(args.Skip(3).ToArray()),
@@ -219,16 +211,6 @@ public static class Program
                     DetectorRolloutCommandOptions.Parse(args.Skip(1).ToArray()),
                     output,
                     cancellationToken),
-                "semantic-tags" when args.Length > 1 && args[1] == "evaluate" =>
-                    await SemanticTagEvaluationCommandRunner.RunAsync(
-                        SemanticTagEvaluationCommandOptions.Parse(args.Skip(2).ToArray()),
-                        output,
-                        cancellationToken),
-                "image-embeddings" when args.Length > 1 && args[1] == "evaluate" =>
-                    await ImageEmbeddingEvaluationCommandRunner.RunAsync(
-                        ImageEmbeddingEvaluationCommandOptions.Parse(args.Skip(2).ToArray()),
-                        output,
-                        cancellationToken),
                 "narration" when args.Length > 1 && args[1] == "evaluate" =>
                     await NarrationEvaluationCommandRunner.RunAsync(
                         NarrationEvaluationCommandOptions.Parse(args.Skip(2).ToArray()),
@@ -407,21 +389,6 @@ public static class Program
                                            (dry-run by default; only stale owned
                                             orphan workspace children, never originals)
 
-              video frames evaluate-live --postgres-connection-env NAME --database DB
-                                         --judgments ABS_LOCAL_JSON
-                                         --clip-model ABS_LOCAL_ONNX --clip-model-sha256 HEX
-                                         --tokenizer-vocab ABS_LOCAL_JSON --tokenizer-vocab-sha256 HEX
-                                         --tokenizer-merges ABS_LOCAL_TXT --tokenizer-merges-sha256 HEX
-                                         [--frame-top-k 1..24] [--rank-k 1..32]
-                                         (local CLIP text inference + private v38 read-only
-                                          current evidence; numeric retrieval quality only)
-
-              video frames evaluate-retrieval --manifest ABS_LOCAL_JSON
-                                              [--frame-top-k 1..24] [--rank-k 1..32]
-                                              (private offline CLIP vector benchmark,
-                                               aggregate Hit/MRR/Recall/MAP/nDCG only;
-                                               no DB, media, models or network)
-
               video frames audit --postgres-connection-env NAME --database DB
                                  --job-id FRAME_EVIDENCE_JOB_UUID
                                  (read-only currentness/completeness and numeric storage
@@ -568,37 +535,6 @@ public static class Program
 
               metadata enrich --postgres-connection-env NAME --rules PATH
                               [--report PATH] [--apply]
-
-              semantic-tags evaluate --postgres-connection-env NAME
-                                     --collection COLLECTION_ID
-                                     --proxy-root DIR --proxy-profile ID
-                                     --model PATH
-                                     --tokenizer-vocab PATH
-                                     --tokenizer-merges PATH
-                                     --concept-vocabulary PATH
-                                     [--target-count COUNT]
-                                     [--moment-gap-minutes MINUTES]
-                                     [--max-candidates COUNT]
-                                     [--concepts-per-photo COUNT]
-                                     [--compare-originals COUNT]
-                                     [--report PATH]
-                                     [--review-output DIR]
-
-              image-embeddings evaluate --postgres-connection-env NAME
-                                        --collection COLLECTION_ID
-                                        --proxy-root DIR --proxy-profile ID
-                                        --model PATH
-                                        --tokenizer-vocab PATH
-                                        --tokenizer-merges PATH
-                                        --query TEXT [--query TEXT ...]
-                                        [--target-count COUNT]
-                                        [--moment-gap-minutes MINUTES]
-                                        [--max-candidates COUNT]
-                                        [--retrieval-count COUNT]
-                                        [--similar-seeds COUNT]
-                                        [--neighbors-per-seed COUNT]
-                                        [--report PATH]
-                                        [--review-output DIR]
 
               narration evaluate --postgres-connection-env NAME
                                  --collection COLLECTION_ID
