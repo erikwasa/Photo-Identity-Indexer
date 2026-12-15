@@ -391,6 +391,10 @@ jobs:
         shell: pwsh
         run: ./tests/PowerShell/claude-hooks.tests.ps1
 
+      - name: Verify review smoke private-value check
+        shell: pwsh
+        run: ./tests/PowerShell/review-smoke-privacy.tests.ps1
+
       - name: Verify WI-0209 PostgreSQL backup retention
         shell: pwsh
         run: |
