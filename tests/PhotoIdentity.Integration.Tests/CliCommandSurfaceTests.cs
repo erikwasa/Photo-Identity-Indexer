@@ -59,4 +59,44 @@ public sealed class CliCommandSurfaceTests
         // The command's own parser answered, not the unknown-command fallback.
         Assert.StartsWith("error: ", error.ToString(), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("catalogue rehearse-v41")]
+    [InlineData("image-embeddings evaluate")]
+    [InlineData("semantic-tags evaluate")]
+    [InlineData("video frames acceptance-harness")]
+    [InlineData("video frames acceptance-report")]
+    [InlineData("video frames coverage")]
+    [InlineData("video frames evaluate-live")]
+    [InlineData("video frames evaluate-retrieval")]
+    [InlineData("video frames interruption-audit")]
+    [InlineData("video one-shot assess-photo-load")]
+    [InlineData("video one-shot candidates")]
+    [InlineData("video one-shot enqueue")]
+    [InlineData("video sandbox appcontainer-lab")]
+    [InlineData("video synthetic-frame-pilot")]
+    public async Task Removed_command_is_unknown(string command)
+    {
+        using StringWriter error = new();
+        string[] args = command.Split(' ');
+        Assert.Equal(2, await Program.RunAsync(args, TextWriter.Null, error));
+        Assert.StartsWith($"Unknown command '{args[0]}'.", error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain($"  {command} ", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("bundle process", "--job-bundle")]
+    [InlineData("bundle process", "--result-bundle")]
+    [InlineData("bundle process", "--working-dir")]
+    [InlineData("archive proxy measure", "--output-root")]
+    [InlineData("inspect", "--output-dir")]
+    [InlineData("rollout start", "--output-root")]
+    [InlineData("rollout start", "--run-id")]
+    public async Task Removed_alias_is_an_unknown_option(string command, string alias)
+    {
+        using StringWriter error = new();
+        string[] args = [.. command.Split(' '), alias, "value"];
+        Assert.Equal(2, await Program.RunAsync(args, TextWriter.Null, error));
+        Assert.Matches($"^error: Unknown .*'{alias}'", error.ToString());
+    }
 }
