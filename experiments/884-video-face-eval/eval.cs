@@ -180,6 +180,8 @@ async Task EvaluateAsync(string split, string ffmpeg, string ffprobe, string mod
             detectedFacesPerVideoMaximum = results.Max(result => result.Detected),
             usableFacesPerVideoMaximum = results.Max(result => result.Faces.Count),
             detectedFacesPerFrameMaximum = results.Max(result => result.MostInOneFrame),
+            detectedFacesTotal = results.Sum(result => result.Detected),
+            videosWithoutUsableFaces = results.Count(result => result.Faces.Count == 0),
             longestEdgeMaximum = results.Max(result => result.LongestEdge),
             hdrVideos = results.Count(result => result.Hdr),
             facesFailed = results.Sum(result => result.FacesFailed),
@@ -513,7 +515,8 @@ sealed class FaceModels(YuNetFaceDetector detector, SFaceFaceEmbedder embedder) 
     {
         (ModelManifest yunet, string yunetFile) = await Load("yunet-2023mar-fp32.json");
         (ModelManifest sface, string sfaceFile) = await Load("sface-2021dec-fp32.json");
-        return new(new YuNetFaceDetector(yunet, yunetFile), new SFaceFaceEmbedder(sface, sfaceFile));
+        return new(new YuNetFaceDetector(yunet, yunetFile,
+            new YuNetDetectorOptions { ConfidenceThreshold = Face.MinimumConfidence }), new SFaceFaceEmbedder(sface, sfaceFile));
 
         async Task<(ModelManifest, string)> Load(string name)
         {
