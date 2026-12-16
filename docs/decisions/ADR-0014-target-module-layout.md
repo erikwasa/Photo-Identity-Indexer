@@ -1,7 +1,7 @@
 ---
 id: ADR-0014
 title: Split Core into feature modules, one at a time
-status: proposed
+status: accepted
 date: 2026-12-16
 supersedes: []
 superseded_by: []

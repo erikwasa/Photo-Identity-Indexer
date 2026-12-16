@@ -18,4 +18,4 @@ mark the old ADR superseded in its front matter, and add a row here.
 | [ADR-0011](ADR-0011-operator-authorized-caption-burst-bridge.md) | accepted | Operator-authorized remote caption bursts through a localhost bridge. |
 | [ADR-0012](ADR-0012-isolated-video-media-architecture.md) | accepted | Video is opt-in, revision-bound and isolated, using external FFmpeg. |
 | [ADR-0013](ADR-0013-optional-operator-controlled-remote-compute.md) | accepted | Local by default; optional inference on our own Azure apps, no unvetted third parties. |
-| [ADR-0014](ADR-0014-target-module-layout.md) | proposed | Split Core into feature modules, one at a time. |
+| [ADR-0014](ADR-0014-target-module-layout.md) | accepted | Split Core into feature modules, one at a time. |
