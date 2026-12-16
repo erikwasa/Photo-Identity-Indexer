@@ -1,6 +1,6 @@
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 /// <summary>
 /// One canonical photo revision considered for derived moment clustering.

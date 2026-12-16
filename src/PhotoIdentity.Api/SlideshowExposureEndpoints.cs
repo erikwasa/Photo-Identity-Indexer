@@ -1,5 +1,5 @@
 using System.Data.Common;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 
 namespace PhotoIdentity.Api;

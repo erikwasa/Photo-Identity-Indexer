@@ -1,5 +1,5 @@
 using PhotoIdentity.Api;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using Xunit;
 

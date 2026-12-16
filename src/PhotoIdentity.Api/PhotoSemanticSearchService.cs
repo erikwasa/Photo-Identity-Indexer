@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Imaging.OpenCv;

@@ -1,6 +1,6 @@
 using PhotoIdentity.Captioning;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Collections;
 using PhotoIdentity.Core.People;
 using PhotoIdentity.Core.Places;
 using PhotoIdentity.Core.Processing;

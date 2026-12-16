@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 public sealed class SmartCollectionNameConflictException : Exception
 {

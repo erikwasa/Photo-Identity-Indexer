@@ -1,6 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 
 namespace PhotoIdentity.Persistence.Postgres;

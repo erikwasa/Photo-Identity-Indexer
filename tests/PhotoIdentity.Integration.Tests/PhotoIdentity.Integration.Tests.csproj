@@ -20,6 +20,7 @@
     <ProjectReference Include="../../src/PhotoIdentity.Cli/PhotoIdentity.Cli.csproj" />
     <ProjectReference Include="../../tools/PhotoIdentity.PhotoQualityEvaluation/PhotoIdentity.PhotoQualityEvaluation.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
+    <ProjectReference Include="../../src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Imaging.OpenCv/PhotoIdentity.Imaging.OpenCv.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />

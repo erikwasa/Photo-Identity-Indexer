@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using Npgsql;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 
 namespace PhotoIdentity.Api;

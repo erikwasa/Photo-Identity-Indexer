@@ -1,6 +1,6 @@
 using System.Reflection;
 using PhotoIdentity.Api;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using Xunit;

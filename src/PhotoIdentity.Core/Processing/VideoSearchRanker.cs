@@ -1,5 +1,3 @@
-using PhotoIdentity.Core.Collections;
-
 namespace PhotoIdentity.Core.Processing;
 
 /// <summary>Published, already-authorized frame evidence; never a source-file or processing request.</summary>

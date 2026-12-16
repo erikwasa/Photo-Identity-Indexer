@@ -1,7 +1,7 @@
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 public sealed record SmartCollectionPhoto(
     AssetRevisionId RevisionId,

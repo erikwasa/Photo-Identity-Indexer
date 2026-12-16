@@ -1,7 +1,7 @@
 using System.Text;
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 public readonly record struct PhotoListCollectionId
 {
