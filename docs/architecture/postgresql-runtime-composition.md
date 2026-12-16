@@ -33,7 +33,7 @@ The PostgreSQL schema exposes indexes aligned with those predicates and history 
 
 ## Acceptance verification
 
-`verify-postgres.ps1` is the explicit live PostgreSQL acceptance entry point. It retains the Windows/Podman/WSL connectivity and PostgreSQL-protocol checks, exports `PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING` only for the child verification process, builds the Release solution, and runs live PostgreSQL persistence/runtime acceptance. The connection string is not printed.
+`verify-postgres.ps1` is the explicit live PostgreSQL acceptance entry point. It starts a disposable PostgreSQL container, exports `PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING` only for the child verification process, builds the Release solution, and runs live PostgreSQL persistence/runtime acceptance, then removes the container. It never uses the `deploy/postgres` service. The connection string is not printed.
 
 Normal CI additionally exercises disposable PostgreSQL integration databases, the published review verifier, Windows launcher/package verification, fast assemblies, and living-documentation validation/generation. WI-0148 established the PostgreSQL-only active test surface; WI-0149 requires the same gates to pass after the retired implementation and compatibility commands are removed.
 
