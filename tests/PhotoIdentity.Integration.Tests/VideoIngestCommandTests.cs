@@ -1,6 +1,7 @@
 using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -84,7 +85,7 @@ public sealed class VideoIngestCommandTests
         VideoPilotMetadata hlg = new(
             "mov,mp4", "hevc", "Main 10", "yuv420p10le", "arib-std-b67",
             "aac", 1920, 1080, -90, 42.5, "60000/1001", true, true);
-        var supported = VideoIngestCommandRunner.BuildInspection(revision, hlg, hash, when);
+        var supported = VideoSourceInspection.BuildInspection(revision, hlg, hash, when);
         Assert.Equal("supported", supported.InspectionStatus);
         Assert.Null(supported.UnsupportedReasonCode);
         Assert.Equal("hevc", supported.VideoCodec);
@@ -105,7 +106,7 @@ public sealed class VideoIngestCommandTests
             AverageFrameRate = "0/0", DurationSeconds = null,
             HasCreationTime = false, HasLocation = false
         };
-        var unsupported = VideoIngestCommandRunner.BuildInspection(revision, unknown, hash, when);
+        var unsupported = VideoSourceInspection.BuildInspection(revision, unknown, hash, when);
         Assert.Equal("unsupported", unsupported.InspectionStatus);
         Assert.Equal("unsupported_codec_or_profile", unsupported.UnsupportedReasonCode);
         Assert.Null(unsupported.AverageFrameRate);
@@ -128,7 +129,7 @@ public sealed class VideoIngestCommandTests
         var media = VideoPilotMetadataParser.Parse(json);
         var revision = AssetRevisionId.New();
         const string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        var evidence = VideoIngestCommandRunner.BuildInspection(
+        var evidence = VideoSourceInspection.BuildInspection(
             revision, media, hash, DateTimeOffset.UtcNow);
 
         Assert.Equal("supported", evidence.InspectionStatus);
@@ -155,7 +156,7 @@ public sealed class VideoIngestCommandTests
             AudioSampleRateHz = 44100,
             AudioChannelLayout = "mono"
         };
-        var evidence = VideoIngestCommandRunner.BuildInspection(
+        var evidence = VideoSourceInspection.BuildInspection(
             AssetRevisionId.New(), media, new string('a', 64), DateTimeOffset.UtcNow);
         Assert.Equal(12_500_000, evidence.VideoBitrateBps);
         Assert.Equal(1, evidence.AudioChannels);
@@ -176,12 +177,12 @@ public sealed class VideoIngestCommandTests
             SourceAsset asset = new(
                 new SourceAssetReference(SourceId.New(), "sample.mov"), "sample.mov",
                 "video/quicktime", 5, modified, AssetAvailability.Local);
-            Assert.True(VideoIngestCommandRunner.MatchesObservation(asset, file));
-            Assert.False(VideoIngestCommandRunner.MatchesObservation(
+            Assert.True(VideoSourceInspection.MatchesObservation(asset, file));
+            Assert.False(VideoSourceInspection.MatchesObservation(
                 new SourceAsset(asset.Reference, asset.RelativePath, asset.MediaType,
                     6, modified, asset.Availability), file));
             File.AppendAllText(path, "new data");
-            Assert.False(VideoIngestCommandRunner.MatchesObservation(asset, file));
+            Assert.False(VideoSourceInspection.MatchesObservation(asset, file));
         }
         finally
         {

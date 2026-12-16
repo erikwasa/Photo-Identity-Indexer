@@ -4,7 +4,6 @@
     <PackageReference Include="OpenCvSharp4.runtime.win" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../PhotoIdentity.Cli/PhotoIdentity.Cli.csproj" />
     <ProjectReference Include="../PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
     <ProjectReference Include="../PhotoIdentity.Imaging.OpenCv/PhotoIdentity.Imaging.OpenCv.csproj" />
@@ -12,6 +11,7 @@
     <ProjectReference Include="../PhotoIdentity.Recognition.Onnx/PhotoIdentity.Recognition.Onnx.csproj" />
     <ProjectReference Include="../PhotoIdentity.Source.Local/PhotoIdentity.Source.Local.csproj" />
     <ProjectReference Include="../PhotoIdentity.Source.OneDriveSync/PhotoIdentity.Source.OneDriveSync.csproj" />
+    <ProjectReference Include="../PhotoIdentity.VideoProcessing/PhotoIdentity.VideoProcessing.csproj" />
     <ProjectReference Include="../PhotoIdentity.Web/PhotoIdentity.Web.csproj" />
     <ProjectReference Include="../PhotoIdentity.Worker/PhotoIdentity.Worker.csproj" />
   </ItemGroup>

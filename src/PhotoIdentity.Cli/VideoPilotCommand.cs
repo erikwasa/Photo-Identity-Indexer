@@ -4,6 +4,7 @@ using System.Text.Json;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 
@@ -148,7 +149,7 @@ public static class VideoPilotCommandRunner
                 // Recheck just before launching the external tools; never pin or hydrate.
                 string path = videos.GetLocalPath(asset.Reference);
                 metadata = await tools.ProbeAsync(path, cancellationToken);
-                if (!IsSupported(metadata))
+                if (!VideoSourceInspection.IsSupported(metadata))
                 {
                     outcome = "unsupported_codec_or_profile";
                 }
@@ -166,18 +167,18 @@ public static class VideoPilotCommandRunner
                             hlgPreviewRoot, Guid.NewGuid().ToString("N") + ".jpg");
                         try
                         {
-                            if (!VideoIngestCommandRunner.MatchesObservation(
+                            if (!VideoSourceInspection.MatchesObservation(
                                     asset, new FileInfo(path)))
                                 throw new InvalidDataException(
                                     "HLG pilot source changed before rendering.");
                             await tools.RenderHlgPreviewAsync(path, tmp, cancellationToken);
                             if (await videos.GetAvailabilityAsync(asset.Reference, cancellationToken)
                                     != AssetAvailability.Local ||
-                                !VideoIngestCommandRunner.MatchesObservation(
+                                !VideoSourceInspection.MatchesObservation(
                                     asset, new FileInfo(path)))
                                 throw new InvalidDataException(
                                     "HLG pilot source changed while rendering.");
-                            _ = VideoPosterCommandRunner.ReadJpegDimensions(tmp);
+                            _ = VideoPosterJpeg.ReadJpegDimensions(tmp);
                             File.Move(tmp, hlgDestination, overwrite: true);
                             poster = relativeHlg.Replace('\\', '/');
                             outcome = "hlg_preview_created";
@@ -250,18 +251,12 @@ public static class VideoPilotCommandRunner
     }
 
     public static bool IsHlgPreviewCandidate(VideoPilotMetadata m) =>
-        IsSupported(m) &&
+        VideoSourceInspection.IsSupported(m) &&
         m.VideoCodec == "hevc" && m.Profile == "Main 10" &&
         m.PixelFormat == "yuv420p10le" &&
         m.ColorTransfer == "arib-std-b67" &&
         m.ColorPrimaries == "bt2020" &&
         m.ColorSpace == "bt2020nc";
-
-    public static bool IsSupported(VideoPilotMetadata m) =>
-        (m.VideoCodec == "h264" && m.Profile is ("Main" or "High") ||
-         m.VideoCodec == "hevc" && m.Profile is ("Main" or "Main 10")) &&
-        m.Width is > 0 and <= 8192 && m.Height is > 0 and <= 8192 &&
-        m.DurationSeconds is >= 0 and <= 600;
 
     private static void EnsureRealDirectory(string path)
     {

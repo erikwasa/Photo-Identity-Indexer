@@ -1,7 +1,7 @@
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Derivative-specific adapter boundary. Checkpoint 12 includes an unregistered

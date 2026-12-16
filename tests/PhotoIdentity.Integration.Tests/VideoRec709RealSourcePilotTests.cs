@@ -5,6 +5,7 @@ using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -144,7 +145,7 @@ public sealed class VideoRec709RealSourcePilotTests
         string input = Path.Combine(Path.GetTempPath(), "verified.mov");
         string scratch = Path.Combine(Path.GetTempPath(), "private-probe");
         IReadOnlyList<string> args =
-            VideoRec709RealSourcePilotCommandRunner.BuildInputProbeArgs(input, scratch);
+            VideoRec709FullRangeEvaluationProfile.BuildInputProbeArgs(input, scratch);
         Assert.Contains("-protocol_whitelist", args);
         Assert.Contains("file", args);
         Assert.Contains("-show_entries", args);
@@ -173,17 +174,17 @@ public sealed class VideoRec709RealSourcePilotTests
     [Fact]
     public void Output_must_preserve_display_orientation_audio_and_duration()
     {
-        Assert.True(VideoRec709RealSourcePilotCommandRunner.MatchesExpectedOutput(
+        Assert.True(VideoProxyOutputValidator.MatchesExpectedOutput(
             Inspection(0, 1920, 1080), new(720, 406, true, 3)));
-        Assert.True(VideoRec709RealSourcePilotCommandRunner.MatchesExpectedOutput(
+        Assert.True(VideoProxyOutputValidator.MatchesExpectedOutput(
             Inspection(90, 1920, 1080), new(406, 720, true, 3)));
-        Assert.True(VideoRec709RealSourcePilotCommandRunner.MatchesExpectedOutput(
+        Assert.True(VideoProxyOutputValidator.MatchesExpectedOutput(
             Inspection(0, 1080, 1920, audio: null), new(406, 720, false, 3)));
-        Assert.False(VideoRec709RealSourcePilotCommandRunner.MatchesExpectedOutput(
+        Assert.False(VideoProxyOutputValidator.MatchesExpectedOutput(
             Inspection(90, 1920, 1080), new(720, 406, true, 3)));
-        Assert.False(VideoRec709RealSourcePilotCommandRunner.MatchesExpectedOutput(
+        Assert.False(VideoProxyOutputValidator.MatchesExpectedOutput(
             Inspection(0, 1920, 1080), new(720, 406, false, 3)));
-        Assert.False(VideoRec709RealSourcePilotCommandRunner.MatchesExpectedOutput(
+        Assert.False(VideoProxyOutputValidator.MatchesExpectedOutput(
             Inspection(0, 1920, 1080), new(720, 406, true, 5)));
     }
 

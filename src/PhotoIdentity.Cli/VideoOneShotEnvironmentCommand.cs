@@ -131,9 +131,9 @@ public static class VideoOneShotEnvironmentCommandRunner
         string root = await VideoDerivativeCacheGuard.ValidateAsync(
             database, options.CacheRoot, token);
         VideoScratchCapacityGuard.EnsureCapacity(root, MaximumReservedBytes);
-        await VideoScopedOneShotCommandRunner.VerifyExecutableAsync(
+        await VideoToolDigestVerifier.VerifyExecutableAsync(
             options.Ffmpeg, options.FfmpegSha256, token);
-        await VideoScopedOneShotCommandRunner.VerifyExecutableAsync(
+        await VideoToolDigestVerifier.VerifyExecutableAsync(
             options.Ffprobe, options.FfprobeSha256, token);
 
         Write(output, passed: true, reasonCode: "preflight-only");

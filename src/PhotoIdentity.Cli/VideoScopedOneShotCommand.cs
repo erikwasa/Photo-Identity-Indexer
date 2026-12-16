@@ -1,9 +1,9 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Npgsql;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 
@@ -115,8 +115,8 @@ public static class VideoScopedOneShotCommandRunner
         }
 
         _ = await VideoDerivativeCacheGuard.ValidateAsync(database, options.CacheRoot, token);
-        await VerifyExecutableAsync(options.Ffmpeg, options.FfmpegSha256, token);
-        await VerifyExecutableAsync(options.Ffprobe, options.FfprobeSha256, token);
+        await VideoToolDigestVerifier.VerifyExecutableAsync(options.Ffmpeg, options.FfmpegSha256, token);
+        await VideoToolDigestVerifier.VerifyExecutableAsync(options.Ffprobe, options.FfprobeSha256, token);
 
         // All preflight information comes from the authoritative database.
         // Never include source names, private paths, hashes or footage details
@@ -208,20 +208,6 @@ public static class VideoScopedOneShotCommandRunner
             published ? "published" : cycle?.ReasonCode ?? "attempt-unavailable",
             published);
         return published ? 0 : 1;
-    }
-
-    internal static async Task VerifyExecutableAsync(
-        string path, string expectedSha256, CancellationToken token)
-    {
-        if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("Approved video tool is missing or linked.");
-        VideoDerivativeCacheGuard.AssertNoLinks(path);
-        await using FileStream input = new(path, FileMode.Open, FileAccess.Read,
-            FileShare.Read, 65536, FileOptions.SequentialScan);
-        string actual = Convert.ToHexString(await SHA256.HashDataAsync(input, token))
-            .ToLowerInvariant();
-        if (actual != expectedSha256)
-            throw new InvalidOperationException("Video trial tool digest was not approved.");
     }
 
     private static void Write(

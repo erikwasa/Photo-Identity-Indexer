@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Narrow first-party diagnostics for explicitly authorized native video-face

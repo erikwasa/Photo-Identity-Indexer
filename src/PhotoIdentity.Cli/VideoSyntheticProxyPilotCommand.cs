@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using PhotoIdentity.Core.Processing;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 

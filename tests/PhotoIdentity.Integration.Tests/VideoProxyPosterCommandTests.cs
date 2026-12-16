@@ -1,5 +1,6 @@
 using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -52,7 +53,7 @@ public sealed class VideoProxyPosterCommandTests
     [Fact]
     public void Renderer_reads_only_trusted_staged_local_mp4_and_outputs_one_jpeg()
     {
-        IReadOnlyList<string> args = VideoProxyPosterCommandRunner.BuildRenderArguments(
+        IReadOnlyList<string> args = VideoProxyPosterCreator.BuildRenderArguments(
             "C:\\derived\\verified.mp4", "C:\\derived\\poster.jpg", 20m);
         Assert.Equal("4.000", args[args.ToList().IndexOf("-ss") + 1]);
         Assert.Equal("C:\\derived\\verified.mp4", args[args.ToList().IndexOf("-i") + 1]);
@@ -66,19 +67,19 @@ public sealed class VideoProxyPosterCommandTests
         Assert.DoesNotContain("-filter_complex", args);
         Assert.DoesNotContain("http", args);
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            VideoProxyPosterCommandRunner.BuildRenderArguments("a.mp4", "b.jpg", 0));
+            VideoProxyPosterCreator.BuildRenderArguments("a.mp4", "b.jpg", 0));
     }
 
     [Fact]
     public void Independently_rejects_black_or_missing_brightness_evidence()
     {
         string synthetic = "[Parsed_metadata_1] lavfi.signalstats.YAVG=126.228";
-        Assert.Equal(126.228, VideoProxyPosterCommandRunner.ParseBrightness(synthetic), 3);
-        Assert.Equal(0, VideoProxyPosterCommandRunner.ParseBrightness(
+        Assert.Equal(126.228, VideoProxyPosterCreator.ParseBrightness(synthetic), 3);
+        Assert.Equal(0, VideoProxyPosterCreator.ParseBrightness(
             "lavfi.signalstats.YAVG=0"));
         Assert.Throws<InvalidDataException>(() =>
-            VideoProxyPosterCommandRunner.ParseBrightness("no verified stats"));
-        IReadOnlyList<string> flags = VideoProxyPosterCommandRunner.BuildBrightnessArguments(
+            VideoProxyPosterCreator.ParseBrightness("no verified stats"));
+        IReadOnlyList<string> flags = VideoProxyPosterCreator.BuildBrightnessArguments(
             "C:\\derived\\poster.jpg");
         Assert.Contains("signalstats,metadata=print:key=lavfi.signalstats.YAVG", flags);
         Assert.Contains("file", flags);
@@ -91,8 +92,8 @@ public sealed class VideoProxyPosterCommandTests
         AssetRevisionId revision = AssetRevisionId.From(Guid.NewGuid());
         string hash = new('c', 64);
         Assert.Equal($"video-posters/wi0211-proxy-still-v1/{revision.Value:D}/{hash}.jpg",
-            VideoProxyPosterCommandRunner.RelativePosterPath(revision, hash));
+            VideoProxyPosterCreator.RelativePosterPath(revision, hash));
         Assert.Throws<ArgumentException>(() =>
-            VideoProxyPosterCommandRunner.RelativePosterPath(revision, "../../private"));
+            VideoProxyPosterCreator.RelativePosterPath(revision, "../../private"));
     }
 }

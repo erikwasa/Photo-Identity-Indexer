@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using PhotoIdentity.Core.Catalogue;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Sanitized, operator-visible outcome for an explicitly authorized real
@@ -372,4 +372,14 @@ public static class VideoRec709FullRangeEvaluationProfile
         rotation = value.Value;
         return true;
     }
+
+    internal static IReadOnlyList<string> BuildInputProbeArgs(string staged, string workspace) =>
+    [
+        "-v", "error", "-hide_banner", "-protocol_whitelist", "file",
+        "-probesize", "2097152", "-analyzeduration", "2000000",
+        "-show_streams", "-show_format", "-show_entries",
+        "format=format_name,duration,size:stream=codec_type,codec_name,pix_fmt,width,height,color_range,color_transfer,color_primaries,color_space,channels:stream_tags=rotate:stream_side_data=rotation",
+        "-of", "json", "-o", Path.Combine(workspace, "probe.json"),
+        "-i", staged
+    ];
 }

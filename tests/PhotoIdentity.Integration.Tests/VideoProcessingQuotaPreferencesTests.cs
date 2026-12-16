@@ -188,7 +188,7 @@ public sealed class VideoProcessingQuotaPreferencesTests
         var prefs = new VideoProcessingPreferences(
             Enabled: true, IncludeOnlineOnly: false,
             AutomaticPostersForNewProxies: enabled);
-        var cycle = new PhotoIdentity.Cli.VideoWorkerCycleResult(
+        var cycle = new PhotoIdentity.VideoProcessing.VideoWorkerCycleResult(
             Claimed: true, Published: published, ReasonCode: outcome);
         Assert.Equal(expected,
             VideoArchiveProcessingService.ShouldCreateAutomaticPoster(prefs, cycle));
@@ -279,7 +279,7 @@ public sealed class VideoProcessingQuotaPreferencesTests
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 store.SaveAsync(changed with
                 {
-                    EncodingProfile = PhotoIdentity.Cli.VideoProxyEncodingProfiles.Rec709FullRangeKey
+                    EncodingProfile = PhotoIdentity.VideoProcessing.VideoProxyEncodingProfiles.Rec709FullRangeKey
                 }));
         }
         finally

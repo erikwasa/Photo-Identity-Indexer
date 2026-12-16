@@ -5,6 +5,7 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 
@@ -195,7 +196,7 @@ public static class VideoMetadataRefreshCommandRunner
         VideoTechnicalMetadataRefreshFacts facts = new(
             media.CameraMake, media.CameraModel, media.VideoBitrateBps,
             media.AudioSampleRateHz, media.AudioChannels, media.AudioChannelLayout,
-            verifiedToolHash, VideoIngestCommandRunner.InspectionProfile,
+            verifiedToolHash, VideoSourceInspection.InspectionProfile,
             DateTimeOffset.UtcNow);
 
         // Re-check current revision and source exclusion after expensive probing.

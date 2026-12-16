@@ -8,6 +8,7 @@ using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 
@@ -188,9 +189,9 @@ public static class VideoRec709RealSourcePilotCommandRunner
 
             // Verify exact executable identities before any original access.
             stage = "tool-identity";
-            await VideoScopedOneShotCommandRunner.VerifyExecutableAsync(
+            await VideoToolDigestVerifier.VerifyExecutableAsync(
                 options.Ffmpeg, options.FfmpegSha256, deadline.Token);
-            await VideoScopedOneShotCommandRunner.VerifyExecutableAsync(
+            await VideoToolDigestVerifier.VerifyExecutableAsync(
                 options.Ffprobe, options.FfprobeSha256, deadline.Token);
 
             // The stage copies through FILE_FLAG_OPEN_NO_RECALL, hashes each
@@ -214,7 +215,7 @@ public static class VideoRec709RealSourcePilotCommandRunner
             VideoGuardedToolExecutionResult inputProbe =
                 await new VideoGuardedToolExecutor(supervisor).RunAsync(
                 options.Ffprobe, options.FfprobeSha256, root,
-                workspace => BuildInputProbeArgs(staged.FilePath, workspace),
+                workspace => VideoRec709FullRangeEvaluationProfile.BuildInputProbeArgs(staged.FilePath, workspace),
                 InputProbeBudget, ct => InspectAsync(Allowed, ct),
                 TimeSpan.FromMilliseconds(200), deadline.Token,
                 onValidatedSuccessfulExit: async (workspace, ct) =>
@@ -253,7 +254,7 @@ public static class VideoRec709RealSourcePilotCommandRunner
                     VideoProxyInspection validated = await validator.ValidateAsync(
                         candidate, token: ct,
                         inspect: async t => await InspectAsync(Allowed, t));
-                    if (!MatchesExpectedOutput(selected.Inspection, validated))
+                    if (!VideoProxyOutputValidator.MatchesExpectedOutput(selected.Inspection, validated))
                         throw new InvalidDataException(
                             "Output duration, audio or display orientation is unexpected.");
                     playable = validated;
@@ -350,32 +351,6 @@ public static class VideoRec709RealSourcePilotCommandRunner
         Func<CancellationToken, Task<bool>> allowed, CancellationToken ct) =>
         await allowed(ct) ? VideoExecutionPermit.Ready
             : VideoExecutionPermit.Deny("revision-or-lane-changed");
-
-    internal static IReadOnlyList<string> BuildInputProbeArgs(string staged, string workspace) =>
-    [
-        "-v", "error", "-hide_banner", "-protocol_whitelist", "file",
-        "-probesize", "2097152", "-analyzeduration", "2000000",
-        "-show_streams", "-show_format", "-show_entries",
-        "format=format_name,duration,size:stream=codec_type,codec_name,pix_fmt,width,height,color_range,color_transfer,color_primaries,color_space,channels:stream_tags=rotate:stream_side_data=rotation",
-        "-of", "json", "-o", Path.Combine(workspace, "probe.json"),
-        "-i", staged
-    ];
-
-    public static bool MatchesExpectedOutput(
-        VideoRevisionInspection input, VideoProxyInspection output)
-    {
-        if (input.CodedWidth is null || input.CodedHeight is null ||
-            input.DisplayRotationDegrees is null || input.DurationSeconds is null)
-            return false;
-        bool switched = Math.Abs(input.DisplayRotationDegrees.Value) == 90;
-        int width = switched ? input.CodedHeight.Value : input.CodedWidth.Value;
-        int height = switched ? input.CodedWidth.Value : input.CodedHeight.Value;
-        if ((width > height && output.Width <= output.Height) ||
-            (height > width && output.Height <= output.Width))
-            return false;
-        return output.HasAudio == (input.AudioCodec is not null) &&
-            Math.Abs(output.DurationSeconds - (double)input.DurationSeconds.Value) <= 1;
-    }
 
     internal static async Task<VideoRec709SelectedSource?> ReadSelectedAsync(
         PostgresCatalogueDatabase database, Guid revision, CancellationToken token)

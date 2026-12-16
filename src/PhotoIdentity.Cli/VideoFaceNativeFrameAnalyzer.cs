@@ -2,6 +2,7 @@ using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 

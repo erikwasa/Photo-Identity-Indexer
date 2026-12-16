@@ -1,7 +1,7 @@
 using System.Text;
-using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

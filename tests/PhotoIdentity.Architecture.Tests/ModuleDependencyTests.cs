@@ -14,7 +14,16 @@ public sealed class ModuleDependencyTests
         { "Core", [] },
         { "Web", [] },
         { "Captioning", ["Core"] },
+        { "VideoProcessing", BelowHostLibraries },
+        { "Cli", [.. BelowHostLibraries, "Worker", "VideoProcessing"] },
+        { "Api", [.. BelowHostLibraries, "Worker", "VideoProcessing", "Web"] },
     };
+
+    private static string[] BelowHostLibraries =>
+    [
+        "Core", "Captioning", "Persistence.Postgres", "Recognition.Onnx", "Imaging.OpenCv",
+        "Source.Local", "Source.OneDriveSync", "Transfer.Bundles",
+    ];
 
     public static TheoryData<string> Modules => new() { "Core", "Captioning" };
 

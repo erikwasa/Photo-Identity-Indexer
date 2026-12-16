@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Json.Nodes;
-using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

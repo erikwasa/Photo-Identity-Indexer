@@ -2,7 +2,7 @@ using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Shared-Archive WI-0188/WI-0189 SDR playable-proxy adapter:
@@ -64,7 +64,7 @@ public sealed class VideoExperimentalProxyAdapter(
                     output, inspectToken => liveSafety.CheckAsync(lease, inspectToken),
                     checkToken);
                 if (fullRange && (evidence is null ||
-                    !VideoRec709RealSourcePilotCommandRunner.MatchesExpectedOutput(
+                    !VideoProxyOutputValidator.MatchesExpectedOutput(
                         evidence, validated)))
                     throw new InvalidDataException(
                         "Full-range proxy duration, audio or orientation does not match the registered source.");
@@ -99,7 +99,7 @@ public sealed class VideoExperimentalProxyAdapter(
                 await new VideoGuardedToolExecutor(
                     new VideoToolProcessSupervisor()).RunAsync(
                     ffprobePath, ffprobeSha256, privateCacheRoot,
-                    workspace => VideoRec709RealSourcePilotCommandRunner
+                    workspace => VideoRec709FullRangeEvaluationProfile
                         .BuildInputProbeArgs(stagedFile, workspace),
                     sourceProbeBudget, inspect,
                     inspectionInterval: TimeSpan.FromMilliseconds(200),

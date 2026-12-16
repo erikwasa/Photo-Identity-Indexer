@@ -9,6 +9,7 @@
   <Project Path="src/PhotoIdentity.Source.Local/PhotoIdentity.Source.Local.csproj" />
   <Project Path="src/PhotoIdentity.Source.OneDriveSync/PhotoIdentity.Source.OneDriveSync.csproj" />
   <Project Path="src/PhotoIdentity.Transfer.Bundles/PhotoIdentity.Transfer.Bundles.csproj" />
+  <Project Path="src/PhotoIdentity.VideoProcessing/PhotoIdentity.VideoProcessing.csproj" />
   <Project Path="src/PhotoIdentity.Web/PhotoIdentity.Web.csproj" />
   <Project Path="src/PhotoIdentity.Worker/PhotoIdentity.Worker.csproj" />
   <Project Path="tests/PhotoIdentity.Architecture.Tests/PhotoIdentity.Architecture.Tests.csproj" />

@@ -5,6 +5,7 @@ using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 
@@ -174,7 +175,7 @@ public static class VideoFrameSelectedOneShotCommandRunner
             throw new InvalidOperationException(
                 "Frame scratch and registered proxy cache must be separate.");
         VideoScratchCapacityGuard.EnsureCapacity(root, MaxScratch);
-        await VideoScopedOneShotCommandRunner.VerifyExecutableAsync(
+        await VideoToolDigestVerifier.VerifyExecutableAsync(
             options.Producer.FfmpegPath, options.Producer.FfmpegSha256, token);
 
         // No original path, original bytes or OneDrive request is consulted.

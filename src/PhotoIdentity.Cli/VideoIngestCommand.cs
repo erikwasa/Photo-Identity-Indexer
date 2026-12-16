@@ -7,6 +7,7 @@ using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 
@@ -77,43 +78,6 @@ public sealed record VideoIngestOptions(
 public static class VideoIngestCommandRunner
 {
     public const long MaximumSourceBytes = 1024L * 1024 * 1024;
-    public const string InspectionProfile = "wi0212-ffprobe-metadata-v3";
-
-    public static VideoRevisionInspection BuildInspection(
-        AssetRevisionId revision, VideoPilotMetadata media, string toolHash, DateTimeOffset inspectedAtUtc)
-    {
-        ArgumentNullException.ThrowIfNull(media);
-        bool supported = VideoPilotCommandRunner.IsSupported(media);
-        decimal? duration = media.DurationSeconds is double s && double.IsFinite(s) && s >= 0 && s <= 600
-            ? decimal.Round((decimal)s, 6, MidpointRounding.AwayFromZero) : null;
-        string? rate = media.AverageFrameRate is string raw &&
-                       Regex.IsMatch(raw, @"^[0-9]+/[1-9][0-9]*$") ? raw : null;
-        // Only the parser's explicit-offset embedded timestamp and validated
-        // ISO-6709 coordinates are persisted; unknown fields remain NULL.
-        // Camera tags are local-sensitive metadata, never CLI diagnostic output.
-        return new(revision, supported ? "supported" : "unsupported",
-            supported ? null : "unsupported_codec_or_profile",
-            media.Container, media.VideoCodec, media.Profile, media.AudioCodec,
-            media.PixelFormat, media.ColorTransfer, media.Width, media.Height,
-            media.RotationDegrees, duration, rate,
-            media.CaptureAtUtc, media.CaptureTimeProvenance,
-            media.CameraMake, media.CameraModel,
-            media.GpsLatitude, media.GpsLongitude,
-            inspectedAtUtc.ToUniversalTime(), toolHash, InspectionProfile)
-        {
-            VideoBitrateBps = media.VideoBitrateBps,
-            AudioSampleRateHz = media.AudioSampleRateHz,
-            AudioChannels = media.AudioChannels,
-            AudioChannelLayout = media.AudioChannelLayout
-        };
-    }
-
-    public static bool MatchesObservation(SourceAsset asset, FileInfo file)
-    {
-        file.Refresh();
-        return file.Exists && file.Length == asset.SizeBytes &&
-               file.LastWriteTimeUtc == asset.LastWriteTimeUtc.UtcDateTime;
-    }
 
     public static async Task<int> RunAsync(
         VideoIngestOptions options, TextWriter output, CancellationToken token = default)
@@ -194,7 +158,7 @@ public static class VideoIngestCommandRunner
                 try
                 {
                     string path = videos.GetLocalPath(asset.Reference);
-                    if (!MatchesObservation(asset, new FileInfo(path))) { changed++; continue; }
+                    if (!VideoSourceInspection.MatchesObservation(asset, new FileInfo(path))) { changed++; continue; }
                     VideoPilotMetadata media = await tools.ProbeAsync(path, token);
                     SamsungVideoCameraMetadata? samsungCamera = null;
                     if (samsungTool is not null &&
@@ -202,7 +166,7 @@ public static class VideoIngestCommandRunner
                     {
                         if (await videos.GetAvailabilityAsync(
                                 asset.Reference, token) != AssetAvailability.Local ||
-                            !MatchesObservation(asset, new FileInfo(path)))
+                            !VideoSourceInspection.MatchesObservation(asset, new FileInfo(path)))
                         { changed++; continue; }
                         samsungCamera = await samsungTool.ProbeIfMissingAsync(
                             media, path, TimeSpan.FromSeconds(options.TimeoutSeconds), token);
@@ -211,9 +175,9 @@ public static class VideoIngestCommandRunner
                     await using (Stream content = await videos.OpenContentAsync(asset.Reference, token))
                         hash = await SHA256.HashDataAsync(content, token);
                     if (await videos.GetAvailabilityAsync(asset.Reference, token) != AssetAvailability.Local ||
-                        !MatchesObservation(asset, new FileInfo(path)))
+                        !VideoSourceInspection.MatchesObservation(asset, new FileInfo(path)))
                     { changed++; continue; }
-                    bool valid = VideoPilotCommandRunner.IsSupported(media);
+                    bool valid = VideoSourceInspection.IsSupported(media);
                     if (valid) supported++; else unsupported++;
 
                     if (source is not null && assetRepository is not null && evidenceRepository is not null)
@@ -224,7 +188,7 @@ public static class VideoIngestCommandRunner
                         RegisteredVideoRevision saved =
                             await assetRepository.RegisterVerifiedAsync(verified, token);
                         await evidenceRepository.SaveInspectionAsync(
-                            BuildInspection(saved.RevisionId, media, toolHash, DateTimeOffset.UtcNow), token);
+                            VideoSourceInspection.BuildInspection(saved.RevisionId, media, toolHash, DateTimeOffset.UtcNow), token);
                         if (samsungCamera is not null && samsungTool is not null)
                         {
                             // ExifTool contributes only missing camera columns

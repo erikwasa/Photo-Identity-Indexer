@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using Npgsql;
-using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Identifiers;
@@ -8,6 +7,7 @@ using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Api;
 
@@ -355,7 +355,7 @@ public sealed class VideoArchiveProcessingService(
                         }
                         else
                         {
-                            bool created = await VideoProxyPosterCommandRunner
+                            bool created = await VideoProxyPosterCreator
                                 .TryCreateForPublishedProxyAsync(
                                     database, AssetRevisionId.From(publishedCandidate.RevisionId),
                                     cache, posterRoot, ffmpeg, ffmpegHash,
@@ -749,7 +749,7 @@ public sealed class VideoArchiveProcessingService(
 
             if (await videos.GetAvailabilityAsync(
                     selected.Reference, token) != AssetAvailability.Local ||
-                !VideoIngestCommandRunner.MatchesObservation(
+                !VideoSourceInspection.MatchesObservation(
                     selected, new FileInfo(local)))
                 return VideoDiscoveryOutcome.None;
 
@@ -760,7 +760,7 @@ public sealed class VideoArchiveProcessingService(
             await using (Stream original = OneDriveVideoNoRecallReader.OpenRead(local))
                 digest = await SHA256.HashDataAsync(original, token);
 
-            if (!VideoIngestCommandRunner.MatchesObservation(
+            if (!VideoSourceInspection.MatchesObservation(
                     selected, new FileInfo(local)) ||
                 await videos.GetAvailabilityAsync(
                     selected.Reference, token) != AssetAvailability.Local)
@@ -783,7 +783,7 @@ public sealed class VideoArchiveProcessingService(
                     ffprobe, TimeSpan.FromSeconds(20));
                 VideoPilotMetadata media = await probe.ProbeAsync(local, token);
                 ffprobeMetadata = media;
-                inspection = VideoIngestCommandRunner.BuildInspection(
+                inspection = VideoSourceInspection.BuildInspection(
                     revision.RevisionId, media, Required("FfprobeSha256"),
                     DateTimeOffset.UtcNow);
             }
@@ -803,7 +803,7 @@ public sealed class VideoArchiveProcessingService(
                     CameraModel: null, GpsLatitude: null, GpsLongitude: null,
                     InspectedAtUtc: DateTimeOffset.UtcNow,
                     ToolSha256: Required("FfprobeSha256"),
-                    InspectionProfileId: VideoIngestCommandRunner.InspectionProfile);
+                    InspectionProfileId: VideoSourceInspection.InspectionProfile);
             }
             await new PostgresVideoEvidenceRepository(database)
                 .SaveInspectionAsync(inspection, token);
@@ -815,7 +815,7 @@ public sealed class VideoArchiveProcessingService(
                 {
                     if (await videos.GetAvailabilityAsync(
                             selected.Reference, token) != AssetAvailability.Local ||
-                        !VideoIngestCommandRunner.MatchesObservation(
+                        !VideoSourceInspection.MatchesObservation(
                             selected, new FileInfo(local)))
                         throw new InvalidDataException(
                             "Selected video is no longer local and stable.");
@@ -828,7 +828,7 @@ public sealed class VideoArchiveProcessingService(
                         // vendor data to exactly the locally verified revision.
                         if (await videos.GetAvailabilityAsync(
                                 selected.Reference, token) != AssetAvailability.Local ||
-                            !VideoIngestCommandRunner.MatchesObservation(
+                            !VideoSourceInspection.MatchesObservation(
                                 selected, new FileInfo(local)))
                             throw new InvalidDataException(
                                 "Selected video changed before vendor metadata commit.");

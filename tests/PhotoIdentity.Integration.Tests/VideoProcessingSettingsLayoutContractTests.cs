@@ -103,7 +103,7 @@ public sealed class VideoProcessingSettingsLayoutContractTests
         Assert.Contains("ShouldCreateAutomaticPoster(cyclePreferences, result)", worker);
         Assert.Contains("TryCreateForPublishedProxyAsync(", worker);
         Assert.DoesNotContain("TryCreateForPublishedProxyAsync", library);
-        Assert.DoesNotContain("VideoProxyPosterCommandRunner", library);
+        Assert.DoesNotContain("VideoProxyPosterCreator", library);
     }
 
     [Fact]
@@ -118,14 +118,14 @@ public sealed class VideoProcessingSettingsLayoutContractTests
         string root = ResolveRepositoryRoot();
         string archive = File.ReadAllText(Path.Combine(root,
             "src", "PhotoIdentity.Api", "VideoArchiveProcessingService.cs"));
-        string cli = File.ReadAllText(Path.Combine(root,
-            "src", "PhotoIdentity.Cli", "VideoSamsungAutomaticMetadata.cs"));
+        string samsung = File.ReadAllText(Path.Combine(root,
+            "src", "PhotoIdentity.VideoProcessing", "VideoSamsungAutomaticMetadata.cs"));
         string library = File.ReadAllText(Path.Combine(root,
             "src", "PhotoIdentity.Web", "Pages", "Videos.razor"));
         Assert.Contains("VideoSamsungAutomaticMetadata.ShouldProbe(ffprobeMetadata)", archive);
         Assert.Contains("approvedVendor.VerifyToolAsync(token)", File.ReadAllText(Path.Combine(
             root, "src", "PhotoIdentity.Api", "VideoProcessingEndpoints.cs")));
-        Assert.Contains("PostgresVideoTechnicalMetadataRefreshRepository", cli);
+        Assert.Contains("PostgresVideoTechnicalMetadataRefreshRepository", samsung);
         Assert.DoesNotContain("VideoSamsungAutomaticMetadata", library);
     }
 
