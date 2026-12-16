@@ -2,27 +2,18 @@ using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresVideoPosterPurgeRepositoryTests
 {
     [Fact]
     public async Task Exclusion_manifest_captures_owned_video_JPEG_and_orphan_before_cascade()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
-        string databaseName = "photoidentity_video_purge_" + Guid.NewGuid().ToString("N");
-        await using NpgsqlConnection adminConnection =
-            new(new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand create = adminConnection.CreateCommand())
-        {
-            create.CommandText = $"CREATE DATABASE \"{databaseName}\";";
-            await create.ExecuteNonQueryAsync();
-        }
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
         string root = Path.Combine(Path.GetTempPath(),
             "photoidentity-video-purge-" + Guid.NewGuid().ToString("N"));
         try
@@ -50,11 +41,7 @@ public sealed class PostgresVideoPosterPurgeRepositoryTests
             File.WriteAllBytes(orphan, [4, 5]);
             File.WriteAllBytes(unrelated, [6, 7, 8]);
 
-            NpgsqlConnectionStringBuilder settings = new(admin)
-            {
-                Database = databaseName, Pooling = false
-            };
-            await using PostgresCatalogueDatabase database = new(settings.ConnectionString);
+            await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 10, 16, 18, 0, 0, TimeSpan.Zero);
             await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
@@ -142,9 +129,6 @@ public sealed class PostgresVideoPosterPurgeRepositoryTests
         finally
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-            await using NpgsqlCommand drop = adminConnection.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE);";
-            await drop.ExecuteNonQueryAsync();
         }
     }
 }

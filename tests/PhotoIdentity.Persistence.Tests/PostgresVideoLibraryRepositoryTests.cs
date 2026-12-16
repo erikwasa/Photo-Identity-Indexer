@@ -2,29 +2,18 @@ using System.Security.Cryptography;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresVideoLibraryRepositoryTests
 {
     [Fact]
     public async Task Current_video_only_page_and_poster_hide_excluded_photo_and_superseded_revisions()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
-
-        string databaseName = "photoidentity_video_library_" + Guid.NewGuid().ToString("N");
-        await using NpgsqlConnection adminConnection = new(
-            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand create = adminConnection.CreateCommand())
-        {
-            create.CommandText = $"CREATE DATABASE \"{databaseName}\";";
-            await create.ExecuteNonQueryAsync();
-        }
-
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
         string folder = Path.Combine(Path.GetTempPath(),
             "photoidentity-video-library-" + Guid.NewGuid().ToString("N"));
         string originals = Path.Combine(folder, "originals");
@@ -33,12 +22,7 @@ public sealed class PostgresVideoLibraryRepositoryTests
         Directory.CreateDirectory(derivatives);
         try
         {
-            NpgsqlConnectionStringBuilder connection = new(admin)
-            {
-                Database = databaseName,
-                Pooling = false
-            };
-            await using PostgresCatalogueDatabase database = new(connection.ConnectionString);
+            await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
             await database.InitializeAsync();
             Guid source = Guid.NewGuid(), asset = Guid.NewGuid(),
                 oldRevision = Guid.NewGuid(), currentRevision = Guid.NewGuid(),
@@ -152,9 +136,6 @@ public sealed class PostgresVideoLibraryRepositoryTests
         finally
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-            await using NpgsqlCommand drop = adminConnection.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE);";
-            await drop.ExecuteNonQueryAsync();
         }
     }
 }

@@ -57,9 +57,6 @@ jobs:
             const package = sharedPublishSurface || launcher ||
               paths.some(path => path.startsWith('packaging/windows/')) ||
               paths.some(path => path.startsWith('models/')) ||
-              // FrameEvidence search/privacy checks need the disposable PostgreSQL
-              // lane even when only their persistence test file changes.
-              exact.has('tests/PhotoIdentity.Persistence.Tests/VideoFrameEvidencePublicationTests.cs') ||
               // WI-0155's synthetic leased FaceEvidence HTTP acceptance must
               // execute against disposable PostgreSQL, not pass via the
               // integration shards' no-admin early-return path.
