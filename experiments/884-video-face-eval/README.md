@@ -29,6 +29,7 @@ dotnet run $eval -- holdout $t.FfmpegPath $t.FfprobePath $models    # once, at t
 | Term | Definition |
 |---|---|
 | Frames | One per second, evenly spaced, at least 8 per video, no maximum |
+| Detector | YuNet. Session 1 (baseline): the whole frame in one pass. Session 2: the whole frame plus 1024 px tiles with 0.20 overlap, merged at 0.30 |
 | Usable face | Detector confidence ≥ 0.80 and shortest side ≥ 32 px |
 | Faces to review | Usable faces, best first (confidence × size), skipping any with similarity ≥ 0.50 to one already kept |
 | Has a usable face | A usable face has similarity ≥ 0.363 to the listed person's confirmed photos |
@@ -41,3 +42,5 @@ dotnet run $eval -- holdout $t.FfmpegPath $t.FfprobePath $models    # once, at t
 | Suggested maximum frames | The smallest of 8, 16, 32, 64, 128 that finds at most one person fewer than no maximum, for both usable faces and top 3 |
 
 People are counted once per video they are listed for. Videos are split by a hash of `video_id`: 6 `holdout`, the rest `tune`.
+
+`holdout` was run on 2026-12-17 and decided the result, so don't use it to tune anything else.

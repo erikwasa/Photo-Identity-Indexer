@@ -153,7 +153,7 @@ async Task EvaluateAsync(string split, string ffmpeg, string ffprobe, string mod
             .Select(label => people[Labels.Key(label.Person)]).ToHashSet(),
         video.Result.FramesRequested, video.Result.Faces)).ToList();
     Score uncapped = Metrics.Compute(cases, null);
-    (int Cap, Score Score)[] curve = new[] { 8, 16, 32, 64, 128 }
+    (int Cap, Score Score)[] curve = Metrics.FrameMaximums
         .Select(cap => (cap, Metrics.Compute(cases, cap))).ToArray();
     int? suggested = curve.Where(point =>
             point.Score.WithUsableFace >= uncapped.WithUsableFace - 1 &&
@@ -191,8 +191,16 @@ async Task EvaluateAsync(string split, string ffmpeg, string ffprobe, string mod
     });
 }
 
-static void Print(object value) => Console.WriteLine(JsonSerializer.Serialize(
-    value, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+static void Print(object value) => Console.WriteLine(JsonSerializer.Serialize(value, Output.Options));
+
+static class Output
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+}
 
 sealed class StopException(string message) : Exception(message);
 sealed record Label(string VideoId, string Person);
@@ -291,6 +299,7 @@ sealed record Score(
 
 static class Metrics
 {
+    public static readonly int[] FrameMaximums = [8, 16, 32, 64, 128];
     private static readonly ReviewIdentitySuggestionPolicy Policy = new(
         1, false, ReviewIdentitySuggestionPolicy.DefaultHighScoreThreshold,
         ReviewIdentitySuggestionPolicy.DefaultHighMarginThreshold,
