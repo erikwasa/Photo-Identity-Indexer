@@ -3,93 +3,58 @@ using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresDetectorEvaluationCatalogueRepositoryTests
 {
     [Fact]
     public async Task Repository_ReadsRunsPhotosAndDetections_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_detector_eval_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        ProcessingRunId runId = ProcessingRunId.New();
+        AssetRevisionId firstRevision = AssetRevisionId.New();
+        AssetRevisionId secondRevision = AssetRevisionId.New();
+        FaceOccurrenceId faceId = FaceOccurrenceId.New();
+        await SeedRunAsync(
+            lease.ConnectionString,
+            runId,
+            firstRevision,
+            secondRevision,
+            faceId);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        PostgresDetectorEvaluationCatalogueRepository repository = new(database);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+        CatalogueDetectorEvaluationRun run = Assert.Single(await repository.GetRunsAsync());
+        Assert.Equal(runId, run.Id);
+        Assert.Equal("completed", run.Status);
+        Assert.Equal(2, run.PhotoCount);
+        Assert.Equal(1, run.DetectionCount);
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        CatalogueDetectorEvaluationPhotoPage page = await repository.GetPhotosAsync(runId, offset: 0, limit: 10);
+        Assert.Equal(2, page.Total);
+        Assert.Equal(2, page.Items.Count);
+        Assert.Equal("alpha.jpg", page.Items[0].PhotoName);
+        Assert.Equal("succeeded", page.Items[0].JobStatus);
+        Assert.Equal(firstRevision, page.Items[0].RevisionId);
+        CatalogueDetectorEvaluationDetection detection = Assert.Single(page.Items[0].Detections);
+        Assert.Equal(faceId, detection.Id);
+        Assert.Equal(0, detection.Ordinal);
+        Assert.Equal(0.87, detection.Confidence);
+        Assert.Equal(0.1, detection.BoundingBox.X);
+        Assert.Equal(0.2, detection.BoundingBox.Y);
+        Assert.Equal(0.3, detection.BoundingBox.Width);
+        Assert.Equal(0.4, detection.BoundingBox.Height);
 
-            ProcessingRunId runId = ProcessingRunId.New();
-            AssetRevisionId firstRevision = AssetRevisionId.New();
-            AssetRevisionId secondRevision = AssetRevisionId.New();
-            FaceOccurrenceId faceId = FaceOccurrenceId.New();
-            await SeedRunAsync(
-                testBuilder.ConnectionString,
-                runId,
-                firstRevision,
-                secondRevision,
-                faceId);
-
-            PostgresDetectorEvaluationCatalogueRepository repository = new(database);
-
-            CatalogueDetectorEvaluationRun run = Assert.Single(await repository.GetRunsAsync());
-            Assert.Equal(runId, run.Id);
-            Assert.Equal("completed", run.Status);
-            Assert.Equal(2, run.PhotoCount);
-            Assert.Equal(1, run.DetectionCount);
-
-            CatalogueDetectorEvaluationPhotoPage page = await repository.GetPhotosAsync(runId, offset: 0, limit: 10);
-            Assert.Equal(2, page.Total);
-            Assert.Equal(2, page.Items.Count);
-            Assert.Equal("alpha.jpg", page.Items[0].PhotoName);
-            Assert.Equal("succeeded", page.Items[0].JobStatus);
-            Assert.Equal(firstRevision, page.Items[0].RevisionId);
-            CatalogueDetectorEvaluationDetection detection = Assert.Single(page.Items[0].Detections);
-            Assert.Equal(faceId, detection.Id);
-            Assert.Equal(0, detection.Ordinal);
-            Assert.Equal(0.87, detection.Confidence);
-            Assert.Equal(0.1, detection.BoundingBox.X);
-            Assert.Equal(0.2, detection.BoundingBox.Y);
-            Assert.Equal(0.3, detection.BoundingBox.Width);
-            Assert.Equal(0.4, detection.BoundingBox.Height);
-
-            Assert.Equal("beta.jpg", page.Items[1].PhotoName);
-            Assert.Empty(page.Items[1].Detections);
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        Assert.Equal("beta.jpg", page.Items[1].PhotoName);
+        Assert.Empty(page.Items[1].Detections);
     }
 
     private static async Task SeedRunAsync(
@@ -194,7 +159,4 @@ public sealed class PostgresDetectorEvaluationCatalogueRepositoryTests
         seed.Parameters.AddWithValue("completed", NpgsqlDbType.TimestampTz, completed);
         await seed.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

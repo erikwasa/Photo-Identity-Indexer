@@ -3,99 +3,74 @@ using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresDetectorRolloutReviewRepositoryTests
 {
     [Fact]
     public async Task Review_PreservesPayloadHistoryAndConcurrentReplay_WhenLivePostgresIsConfigured()
     {
-        string? adminString = Environment.GetEnvironmentVariable("PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        Assert.Null((await database.TryInitializeAsync()).Error);
+        Assert.Null((await database.TryInitializeAsync()).Error);
+        ProcessingRunId run = ProcessingRunId.New();
+        AssetRevisionId revision = AssetRevisionId.New();
+        FaceOccurrenceId face = FaceOccurrenceId.New();
+        DateTimeOffset now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
+        await SeedAsync(database, run, revision, face, now);
 
-        string databaseName = $"photoidentity_rollout_review_{Guid.NewGuid():N}";
-        await using NpgsqlConnection admin = new(new NpgsqlConnectionStringBuilder(adminString) { Pooling = false }.ConnectionString);
-        await admin.OpenAsync();
-        await using (NpgsqlCommand create = admin.CreateCommand())
-        {
-            create.CommandText = $"CREATE DATABASE \"{databaseName}\";";
-            await create.ExecuteNonQueryAsync();
-        }
+        IDetectorRolloutReviewRepository repository = new PostgresDetectorRolloutReviewRepository(database);
+        CatalogueDetectorCandidateInspection inspection = Inspection(now.AddTicks(7));
+        CatalogueDetectorCandidateInspection[] saved = await Task.WhenAll(Enumerable.Range(0, 4)
+            .Select(_ => repository.SaveInspectionAsync(run, revision, 0, inspection)));
+        Assert.All(saved, value => Assert.Equal(inspection.CropId, value.CropId));
+        CatalogueDetectorCandidateInspection read = (await repository.GetInspectionAsync(run, revision, 0))!;
+        Assert.Equal(inspection.Embedding.Values.ToArray(), read.Embedding.Values.ToArray());
+        Assert.Equal(inspection.BoundingBox, read.BoundingBox);
+        Assert.Equal(now, read.ObservedAtUtc);
+        Assert.Null(await repository.GetInspectionAsync(run, revision, 99));
+        Assert.Null(await repository.GetReviewAsync(run, revision, 99));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.SaveInspectionAsync(run, revision, 0, Inspection(now)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.RecordResolutionAsync(
+            run, revision, 0, DetectorReconciliationResolutionKind.ExistingOccurrence, FaceOccurrenceId.New(), "reviewer", now));
 
-        try
-        {
-            await using PostgresCatalogueDatabase database = new(new NpgsqlConnectionStringBuilder(adminString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            }.ConnectionString);
-            Assert.Null((await database.TryInitializeAsync()).Error);
-            Assert.Null((await database.TryInitializeAsync()).Error);
-            ProcessingRunId run = ProcessingRunId.New();
-            AssetRevisionId revision = AssetRevisionId.New();
-            FaceOccurrenceId face = FaceOccurrenceId.New();
-            DateTimeOffset now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
-            await SeedAsync(database, run, revision, face, now);
+        CatalogueDetectorReconciliationResolution[] retries = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => repository.RecordResolutionAsync(run, revision, 0,
+                DetectorReconciliationResolutionKind.ExistingOccurrence, face, " reviewer ", now, " same face ")));
+        Assert.All(retries, value => Assert.Equal(retries[0].Id, value.Id));
+        Assert.Single(await repository.GetResolutionHistoryAsync(run, revision, 0));
+        CatalogueDetectorReconciliationResolution deferred = await repository.RecordResolutionAsync(
+            run, revision, 0, DetectorReconciliationResolutionKind.Deferred, null, "reviewer", now.AddMinutes(1));
+        CatalogueDetectorReconciliationResolution newFace = await repository.RecordResolutionAsync(
+            run, revision, 0, DetectorReconciliationResolutionKind.NewOccurrence, null, "reviewer", now.AddMinutes(2));
+        Assert.True(newFace.Id > deferred.Id);
+        Assert.Equal(3, (await repository.GetResolutionHistoryAsync(run, revision, 0)).Count);
+        CatalogueDetectorReconciliationReview pending = Assert.Single(await repository.GetPendingAmbiguousAsync(run));
+        Assert.Equal(newFace.Id, pending.LatestResolution!.Id);
+        Assert.Equal(face, Assert.Single(pending.Candidate.PossibleFaceOccurrenceIds));
+        Assert.NotNull(pending.Inspection);
 
-            IDetectorRolloutReviewRepository repository = new PostgresDetectorRolloutReviewRepository(database);
-            CatalogueDetectorCandidateInspection inspection = Inspection(now.AddTicks(7));
-            CatalogueDetectorCandidateInspection[] saved = await Task.WhenAll(Enumerable.Range(0, 4)
-                .Select(_ => repository.SaveInspectionAsync(run, revision, 0, inspection)));
-            Assert.All(saved, value => Assert.Equal(inspection.CropId, value.CropId));
-            CatalogueDetectorCandidateInspection read = (await repository.GetInspectionAsync(run, revision, 0))!;
-            Assert.Equal(inspection.Embedding.Values.ToArray(), read.Embedding.Values.ToArray());
-            Assert.Equal(inspection.BoundingBox, read.BoundingBox);
-            Assert.Equal(now, read.ObservedAtUtc);
-            Assert.Null(await repository.GetInspectionAsync(run, revision, 99));
-            Assert.Null(await repository.GetReviewAsync(run, revision, 99));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.SaveInspectionAsync(run, revision, 0, Inspection(now)));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.RecordResolutionAsync(
-                run, revision, 0, DetectorReconciliationResolutionKind.ExistingOccurrence, FaceOccurrenceId.New(), "reviewer", now));
-
-            CatalogueDetectorReconciliationResolution[] retries = await Task.WhenAll(Enumerable.Range(0, 8)
-                .Select(_ => repository.RecordResolutionAsync(run, revision, 0,
-                    DetectorReconciliationResolutionKind.ExistingOccurrence, face, " reviewer ", now, " same face ")));
-            Assert.All(retries, value => Assert.Equal(retries[0].Id, value.Id));
-            Assert.Single(await repository.GetResolutionHistoryAsync(run, revision, 0));
-            CatalogueDetectorReconciliationResolution deferred = await repository.RecordResolutionAsync(
-                run, revision, 0, DetectorReconciliationResolutionKind.Deferred, null, "reviewer", now.AddMinutes(1));
-            CatalogueDetectorReconciliationResolution newFace = await repository.RecordResolutionAsync(
-                run, revision, 0, DetectorReconciliationResolutionKind.NewOccurrence, null, "reviewer", now.AddMinutes(2));
-            Assert.True(newFace.Id > deferred.Id);
-            Assert.Equal(3, (await repository.GetResolutionHistoryAsync(run, revision, 0)).Count);
-            CatalogueDetectorReconciliationReview pending = Assert.Single(await repository.GetPendingAmbiguousAsync(run));
-            Assert.Equal(newFace.Id, pending.LatestResolution!.Id);
-            Assert.Equal(face, Assert.Single(pending.Candidate.PossibleFaceOccurrenceIds));
-            Assert.NotNull(pending.Inspection);
-
-            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
-            await using NpgsqlCommand counts = connection.CreateCommand();
-            counts.CommandText = "SELECT (SELECT count(*) FROM face_observations) + (SELECT count(*) FROM face_crops) + (SELECT count(*) FROM embeddings);";
-            Assert.Equal(0L, await counts.ExecuteScalarAsync());
-            await using NpgsqlCommand apply = connection.CreateCommand();
-            apply.CommandText = "UPDATE detector_reconciliation_candidates SET applied_face_occurrence_id = @face, applied_at_utc = @now;";
-            apply.Parameters.AddWithValue("face", face.Value);
-            apply.Parameters.AddWithValue("now", now);
-            await apply.ExecuteNonQueryAsync();
-            Assert.Empty(await repository.GetPendingAmbiguousAsync(run));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.SaveInspectionAsync(run, revision, 0, inspection));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.RecordResolutionAsync(
-                run, revision, 0, DetectorReconciliationResolutionKind.Deferred, null, "reviewer", now));
-            using CancellationTokenSource cancelled = new();
-            cancelled.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.GetReviewAsync(run, revision, 0, cancelled.Token));
-        }
-        finally
-        {
-            await using NpgsqlCommand drop = admin.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE);";
-            await drop.ExecuteNonQueryAsync();
-        }
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand counts = connection.CreateCommand();
+        counts.CommandText = "SELECT (SELECT count(*) FROM face_observations) + (SELECT count(*) FROM face_crops) + (SELECT count(*) FROM embeddings);";
+        Assert.Equal(0L, await counts.ExecuteScalarAsync());
+        await using NpgsqlCommand apply = connection.CreateCommand();
+        apply.CommandText = "UPDATE detector_reconciliation_candidates SET applied_face_occurrence_id = @face, applied_at_utc = @now;";
+        apply.Parameters.AddWithValue("face", face.Value);
+        apply.Parameters.AddWithValue("now", now);
+        await apply.ExecuteNonQueryAsync();
+        Assert.Empty(await repository.GetPendingAmbiguousAsync(run));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.SaveInspectionAsync(run, revision, 0, inspection));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.RecordResolutionAsync(
+            run, revision, 0, DetectorReconciliationResolutionKind.Deferred, null, "reviewer", now));
+        using CancellationTokenSource cancelled = new();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.GetReviewAsync(run, revision, 0, cancelled.Token));
     }
 
     private static CatalogueDetectorCandidateInspection Inspection(DateTimeOffset now) => new(
