@@ -5,6 +5,7 @@ using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -144,7 +145,7 @@ public sealed class VideoRec709RealSourcePilotTests
         string input = Path.Combine(Path.GetTempPath(), "verified.mov");
         string scratch = Path.Combine(Path.GetTempPath(), "private-probe");
         IReadOnlyList<string> args =
-            VideoRec709RealSourcePilotCommandRunner.BuildInputProbeArgs(input, scratch);
+            VideoRec709FullRangeEvaluationProfile.BuildInputProbeArgs(input, scratch);
         Assert.Contains("-protocol_whitelist", args);
         Assert.Contains("file", args);
         Assert.Contains("-show_entries", args);

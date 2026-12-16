@@ -7,6 +7,7 @@ using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 

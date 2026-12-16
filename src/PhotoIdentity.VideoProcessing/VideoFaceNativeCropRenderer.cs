@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using OpenCvSharp;
 using PhotoIdentity.Core.Imaging;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 public sealed record VideoFaceNativeCropBox(int X, int Y, int Width, int Height);
 public sealed record VideoFaceNativeCropJpeg(byte[] Bytes, int Width, int Height);

@@ -8,7 +8,7 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>Creates and publishes a still poster from a verified, published video proxy.</summary>
 public static class VideoProxyPosterCreator

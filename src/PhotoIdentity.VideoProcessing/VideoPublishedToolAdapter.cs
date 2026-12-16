@@ -1,7 +1,7 @@
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Unregistered integration adapter proving the staged-input -> bounded

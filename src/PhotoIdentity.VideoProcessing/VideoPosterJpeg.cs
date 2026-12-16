@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>Bounded JPEG header check for generated video posters.</summary>
 public static class VideoPosterJpeg

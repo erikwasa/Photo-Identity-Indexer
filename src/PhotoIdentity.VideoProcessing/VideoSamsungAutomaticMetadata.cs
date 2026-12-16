@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Optional Samsung-only, FFprobe-first camera fallback shared by Archive

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using PhotoIdentity.Cli;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

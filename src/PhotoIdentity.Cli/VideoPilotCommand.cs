@@ -4,6 +4,7 @@ using System.Text.Json;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 

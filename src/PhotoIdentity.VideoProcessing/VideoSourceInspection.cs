@@ -3,7 +3,7 @@ using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>Builds the persisted inspection record for a probed video and checks its source observation.</summary>
 public static class VideoSourceInspection

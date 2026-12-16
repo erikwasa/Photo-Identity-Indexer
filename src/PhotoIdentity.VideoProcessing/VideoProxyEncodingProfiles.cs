@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Deliberately small, reviewed software-only SDR encode choices. The preset

@@ -1,7 +1,7 @@
 using PhotoIdentity.Api;
-using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

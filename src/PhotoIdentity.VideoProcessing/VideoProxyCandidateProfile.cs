@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using PhotoIdentity.Core.Catalogue;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Unregistered, explicitly experimental WI-0188/WI-0189 handoff profile.

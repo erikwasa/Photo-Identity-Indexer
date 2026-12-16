@@ -2,7 +2,7 @@ using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Deliberately unregistered, explicit-call scaffold for an approved future

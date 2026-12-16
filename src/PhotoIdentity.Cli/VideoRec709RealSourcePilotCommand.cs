@@ -8,6 +8,7 @@ using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 
@@ -214,7 +215,7 @@ public static class VideoRec709RealSourcePilotCommandRunner
             VideoGuardedToolExecutionResult inputProbe =
                 await new VideoGuardedToolExecutor(supervisor).RunAsync(
                 options.Ffprobe, options.FfprobeSha256, root,
-                workspace => BuildInputProbeArgs(staged.FilePath, workspace),
+                workspace => VideoRec709FullRangeEvaluationProfile.BuildInputProbeArgs(staged.FilePath, workspace),
                 InputProbeBudget, ct => InspectAsync(Allowed, ct),
                 TimeSpan.FromMilliseconds(200), deadline.Token,
                 onValidatedSuccessfulExit: async (workspace, ct) =>
@@ -350,16 +351,6 @@ public static class VideoRec709RealSourcePilotCommandRunner
         Func<CancellationToken, Task<bool>> allowed, CancellationToken ct) =>
         await allowed(ct) ? VideoExecutionPermit.Ready
             : VideoExecutionPermit.Deny("revision-or-lane-changed");
-
-    internal static IReadOnlyList<string> BuildInputProbeArgs(string staged, string workspace) =>
-    [
-        "-v", "error", "-hide_banner", "-protocol_whitelist", "file",
-        "-probesize", "2097152", "-analyzeduration", "2000000",
-        "-show_streams", "-show_format", "-show_entries",
-        "format=format_name,duration,size:stream=codec_type,codec_name,pix_fmt,width,height,color_range,color_transfer,color_primaries,color_space,channels:stream_tags=rotate:stream_side_data=rotation",
-        "-of", "json", "-o", Path.Combine(workspace, "probe.json"),
-        "-i", staged
-    ];
 
     internal static async Task<VideoRec709SelectedSource?> ReadSelectedAsync(
         PostgresCatalogueDatabase database, Guid revision, CancellationToken token)

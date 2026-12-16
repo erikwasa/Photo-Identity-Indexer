@@ -1,7 +1,7 @@
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Processing;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Only predetermined, source-free evidence identifiers; never tool output,

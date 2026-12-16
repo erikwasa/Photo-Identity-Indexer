@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using Npgsql;
-using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Identifiers;
@@ -8,6 +7,7 @@ using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Api;
 
