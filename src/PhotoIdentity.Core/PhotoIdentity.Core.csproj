@@ -1,2 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WarningsNotAsErrors>CA1068;CA1512;CA1716;CA1822;CA1838;CA1859;CA2016;CA2208;CA2219</WarningsNotAsErrors>
+  </PropertyGroup>
 </Project>
