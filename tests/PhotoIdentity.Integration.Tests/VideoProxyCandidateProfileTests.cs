@@ -236,4 +236,29 @@ public sealed class VideoProxyCandidateProfileTests
         1920, 1080, 0, 10.5m, "30/1",
         null, null, null, null, null, null,
         DateTimeOffset.UtcNow, new string('a', 64), "wi0151-inspection-v2");
+
+    private static VideoRevisionInspection Inspection(int rotation, int width,
+        int height, string? audio = "aac") => new(
+            AssetRevisionId.From(Guid.NewGuid()), "supported", null, null,
+            "h264", null, audio, "yuvj420p", "bt709", width, height,
+            rotation, 3m, null, null, null, null, null, null, null,
+            DateTimeOffset.UtcNow, new string('0', 64),
+            VideoRec709FullRangeEvaluationProfile.Version);
+
+    [Fact]
+    public void Output_must_preserve_display_orientation_audio_and_duration()
+    {
+        Assert.True(VideoProxyOutputValidator.MatchesExpectedOutput(
+            Inspection(0, 1920, 1080), new(720, 406, true, 3)));
+        Assert.True(VideoProxyOutputValidator.MatchesExpectedOutput(
+            Inspection(90, 1920, 1080), new(406, 720, true, 3)));
+        Assert.True(VideoProxyOutputValidator.MatchesExpectedOutput(
+            Inspection(0, 1080, 1920, audio: null), new(406, 720, false, 3)));
+        Assert.False(VideoProxyOutputValidator.MatchesExpectedOutput(
+            Inspection(90, 1920, 1080), new(720, 406, true, 3)));
+        Assert.False(VideoProxyOutputValidator.MatchesExpectedOutput(
+            Inspection(0, 1920, 1080), new(720, 406, false, 3)));
+        Assert.False(VideoProxyOutputValidator.MatchesExpectedOutput(
+            Inspection(0, 1920, 1080), new(720, 406, true, 5)));
+    }
 }
