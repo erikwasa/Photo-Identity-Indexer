@@ -261,33 +261,6 @@ public sealed class VideoCompatibilityLocalCheckCommandTests
                 Assert.Equal("coded-landscape", localCandidates[0]
                     .GetProperty("codedOrientation").GetString());
                 Assert.True(localCandidates[0].GetProperty("hasAudio").GetBoolean());
-                // The generic source-proof remains available for older
-                // workflows, but WI-0210 explicitly requires the exact
-                // full-range pixel-only class. A normal yuv420p revision
-                // must fail BEFORE any byte read or availability check.
-                using StringWriter denied = new();
-                VideoOneShotSourceProofOptions proofOptions =
-                    VideoOneShotSourceProofOptions.Parse(
-                    [
-                        "--postgres-connection-env", envName,
-                        "--database", lease.DatabaseName,
-                        "--revision-id", standardRevision.ToString(),
-                        "--require-rec709-fullrange-pixel-only",
-                        "--read-local-bytes"
-                    ]);
-                Assert.Equal(1,
-                    await VideoOneShotSourceProofCommandRunner.RunAsync(
-                        proofOptions, denied));
-                using JsonDocument deniedReport = JsonDocument.Parse(denied.ToString());
-                JsonElement deniedRoot = deniedReport.RootElement;
-                Assert.Equal("revision-not-eligible",
-                    deniedRoot.GetProperty("status").GetString());
-                Assert.True(deniedRoot.GetProperty(
-                    "requireRec709FullRangePixelOnly").GetBoolean());
-                Assert.False(deniedRoot.GetProperty("originalBytesOpened").GetBoolean());
-                Assert.False(deniedRoot.GetProperty(
-                    "oneDriveHydrationRequested").GetBoolean());
-                Assert.False(deniedRoot.GetProperty("jobsEnqueued").GetBoolean());
             }
             finally { Environment.SetEnvironmentVariable(envName, null); }
 

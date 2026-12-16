@@ -54,16 +54,6 @@ public static class Program
                         VideoMetadataRefreshOptions.Parse(args.Skip(3).ToArray()),
                         output, cancellationToken),
                 "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "source-proof" =>
-                    await VideoOneShotSourceProofCommandRunner.RunAsync(
-                        VideoOneShotSourceProofOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "environment" =>
-                    await VideoOneShotEnvironmentCommandRunner.RunAsync(
-                        VideoOneShotEnvironmentOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
                     args[1] == "compatibility" && args[2] == "survey" =>
                     await VideoCompatibilitySurveyCommandRunner.RunAsync(
                         VideoCompatibilitySurveyOptions.Parse(args.Skip(3).ToArray()),
@@ -82,11 +72,6 @@ public static class Program
                     args[1] == "compatibility" && args[2] == "local-candidates" =>
                     await VideoCompatibilityLocalCheckCommandRunner.RunCandidatesAsync(
                         VideoCompatibilityLocalSelectionOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "run" =>
-                    await VideoScopedOneShotCommandRunner.RunAsync(
-                        VideoScopedOneShotOptions.Parse(args.Skip(3).ToArray()),
                         output, cancellationToken),
                 "video" when args.Length > 2 &&
                     args[1] == "derivatives" &&
@@ -251,20 +236,6 @@ public static class Program
                                      (dry run by default; one current, SHA-256
                                       verified local revision, fill only NULL
                                       stream/device fields, append provenance)
-              video one-shot source-proof --postgres-connection-env NAME --database DB
-                                          --revision-id UUID [--read-local-bytes]
-                                          [--require-rec709-fullrange-pixel-only]
-                                          (default no media read; explicit bounded
-                                           no-recall SHA-256 source integrity check;
-                                           optional WI-0210 exact-class guard;
-                                           no queue/write/FFmpeg/hydration request)
-              video one-shot environment --postgres-connection-env NAME --database DB
-                                        --cache-root MARKED_PRIVATE_ROOT
-                                        --ffmpeg ABS_EXE --ffmpeg-sha256 HASH
-                                        --ffprobe ABS_EXE --ffprobe-sha256 HASH
-                                        (read-only Windows cache/tool/resource preflight;
-                                         no job creation or real-media access;
-                                         no hard disk/IO/network isolation claim)
               video compatibility survey --postgres-connection-env NAME --database DB
                                        (read-only aggregate current-video inventory;
                                         no media opens, OneDrive hydration or jobs;
@@ -287,14 +258,6 @@ public static class Program
                                         exact Rec.709 yuvj420p pixel candidates;
                                         no private paths or media content opened;
                                         selecting an ID does NOT authorize reads)
-              video one-shot run --postgres-connection-env NAME --database DB
-                                 --job-id UUID --cache-root MARKED_PRIVATE_ROOT
-                                 --ffmpeg ABS_EXE --ffmpeg-sha256 HASH
-                                 --ffprobe ABS_EXE --ffprobe-sha256 HASH
-                                 [--apply --acknowledge-isolated-v37-rehearsal]
-                                 (dry run by default; exactly one 13-minute
-                                  scoped authorization, single bounded attempt,
-                                  automatic disarm; NOT a hosted video worker)
 
               video derivatives maintain --postgres-connection-env NAME --database DB
                                          --cache-root PRIVATE_ROOT
