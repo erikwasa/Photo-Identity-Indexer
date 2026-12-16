@@ -501,8 +501,8 @@ required step before treating face review as fully production-ready.
 **UI scope:** Existing review decisions still do **not** create or remove
 `video_person_actions`. Manual video presence is managed separately in
 Video Details; explicit human-approved evidence-to-presence promotion,
-deduplication and undo remain future work. Existing imported V06 gallery
-and CSV workflows remain available but are not silently imported into
+deduplication and undo remain future work. The offline V06 gallery
+and CSV workflows were removed in #917 and were never imported into
 the production batch. The safe default is to keep video face review disabled
 until real-media model rights, visual quality and retention have been approved.
 
@@ -537,7 +537,7 @@ visual cue without re-running a face-discovery experiment, storing images,
 or linking reviewed identities to video-person presence. Source-backed crops
 are produced **only** when a human explicitly opens a current persisted
 FaceEvidence observation and an additional operator configuration gate is
-on. The imported V06 package remains a separate, offline workflow.
+on. The separate offline V06 package workflow was removed in #917.
 
 ### Authority, scope and privacy
 

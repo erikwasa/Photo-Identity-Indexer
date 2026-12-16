@@ -1,6 +1,6 @@
 # Video to people: present architecture and production direction (WI-0155)
 
-**Historical design snapshot (2026-11-18):** This document captures the original offline-versus-production design boundary. For the **current implementation and remaining gates as of 2026-11-22**, read the [WI-0155 handover](video-face-wi0155-handover.md). Selected, default-off native FaceEvidence execution and guarded persisted human review/presence are now implemented; the original "future/not implemented" labels below are historical and must not be used to determine current functionality. There is still no automatic video identity assignment or unattended recognition approval.
+**Historical design snapshot (2026-11-18):** This document captures the original offline-versus-production design boundary. For the **current implementation and remaining gates as of 2026-11-22**, read the [WI-0155 handover](../../operations/video-face-wi0155-handover.md). Selected, default-off native FaceEvidence execution and guarded persisted human review/presence are now implemented; the original "future/not implemented" labels below are historical and must not be used to determine current functionality. There is still no automatic video identity assignment or unattended recognition approval.
 
 ## 1. Production video ingestion today — no automatic face recognition
 
