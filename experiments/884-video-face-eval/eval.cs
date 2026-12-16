@@ -3,6 +3,7 @@
 #:project ../../src/PhotoIdentity.Recognition.Onnx/PhotoIdentity.Recognition.Onnx.csproj
 #:project ../../src/PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj
 #:project ../../src/PhotoIdentity.VideoProcessing/PhotoIdentity.VideoProcessing.csproj
+#:package OpenCvSharp4.runtime.win
 #:property PublishAot=false
 
 // Spike #884. Prints aggregate numbers only. See README.md for definitions.
