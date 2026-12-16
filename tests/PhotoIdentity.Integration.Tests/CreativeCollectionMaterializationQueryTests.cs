@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PhotoIdentity.Api;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using Xunit;
 

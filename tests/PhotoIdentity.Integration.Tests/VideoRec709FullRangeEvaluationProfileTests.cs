@@ -592,4 +592,28 @@ public sealed class VideoRec709FullRangeEvaluationProfileTests
            "color_space":"bt709","width":720,"height":404,"r_frame_rate":"30/1"},
           {"codec_type":"audio","codec_name":"aac","channels":2}]}
         """;
+
+    [Fact]
+    public void Staged_input_probe_is_file_only_and_private_output_is_fixed()
+    {
+        string input = Path.Combine(Path.GetTempPath(), "verified.mov");
+        string scratch = Path.Combine(Path.GetTempPath(), "private-probe");
+        IReadOnlyList<string> args =
+            VideoRec709FullRangeEvaluationProfile.BuildInputProbeArgs(input, scratch);
+        Assert.Contains("-protocol_whitelist", args);
+        Assert.Contains("file", args);
+        Assert.Contains("-show_entries", args);
+        // Only A/V technical fields and stream type are needed.
+        // Unmapped camera data codec tags and location metadata are not read.
+        Assert.DoesNotContain(args, item => item.Contains(
+            "codec_tag_string", StringComparison.Ordinal));
+        Assert.DoesNotContain(args, item => item.Contains(
+            "stream_tags=location", StringComparison.Ordinal));
+        Assert.Contains("-o", args);
+        Assert.Contains(Path.Combine(scratch, "probe.json"), args);
+        Assert.Equal(input, args.Last());
+        Assert.DoesNotContain("http", args);
+        Assert.DoesNotContain("https", args);
+        Assert.DoesNotContain("pipe", args);
+    }
 }

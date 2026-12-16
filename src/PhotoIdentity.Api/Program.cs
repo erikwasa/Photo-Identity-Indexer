@@ -1,8 +1,8 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.EventLog;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Collections;
 using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Core.People;
 using PhotoIdentity.Core.Places;

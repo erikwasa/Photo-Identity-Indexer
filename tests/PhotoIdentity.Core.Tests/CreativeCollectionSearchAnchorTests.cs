@@ -1,4 +1,5 @@
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
 
 namespace PhotoIdentity.Core.Tests;

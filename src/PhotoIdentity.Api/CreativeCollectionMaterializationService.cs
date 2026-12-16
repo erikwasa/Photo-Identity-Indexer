@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Imaging.OpenCv;
 

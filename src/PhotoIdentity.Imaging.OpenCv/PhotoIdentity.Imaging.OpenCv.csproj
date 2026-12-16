@@ -1,9 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WarningsNotAsErrors>CA1822;CA1859</WarningsNotAsErrors>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-x64" />
     <PackageReference Include="OpenCvSharp4" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
   </ItemGroup>
 </Project>

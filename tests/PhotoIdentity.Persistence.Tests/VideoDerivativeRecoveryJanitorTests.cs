@@ -1,5 +1,6 @@
 using Npgsql;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
@@ -7,6 +8,7 @@ namespace PhotoIdentity.Persistence.Tests;
 public sealed class VideoDerivativeRecoveryJanitorTests
 {
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public Task Private_cleanup_preserves_receipts_and_sources_but_reclaims_old_orphans() =>
         WithDatabaseAsync(async (database, root) =>
         {
@@ -152,6 +154,7 @@ public sealed class VideoDerivativeRecoveryJanitorTests
         });
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public Task Registered_proxies_do_not_use_up_the_cleanup_limits() =>
         WithDatabaseAsync(async (database, root) =>
         {
@@ -253,34 +256,15 @@ public sealed class VideoDerivativeRecoveryJanitorTests
     private static async Task WithDatabaseAsync(
         Func<PostgresCatalogueDatabase, string, Task> test)
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
-
-        string dbName = "photoidentity_deriv_recovery_" + Guid.NewGuid().ToString("N");
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
         string root = Path.Combine(Path.GetTempPath(),
             "photoidentity-recovery-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         File.WriteAllText(Path.Combine(root, VideoDerivativeFilePublisher.CacheMarker),
             VideoDerivativeFilePublisher.CacheMarkerContents);
-
-        await using NpgsqlConnection adminConnection = new(
-            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand create = adminConnection.CreateCommand())
-        {
-            create.CommandText = $"CREATE DATABASE \"{dbName}\";";
-            await create.ExecuteNonQueryAsync();
-        }
-
         try
         {
-            var config = new NpgsqlConnectionStringBuilder(admin)
-            {
-                Database = dbName,
-                Pooling = false
-            };
-            await using PostgresCatalogueDatabase database = new(config.ConnectionString);
+            await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
             await database.InitializeAsync();
             // The janitor queries exclusions, which have a separate initializer.
             await new PostgresSourceCopyExclusionRepository(database).EnsureReadyAsync();
@@ -288,11 +272,6 @@ public sealed class VideoDerivativeRecoveryJanitorTests
         }
         finally
         {
-            await using (NpgsqlCommand drop = adminConnection.CreateCommand())
-            {
-                drop.CommandText = $"DROP DATABASE IF EXISTS \"{dbName}\" WITH (FORCE);";
-                await drop.ExecuteNonQueryAsync();
-            }
             Directory.Delete(root, recursive: true);
         }
     }

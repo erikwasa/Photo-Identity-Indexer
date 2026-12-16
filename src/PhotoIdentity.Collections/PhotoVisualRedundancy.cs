@@ -1,7 +1,7 @@
 using System.Numerics;
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 /// <summary>
 /// Versioned 64-bit perceptual fingerprint derived from a rendered review proxy.

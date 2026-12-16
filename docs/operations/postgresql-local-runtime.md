@@ -8,15 +8,15 @@ This runbook establishes the local PostgreSQL service used for migration develop
 
 The repository contains a safe template only:
 
-    deploy/postgres/.env.example
+    infra/postgres/.env.example
 
 Create the private environment file:
 
 ~~~powershell
-Copy-Item .\deploy\postgres\.env.example .\deploy\postgres\.env
+Copy-Item .\infra\postgres\.env.example .\infra\postgres\.env
 ~~~
 
-Edit deploy/postgres/.env and replace the password placeholder. The repository-wide .gitignore excludes .env files.
+Edit infra/postgres/.env and replace the password placeholder. The repository-wide .gitignore excludes .env files.
 
 The compose definition uses PostgreSQL 18 and publishes the database port through the Podman machine. On Windows, Podman forwards published ports to Windows localhost. Do not add an explicit `127.0.0.1:` host address to the Compose port mapping: with the WSL machine provider that can bind only the Podman VM loopback and make Windows `127.0.0.1` refuse the connection even though PostgreSQL is healthy inside the container. PostgreSQL data is stored in the named photoidentity-postgres-data volume mounted at /var/lib/postgresql, which is the PostgreSQL 18+ official-image volume boundary.
 
@@ -24,7 +24,7 @@ The compose definition uses PostgreSQL 18 and publishes the database port throug
 
 As of 2026-09-02, Podman 6.0.x has an open, triaged Windows/WSL localhost port-forwarding regression where container ports are published in the Podman machine but do not carry traffic correctly through Windows localhost. This is tracked upstream as Podman issue #29377 and Microsoft WSL issue #41204.
 
-For WI-0097 Windows/WSL verification, the known-good fallback baseline is the **Podman 5.8.x** line. Podman Desktop 1.28.3 ships the 5.8.5 Windows client; a freshly initialized machine may report a newer 5.8.x Linux server image (for example 5.8.6). This client/server patch difference is acceptable for WI-0097 because the upstream regression is specific to the Podman 6 line, while the WSL report states that Podman 4.x/5.x work. Do not change PostgreSQL, Npgsql or Photo Identity catalogue code to compensate for the Podman 6.0.x forwarding regression. The verifier reports the Podman client/server versions and classifies the known failure signature explicitly.
+For WI-0097 Windows/WSL verification, the known-good fallback baseline is the **Podman 5.8.x** line. Podman Desktop 1.28.3 ships the 5.8.5 Windows client; a freshly initialized machine may report a newer 5.8.x Linux server image (for example 5.8.6). This client/server patch difference is acceptable for WI-0097 because the upstream regression is specific to the Podman 6 line, while the WSL report states that Podman 4.x/5.x work. Do not change PostgreSQL, Npgsql or Photo Identity catalogue code to compensate for the Podman 6.0.x forwarding regression. Check the installed versions with `podman version`.
 
 Podman WSL user-mode networking can still be useful for VPN/network compatibility, but maintainer verification showed that enabling it does not resolve this Podman 6.0.x localhost-forwarding regression.
 
@@ -33,23 +33,17 @@ Podman WSL user-mode networking can still be useful for VPN/network compatibilit
 From the repository root:
 
 ~~~powershell
-./scripts/db/verify-postgres.ps1
+Push-Location .\infra\postgres
+podman compose up -d
+podman compose exec postgres pg_isready
+Pop-Location
 ~~~
 
-The Windows application requires a stable localhost endpoint for PostgreSQL. The local Podman runtime does not configure PostgreSQL TLS or GSS encryption, so the supported local connection string explicitly disables both Npgsql negotiation modes. Npgsql defaults both SSL and GSS encryption to `Prefer`; explicit disable avoids a Windows/WSL relay timeout during the optional negotiation round trip while keeping this development/runtime boundary limited to the local machine. WSL normally forwards Linux-bound ports to Windows localhost. If the container is healthy but localhost is unreachable, the verifier now reports the active WSL networking mode, relevant `.wslconfig` settings and whether the Podman-machine IP itself is reachable. It does not silently use the machine IP because that address can change after WSL restart. For Photo Identity, a failing mirrored-networking setup should be changed to WSL NAT with `localhostForwarding=true`, followed by `wsl --shutdown` and a Podman-machine restart.
+The Windows application requires a stable localhost endpoint for PostgreSQL. The local Podman runtime does not configure PostgreSQL TLS or GSS encryption, so the supported local connection string explicitly disables both Npgsql negotiation modes. Npgsql defaults both SSL and GSS encryption to `Prefer`; explicit disable avoids a Windows/WSL relay timeout during the optional negotiation round trip while keeping this development/runtime boundary limited to the local machine. WSL normally forwards Linux-bound ports to Windows localhost. If the container is healthy but localhost is unreachable, check the WSL networking mode (`podman machine ssh wslinfo --networking-mode`) and `localhostForwarding` in `.wslconfig`. Do not use the Podman-machine IP instead, because that address can change after WSL restart. For Photo Identity, a failing mirrored-networking setup should be changed to WSL NAT with `localhostForwarding=true`, followed by `wsl --shutdown` and a Podman-machine restart.
 
-The verification script:
+`pg_isready` proves only that the server accepts connections. `/health` proves that Photo Identity can log in and that the schema is current.
 
-1. starts deploy/postgres/compose.yaml with Podman Compose;
-2. waits for pg_isready inside the container;
-3. performs an authenticated `SELECT 1` inside the container, because pg_isready does not prove that the configured password matches the persisted database;
-4. confirms Windows can open the published `127.0.0.1:<port>` TCP endpoint;
-5. sends a minimal PostgreSQL startup packet from Windows and requires a PostgreSQL protocol response;
-6. runs the Npgsql migration test through Windows localhost;
-7. if localhost fails, probes the Podman-machine address for diagnosis only and distinguishes a WSL relay failure from a PostgreSQL failure; and
-8. creates/drops an isolated disposable PostgreSQL test database while applying the migration bootstrap twice to prove it is versioned and idempotent.
-
-The script does not print the configured PostgreSQL password or connection string.
+`scripts/db/verify-postgres.ps1` does not check this service. It runs the PostgreSQL test suite against a disposable container that it starts and removes.
 
 ## Connect Photo Identity to PostgreSQL
 
@@ -88,7 +82,7 @@ The health payload never returns the connection string, username, password or se
 
 ## Stop and restart without deleting data
 
-From deploy/postgres:
+From infra/postgres:
 
 ~~~powershell
 podman compose stop
@@ -102,7 +96,7 @@ The named volume remains intact across ordinary container stop/start and recreat
 Only use this against a disposable development database. Never use it once PostgreSQL contains the accepted migrated catalogue:
 
 ~~~powershell
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 podman compose down -v
 Pop-Location
 ~~~
@@ -123,4 +117,4 @@ podman machine set --user-mode-networking=true
 podman machine start
 ~~~
 
-Then rerun `./scripts/db/verify-postgres.ps1`. Podman documents user-mode networking as the Windows/WSL option that relays guest traffic through a host-side user-space process; the WSL backend otherwise defaults to the standard WSL network path. Because WSL shares its kernel/networking across distributions, enabling this setting while the Podman machine is running can also affect other active WSL distributions; stop the Podman machine to restore the original WSL networking path.
+Then start the service again and check `/health`. Podman documents user-mode networking as the Windows/WSL option that relays guest traffic through a host-side user-space process; the WSL backend otherwise defaults to the standard WSL network path. Because WSL shares its kernel/networking across distributions, enabling this setting while the Podman machine is running can also affect other active WSL distributions; stop the Podman machine to restore the original WSL networking path.

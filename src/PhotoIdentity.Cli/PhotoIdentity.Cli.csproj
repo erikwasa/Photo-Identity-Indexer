@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <WarningsNotAsErrors>CA1305;CA1310;CA1859;CA1862;CA1865;CA1869;CA2016;CA2208;CA2219</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="OpenCvSharp4.runtime.win" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
+    <ProjectReference Include="../PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
     <ProjectReference Include="../PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />
     <ProjectReference Include="../PhotoIdentity.Source.Local/PhotoIdentity.Source.Local.csproj" />

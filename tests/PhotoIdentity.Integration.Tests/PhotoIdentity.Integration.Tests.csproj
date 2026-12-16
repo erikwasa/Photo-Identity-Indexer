@@ -4,6 +4,7 @@
     <IsTestProject>true</IsTestProject>
     <!-- Integration tests must not regain retired provider assemblies through app-project transitivity. -->
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <WarningsNotAsErrors>CA1305;CA1725;CA1826;CA1859;CA1861;CA1869;CA2016;CA2201</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
@@ -20,6 +21,7 @@
     <ProjectReference Include="../../src/PhotoIdentity.Cli/PhotoIdentity.Cli.csproj" />
     <ProjectReference Include="../../tools/PhotoIdentity.PhotoQualityEvaluation/PhotoIdentity.PhotoQualityEvaluation.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
+    <ProjectReference Include="../../src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Imaging.OpenCv/PhotoIdentity.Imaging.OpenCv.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />

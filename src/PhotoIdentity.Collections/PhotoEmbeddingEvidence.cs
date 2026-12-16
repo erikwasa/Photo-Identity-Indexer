@@ -1,6 +1,6 @@
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 /// <summary>
 /// Regenerable whole-image embedding evidence for one immutable asset revision.

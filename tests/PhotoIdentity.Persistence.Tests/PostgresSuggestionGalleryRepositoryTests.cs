@@ -3,194 +3,162 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Review;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresSuggestionGalleryRepositoryTests
 {
     [Fact]
     public async Task GalleryAsync_PreservesFiltersPolicyStateAndNavigation_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
+        Assert.Equal(
+            PostgresCatalogueDatabase.CurrentSchemaVersion,
+            initialization.Health.SchemaVersion);
 
-        string databaseName = $"photoidentity_gallery_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        Guid sourceId = Guid.NewGuid();
+        Guid firstAssetId = Guid.NewGuid();
+        Guid secondAssetId = Guid.NewGuid();
+        Guid assignedAssetId = Guid.NewGuid();
+        Guid firstRevisionId = Guid.NewGuid();
+        Guid secondRevisionId = Guid.NewGuid();
+        Guid assignedRevisionId = Guid.NewGuid();
+        Guid firstFaceId = Guid.NewGuid();
+        Guid secondFaceId = Guid.NewGuid();
+        Guid assignedFaceId = Guid.NewGuid();
+        Guid suggestedPersonId = Guid.NewGuid();
+        Guid assignedPersonId = Guid.NewGuid();
+        Guid processingRunId = Guid.NewGuid();
+        ModelId modelId = new("gallery-model");
+        Sha256Digest modelHash = new(new string('a', 64));
+        DateTimeOffset now = new(2026, 9, 4, 8, 0, 0, TimeSpan.Zero);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        await SeedAsync(
+            database,
+            sourceId,
+            firstAssetId,
+            secondAssetId,
+            assignedAssetId,
+            firstRevisionId,
+            secondRevisionId,
+            assignedRevisionId,
+            firstFaceId,
+            secondFaceId,
+            assignedFaceId,
+            suggestedPersonId,
+            assignedPersonId,
+            processingRunId,
+            modelId,
+            modelHash,
+            now);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+        ISuggestionGalleryRepository repository =
+            new PostgresSuggestionGalleryRepository(database);
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
-            Assert.Equal(
-                PostgresCatalogueDatabase.CurrentSchemaVersion,
-                initialization.Health.SchemaVersion);
+        ReviewSuggestionGalleryPage unreviewed = await repository.GetFacesAsync(
+            modelId,
+            modelHash,
+            0,
+            40,
+            "unreviewed",
+            null,
+            "created-desc",
+            "all",
+            null);
 
-            Guid sourceId = Guid.NewGuid();
-            Guid firstAssetId = Guid.NewGuid();
-            Guid secondAssetId = Guid.NewGuid();
-            Guid assignedAssetId = Guid.NewGuid();
-            Guid firstRevisionId = Guid.NewGuid();
-            Guid secondRevisionId = Guid.NewGuid();
-            Guid assignedRevisionId = Guid.NewGuid();
-            Guid firstFaceId = Guid.NewGuid();
-            Guid secondFaceId = Guid.NewGuid();
-            Guid assignedFaceId = Guid.NewGuid();
-            Guid suggestedPersonId = Guid.NewGuid();
-            Guid assignedPersonId = Guid.NewGuid();
-            Guid processingRunId = Guid.NewGuid();
-            ModelId modelId = new("gallery-model");
-            Sha256Digest modelHash = new(new string('a', 64));
-            DateTimeOffset now = new(2026, 9, 4, 8, 0, 0, TimeSpan.Zero);
+        Assert.Equal(2, unreviewed.Total);
+        Assert.Equal(FaceOccurrenceId.From(firstFaceId), unreviewed.Items[0].Id);
+        Assert.Equal(FaceOccurrenceId.From(secondFaceId), unreviewed.Items[1].Id);
+        Assert.Equal("first.jpg", unreviewed.Items[0].PhotoName);
+        Assert.Equal(1920, unreviewed.Items[0].PhotoWidth);
+        Assert.Equal(1080, unreviewed.Items[0].PhotoHeight);
+        Assert.Equal(0.93, unreviewed.Items[0].Confidence);
+        Assert.Equal("crop/first.jpg", unreviewed.Items[0].CropStoragePath);
+        Assert.NotNull(unreviewed.Items[0].BoundingBoxJson);
+        ReviewSuggestionGalleryTopSuggestion top =
+            Assert.IsType<ReviewSuggestionGalleryTopSuggestion>(unreviewed.Items[0].TopSuggestion);
+        Assert.Equal(PersonId.From(suggestedPersonId), top.Person.Id);
+        Assert.Equal("Ada Suggested", top.Person.DisplayName);
+        Assert.Equal("high", top.ConfidenceGroup);
+        Assert.Null(unreviewed.Items[1].TopSuggestion);
 
-            await SeedAsync(
-                database,
-                sourceId,
-                firstAssetId,
-                secondAssetId,
-                assignedAssetId,
-                firstRevisionId,
-                secondRevisionId,
-                assignedRevisionId,
-                firstFaceId,
-                secondFaceId,
-                assignedFaceId,
-                suggestedPersonId,
-                assignedPersonId,
-                processingRunId,
-                modelId,
-                modelHash,
-                now);
+        ReviewSuggestionGalleryPage high = await repository.GetFacesAsync(
+            modelId,
+            modelHash,
+            0,
+            40,
+            "unreviewed",
+            null,
+            "confidence-group",
+            "high",
+            null);
+        Assert.Single(high.Items);
+        Assert.Equal(FaceOccurrenceId.From(firstFaceId), high.Items[0].Id);
 
-            ISuggestionGalleryRepository repository =
-                new PostgresSuggestionGalleryRepository(database);
+        ReviewSuggestionGalleryPage personFiltered = await repository.GetFacesAsync(
+            modelId,
+            modelHash,
+            0,
+            40,
+            "unreviewed",
+            null,
+            "suggested-person",
+            "all",
+            PersonId.From(suggestedPersonId));
+        Assert.Single(personFiltered.Items);
+        Assert.Equal(FaceOccurrenceId.From(firstFaceId), personFiltered.Items[0].Id);
 
-            ReviewSuggestionGalleryPage unreviewed = await repository.GetFacesAsync(
-                modelId,
-                modelHash,
-                0,
-                40,
-                "unreviewed",
-                null,
-                "created-desc",
-                "all",
-                null);
+        ReviewSuggestionGalleryPage runFiltered = await repository.GetFacesAsync(
+            modelId,
+            modelHash,
+            0,
+            40,
+            "unreviewed",
+            ProcessingRunId.From(processingRunId),
+            "created-desc",
+            "all",
+            null);
+        Assert.Single(runFiltered.Items);
+        Assert.Equal(FaceOccurrenceId.From(secondFaceId), runFiltered.Items[0].Id);
 
-            Assert.Equal(2, unreviewed.Total);
-            Assert.Equal(FaceOccurrenceId.From(firstFaceId), unreviewed.Items[0].Id);
-            Assert.Equal(FaceOccurrenceId.From(secondFaceId), unreviewed.Items[1].Id);
-            Assert.Equal("first.jpg", unreviewed.Items[0].PhotoName);
-            Assert.Equal(1920, unreviewed.Items[0].PhotoWidth);
-            Assert.Equal(1080, unreviewed.Items[0].PhotoHeight);
-            Assert.Equal(0.93, unreviewed.Items[0].Confidence);
-            Assert.Equal("crop/first.jpg", unreviewed.Items[0].CropStoragePath);
-            Assert.NotNull(unreviewed.Items[0].BoundingBoxJson);
-            ReviewSuggestionGalleryTopSuggestion top =
-                Assert.IsType<ReviewSuggestionGalleryTopSuggestion>(unreviewed.Items[0].TopSuggestion);
-            Assert.Equal(PersonId.From(suggestedPersonId), top.Person.Id);
-            Assert.Equal("Ada Suggested", top.Person.DisplayName);
-            Assert.Equal("high", top.ConfidenceGroup);
-            Assert.Null(unreviewed.Items[1].TopSuggestion);
+        ReviewSuggestionGalleryPage assigned = await repository.GetFacesAsync(
+            modelId,
+            modelHash,
+            0,
+            40,
+            "assigned",
+            null,
+            "created-desc",
+            "all",
+            null);
+        ReviewSuggestionGalleryFace assignedFace = Assert.Single(assigned.Items);
+        Assert.Equal(FaceOccurrenceId.From(assignedFaceId), assignedFace.Id);
+        Assert.Equal("assigned", assignedFace.State);
+        Assert.Equal(PersonId.From(assignedPersonId), assignedFace.Person?.Id);
+        Assert.Equal("Bob Assigned", assignedFace.Person?.DisplayName);
 
-            ReviewSuggestionGalleryPage high = await repository.GetFacesAsync(
-                modelId,
-                modelHash,
-                0,
-                40,
-                "unreviewed",
-                null,
-                "confidence-group",
-                "high",
-                null);
-            Assert.Single(high.Items);
-            Assert.Equal(FaceOccurrenceId.From(firstFaceId), high.Items[0].Id);
-
-            ReviewSuggestionGalleryPage personFiltered = await repository.GetFacesAsync(
-                modelId,
-                modelHash,
-                0,
-                40,
-                "unreviewed",
-                null,
-                "suggested-person",
-                "all",
-                PersonId.From(suggestedPersonId));
-            Assert.Single(personFiltered.Items);
-            Assert.Equal(FaceOccurrenceId.From(firstFaceId), personFiltered.Items[0].Id);
-
-            ReviewSuggestionGalleryPage runFiltered = await repository.GetFacesAsync(
-                modelId,
-                modelHash,
-                0,
-                40,
-                "unreviewed",
-                ProcessingRunId.From(processingRunId),
-                "created-desc",
-                "all",
-                null);
-            Assert.Single(runFiltered.Items);
-            Assert.Equal(FaceOccurrenceId.From(secondFaceId), runFiltered.Items[0].Id);
-
-            ReviewSuggestionGalleryPage assigned = await repository.GetFacesAsync(
-                modelId,
-                modelHash,
-                0,
-                40,
-                "assigned",
-                null,
-                "created-desc",
-                "all",
-                null);
-            ReviewSuggestionGalleryFace assignedFace = Assert.Single(assigned.Items);
-            Assert.Equal(FaceOccurrenceId.From(assignedFaceId), assignedFace.Id);
-            Assert.Equal("assigned", assignedFace.State);
-            Assert.Equal(PersonId.From(assignedPersonId), assignedFace.Person?.Id);
-            Assert.Equal("Bob Assigned", assignedFace.Person?.DisplayName);
-
-            ReviewSuggestionGalleryNavigation navigation =
-                Assert.IsType<ReviewSuggestionGalleryNavigation>(
-                    await repository.GetNavigationAsync(
-                        FaceOccurrenceId.From(firstFaceId),
-                        modelId,
-                        modelHash,
-                        "unreviewed",
-                        null,
-                        "created-desc",
-                        "all",
-                        null));
-            Assert.Null(navigation.PreviousFaceId);
-            Assert.Equal(FaceOccurrenceId.From(secondFaceId), navigation.NextFaceId);
-            Assert.Equal(1, navigation.Position);
-            Assert.Equal(2, navigation.Total);
-            Assert.Equal("created-desc", navigation.Sort);
-        }
-        finally
-        {
-            await DropDatabaseAsync(adminConnection, databaseName, quotedDatabaseName);
-        }
+        ReviewSuggestionGalleryNavigation navigation =
+            Assert.IsType<ReviewSuggestionGalleryNavigation>(
+                await repository.GetNavigationAsync(
+                    FaceOccurrenceId.From(firstFaceId),
+                    modelId,
+                    modelHash,
+                    "unreviewed",
+                    null,
+                    "created-desc",
+                    "all",
+                    null));
+        Assert.Null(navigation.PreviousFaceId);
+        Assert.Equal(FaceOccurrenceId.From(secondFaceId), navigation.NextFaceId);
+        Assert.Equal(1, navigation.Position);
+        Assert.Equal(2, navigation.Total);
+        Assert.Equal("created-desc", navigation.Sort);
     }
 
     private static async Task SeedAsync(
@@ -324,28 +292,4 @@ public sealed class PostgresSuggestionGalleryRepositoryTests
         command.Parameters.AddWithValue("assigned_created", now.AddMinutes(1));
         await command.ExecuteNonQueryAsync();
     }
-
-    private static async Task DropDatabaseAsync(
-        NpgsqlConnection adminConnection,
-        string databaseName,
-        string quotedDatabaseName)
-    {
-        await using NpgsqlCommand terminate = adminConnection.CreateCommand();
-        terminate.CommandText =
-            """
-            SELECT pg_terminate_backend(pid)
-            FROM pg_stat_activity
-            WHERE datname = @database_name
-              AND pid <> pg_backend_pid();
-            """;
-        terminate.Parameters.AddWithValue("database_name", databaseName);
-        await terminate.ExecuteNonQueryAsync();
-
-        await using NpgsqlCommand drop = adminConnection.CreateCommand();
-        drop.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName};";
-        await drop.ExecuteNonQueryAsync();
-    }
-
-    private static string QuoteIdentifier(string value) =>
-        $"\"{value.Replace("\"", "\"\"")}\"";
 }

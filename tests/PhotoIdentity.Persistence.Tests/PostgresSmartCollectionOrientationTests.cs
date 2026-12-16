@@ -1,213 +1,178 @@
 using Npgsql;
 using NpgsqlTypes;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresSmartCollectionOrientationTests
 {
     [Fact]
     public async Task Orientation_uses_proxy_first_visual_geometry_and_round_trips_saved_definitions()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
+
+        AssetRevisionId catalogueLandscape = AssetRevisionId.New();
+        AssetRevisionId cataloguePortrait = AssetRevisionId.New();
+        AssetRevisionId square = AssetRevisionId.New();
+        AssetRevisionId unknown = AssetRevisionId.New();
+        AssetRevisionId proxyPortrait = AssetRevisionId.New();
+        AssetRevisionId proxyLandscape = AssetRevisionId.New();
+        await SeedAsync(
+            database,
+            catalogueLandscape,
+            cataloguePortrait,
+            square,
+            unknown,
+            proxyPortrait,
+            proxyLandscape);
+
+        PostgresSmartCollectionRepository definitions = new(database, TimeProvider.System);
+        PostgresSmartCollectionQueryRepository query = new(database, definitions, TimeProvider.System);
+
+        SmartCollectionPhotoPage landscape = await query.QueryAsync(
+            new SmartCollectionFilter(orientation: SmartCollectionOrientations.Landscape),
+            limit: 20);
+        Assert.Equal(2, landscape.Total);
+        Assert.Contains(landscape.Items, item => item.RevisionId == catalogueLandscape);
+        Assert.Contains(landscape.Items, item => item.RevisionId == proxyLandscape);
+        Assert.DoesNotContain(landscape.Items, item => item.RevisionId == proxyPortrait);
+        Assert.DoesNotContain(landscape.Items, item => item.RevisionId == square);
+        Assert.DoesNotContain(landscape.Items, item => item.RevisionId == unknown);
+
+        SmartCollectionPhotoPage portrait = await query.QueryAsync(
+            new SmartCollectionFilter(orientation: SmartCollectionOrientations.Portrait),
+            limit: 20);
+        Assert.Equal(2, portrait.Total);
+        Assert.Contains(portrait.Items, item => item.RevisionId == cataloguePortrait);
+        Assert.Contains(portrait.Items, item => item.RevisionId == proxyPortrait);
+        Assert.DoesNotContain(portrait.Items, item => item.RevisionId == proxyLandscape);
+        Assert.DoesNotContain(portrait.Items, item => item.RevisionId == square);
+        Assert.DoesNotContain(portrait.Items, item => item.RevisionId == unknown);
+
+        SmartCollectionPhotoPage any = await query.QueryAsync(new SmartCollectionFilter(), limit: 20);
+        Assert.Equal(6, any.Total);
+
+        SmartCollectionDefinition saved = await definitions.CreateAsync(
+            "Portrait archive",
+            new SmartCollectionFilter(orientation: SmartCollectionOrientations.Portrait));
+        SmartCollectionDefinition reopened =
+            await definitions.GetAsync(saved.Id) ?? throw new InvalidOperationException();
+        Assert.Equal(SmartCollectionOrientations.Portrait, reopened.Filter.Orientation);
+
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
         {
-            return;
+            await using NpgsqlCommand persisted = connection.CreateCommand();
+            persisted.CommandText = """
+                SELECT filter_schema_version, filter_json ->> 'orientation'
+                FROM smart_collections
+                WHERE id = @id;
+                """;
+            persisted.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, saved.Id.Value);
+            await using NpgsqlDataReader reader = await persisted.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(3, reader.GetInt32(0));
+            Assert.Equal("portrait", reader.GetString(1));
         }
 
-        string databaseName = $"photoidentity_smart_orientation_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
+        SmartCollectionDefinition legacy = await definitions.CreateAsync(
+            "Legacy any",
+            new SmartCollectionFilter());
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
         {
-            Pooling = false,
-        };
-
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
+            await using NpgsqlCommand removeOrientation = connection.CreateCommand();
+            removeOrientation.CommandText = """
+                UPDATE smart_collections
+                SET filter_json = filter_json - 'orientation'
+                WHERE id = @id;
+                """;
+            removeOrientation.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, legacy.Id.Value);
+            Assert.Equal(1, await removeOrientation.ExecuteNonQueryAsync());
         }
 
-        try
+        SmartCollectionDefinition reopenedLegacy =
+            await definitions.GetAsync(legacy.Id) ?? throw new InvalidOperationException();
+        Assert.Equal(SmartCollectionOrientations.Any, reopenedLegacy.Filter.Orientation);
+
+        SmartCollectionSlideshowSnapshot snapshot =
+            await query.CreateSlideshowSnapshotAsync(saved.Id)
+            ?? throw new InvalidOperationException();
+        Assert.Equal(2, snapshot.RevisionIds.Count);
+        Assert.Contains(cataloguePortrait, snapshot.RevisionIds);
+        Assert.Contains(proxyPortrait, snapshot.RevisionIds);
+
+        // The slow maintained workload combines named-place location with
+        // orientation. The exact count must match the existing full query
+        // and prefer review-proxy geometry over catalogue dimensions.
+        PostgresPhotoPlaceRepository places = new(database, TimeProvider.System);
+        const string place = "Sweden/Stockholms län/Stockholm";
+        await places.SetManualPlaceAsync(proxyPortrait, place, "test");
+        await places.SetManualPlaceAsync(proxyLandscape, place, "test");
+        await places.SetManualPlaceAsync(catalogueLandscape, place, "test");
+
+        SmartCollectionFilter locatedPortrait = new(
+            locationPlace: "Sweden/Stockholms län",
+            orientation: SmartCollectionOrientations.Portrait);
+        SmartCollectionPhotoPage locatedPortraitPage =
+            await query.QueryAsync(locatedPortrait, limit: 1);
+        Assert.Equal(1, locatedPortraitPage.Total);
+        Assert.Equal(proxyPortrait, Assert.Single(locatedPortraitPage.Items).RevisionId);
+
+        SmartCollectionFilter locatedLandscape = new(
+            locationPlace: "Sweden/Stockholms län",
+            orientation: SmartCollectionOrientations.Landscape);
+        SmartCollectionPhotoPage locatedLandscapePage =
+            await query.QueryAsync(locatedLandscape, limit: 1);
+        Assert.Equal(2, locatedLandscapePage.Total);
+        Assert.Single(locatedLandscapePage.Items);
+        Assert.Equal(2, (await query.QueryAllAsync(locatedLandscape)).Count);
+
+        // Effective-place latest-action semantics remain intact after
+        // clearing a manually chosen place.
+        await places.ClearManualPlaceAsync(proxyLandscape, "test");
+        SmartCollectionPhotoPage afterClear = await query.QueryAsync(locatedLandscape);
+        Assert.Equal(1, afterClear.Total);
+        Assert.Equal(catalogueLandscape, Assert.Single(afterClear.Items).RevisionId);
+
+        // When multiple review profiles exist, the newest generated proxy
+        // must win for the specialized count (not the catalogue dimensions).
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
         {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+            await using NpgsqlCommand newerProxy = connection.CreateCommand();
+            newerProxy.CommandText = """
+                INSERT INTO archive_review_proxy_profiles (
+                    profile_id, protocol_version, encoder, format, jpeg_quality,
+                    maximum_long_edge, resize_policy, canonical_definition, recorded_at_utc)
+                VALUES (
+                    'orientation-newer', 'v1', 'test', 'jpeg', 85,
+                    1600, 'fit', 'newest orientation override', @newer);
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
-
-            AssetRevisionId catalogueLandscape = AssetRevisionId.New();
-            AssetRevisionId cataloguePortrait = AssetRevisionId.New();
-            AssetRevisionId square = AssetRevisionId.New();
-            AssetRevisionId unknown = AssetRevisionId.New();
-            AssetRevisionId proxyPortrait = AssetRevisionId.New();
-            AssetRevisionId proxyLandscape = AssetRevisionId.New();
-            await SeedAsync(
-                database,
-                catalogueLandscape,
-                cataloguePortrait,
-                square,
-                unknown,
-                proxyPortrait,
-                proxyLandscape);
-
-            PostgresSmartCollectionRepository definitions = new(database, TimeProvider.System);
-            PostgresSmartCollectionQueryRepository query = new(database, definitions, TimeProvider.System);
-
-            SmartCollectionPhotoPage landscape = await query.QueryAsync(
-                new SmartCollectionFilter(orientation: SmartCollectionOrientations.Landscape),
-                limit: 20);
-            Assert.Equal(2, landscape.Total);
-            Assert.Contains(landscape.Items, item => item.RevisionId == catalogueLandscape);
-            Assert.Contains(landscape.Items, item => item.RevisionId == proxyLandscape);
-            Assert.DoesNotContain(landscape.Items, item => item.RevisionId == proxyPortrait);
-            Assert.DoesNotContain(landscape.Items, item => item.RevisionId == square);
-            Assert.DoesNotContain(landscape.Items, item => item.RevisionId == unknown);
-
-            SmartCollectionPhotoPage portrait = await query.QueryAsync(
-                new SmartCollectionFilter(orientation: SmartCollectionOrientations.Portrait),
-                limit: 20);
-            Assert.Equal(2, portrait.Total);
-            Assert.Contains(portrait.Items, item => item.RevisionId == cataloguePortrait);
-            Assert.Contains(portrait.Items, item => item.RevisionId == proxyPortrait);
-            Assert.DoesNotContain(portrait.Items, item => item.RevisionId == proxyLandscape);
-            Assert.DoesNotContain(portrait.Items, item => item.RevisionId == square);
-            Assert.DoesNotContain(portrait.Items, item => item.RevisionId == unknown);
-
-            SmartCollectionPhotoPage any = await query.QueryAsync(new SmartCollectionFilter(), limit: 20);
-            Assert.Equal(6, any.Total);
-
-            SmartCollectionDefinition saved = await definitions.CreateAsync(
-                "Portrait archive",
-                new SmartCollectionFilter(orientation: SmartCollectionOrientations.Portrait));
-            SmartCollectionDefinition reopened =
-                await definitions.GetAsync(saved.Id) ?? throw new InvalidOperationException();
-            Assert.Equal(SmartCollectionOrientations.Portrait, reopened.Filter.Orientation);
-
-            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
-            {
-                await using NpgsqlCommand persisted = connection.CreateCommand();
-                persisted.CommandText = """
-                    SELECT filter_schema_version, filter_json ->> 'orientation'
-                    FROM smart_collections
-                    WHERE id = @id;
-                    """;
-                persisted.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, saved.Id.Value);
-                await using NpgsqlDataReader reader = await persisted.ExecuteReaderAsync();
-                Assert.True(await reader.ReadAsync());
-                Assert.Equal(3, reader.GetInt32(0));
-                Assert.Equal("portrait", reader.GetString(1));
-            }
-
-            SmartCollectionDefinition legacy = await definitions.CreateAsync(
-                "Legacy any",
-                new SmartCollectionFilter());
-            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
-            {
-                await using NpgsqlCommand removeOrientation = connection.CreateCommand();
-                removeOrientation.CommandText = """
-                    UPDATE smart_collections
-                    SET filter_json = filter_json - 'orientation'
-                    WHERE id = @id;
-                    """;
-                removeOrientation.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, legacy.Id.Value);
-                Assert.Equal(1, await removeOrientation.ExecuteNonQueryAsync());
-            }
-
-            SmartCollectionDefinition reopenedLegacy =
-                await definitions.GetAsync(legacy.Id) ?? throw new InvalidOperationException();
-            Assert.Equal(SmartCollectionOrientations.Any, reopenedLegacy.Filter.Orientation);
-
-            SmartCollectionSlideshowSnapshot snapshot =
-                await query.CreateSlideshowSnapshotAsync(saved.Id)
-                ?? throw new InvalidOperationException();
-            Assert.Equal(2, snapshot.RevisionIds.Count);
-            Assert.Contains(cataloguePortrait, snapshot.RevisionIds);
-            Assert.Contains(proxyPortrait, snapshot.RevisionIds);
-
-            // The slow maintained workload combines named-place location with
-            // orientation. The exact count must match the existing full query
-            // and prefer review-proxy geometry over catalogue dimensions.
-            PostgresPhotoPlaceRepository places = new(database, TimeProvider.System);
-            const string place = "Sweden/Stockholms län/Stockholm";
-            await places.SetManualPlaceAsync(proxyPortrait, place, "test");
-            await places.SetManualPlaceAsync(proxyLandscape, place, "test");
-            await places.SetManualPlaceAsync(catalogueLandscape, place, "test");
-
-            SmartCollectionFilter locatedPortrait = new(
-                locationPlace: "Sweden/Stockholms län",
-                orientation: SmartCollectionOrientations.Portrait);
-            SmartCollectionPhotoPage locatedPortraitPage =
-                await query.QueryAsync(locatedPortrait, limit: 1);
-            Assert.Equal(1, locatedPortraitPage.Total);
-            Assert.Equal(proxyPortrait, Assert.Single(locatedPortraitPage.Items).RevisionId);
-
-            SmartCollectionFilter locatedLandscape = new(
-                locationPlace: "Sweden/Stockholms län",
-                orientation: SmartCollectionOrientations.Landscape);
-            SmartCollectionPhotoPage locatedLandscapePage =
-                await query.QueryAsync(locatedLandscape, limit: 1);
-            Assert.Equal(2, locatedLandscapePage.Total);
-            Assert.Single(locatedLandscapePage.Items);
-            Assert.Equal(2, (await query.QueryAllAsync(locatedLandscape)).Count);
-
-            // Effective-place latest-action semantics remain intact after
-            // clearing a manually chosen place.
-            await places.ClearManualPlaceAsync(proxyLandscape, "test");
-            SmartCollectionPhotoPage afterClear = await query.QueryAsync(locatedLandscape);
-            Assert.Equal(1, afterClear.Total);
-            Assert.Equal(catalogueLandscape, Assert.Single(afterClear.Items).RevisionId);
-
-            // When multiple review profiles exist, the newest generated proxy
-            // must win for the specialized count (not the catalogue dimensions).
-            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
-            {
-                await using NpgsqlCommand newerProxy = connection.CreateCommand();
-                newerProxy.CommandText = """
-                    INSERT INTO archive_review_proxy_profiles (
-                        profile_id, protocol_version, encoder, format, jpeg_quality,
-                        maximum_long_edge, resize_policy, canonical_definition, recorded_at_utc)
-                    VALUES (
-                        'orientation-newer', 'v1', 'test', 'jpeg', 85,
-                        1600, 'fit', 'newest orientation override', @newer);
-
-                    INSERT INTO asset_revision_review_proxies (
-                        asset_revision_id, profile_id, encoded_byte_length, content_sha256,
-                        width, height, generated_at_utc, relative_path)
-                    VALUES (
-                        @revision, 'orientation-newer', 100, @hash,
-                        1200, 675, @newer, 'review/orientation/proxy-newer.jpg');
-                    """;
-                newerProxy.Parameters.AddWithValue(
-                    "newer", NpgsqlDbType.TimestampTz,
-                    new DateTimeOffset(2026, 10, 4, 1, 0, 0, TimeSpan.Zero));
-                newerProxy.Parameters.AddWithValue(
-                    "revision", NpgsqlDbType.Uuid, proxyPortrait.Value);
-                newerProxy.Parameters.AddWithValue(
-                    "hash", NpgsqlDbType.Text, new string('c', 64));
-                await newerProxy.ExecuteNonQueryAsync();
-            }
-
-            Assert.Equal(0, (await query.QueryAsync(locatedPortrait)).Total);
-            Assert.Equal(2, (await query.QueryAsync(locatedLandscape)).Total);
+                INSERT INTO asset_revision_review_proxies (
+                    asset_revision_id, profile_id, encoded_byte_length, content_sha256,
+                    width, height, generated_at_utc, relative_path)
+                VALUES (
+                    @revision, 'orientation-newer', 100, @hash,
+                    1200, 675, @newer, 'review/orientation/proxy-newer.jpg');
+                """;
+            newerProxy.Parameters.AddWithValue(
+                "newer", NpgsqlDbType.TimestampTz,
+                new DateTimeOffset(2026, 10, 4, 1, 0, 0, TimeSpan.Zero));
+            newerProxy.Parameters.AddWithValue(
+                "revision", NpgsqlDbType.Uuid, proxyPortrait.Value);
+            newerProxy.Parameters.AddWithValue(
+                "hash", NpgsqlDbType.Text, new string('c', 64));
+            await newerProxy.ExecuteNonQueryAsync();
         }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+
+        Assert.Equal(0, (await query.QueryAsync(locatedPortrait)).Total);
+        Assert.Equal(2, (await query.QueryAsync(locatedLandscape)).Total);
     }
 
     private static async Task SeedAsync(
@@ -286,7 +251,4 @@ public sealed class PostgresSmartCollectionOrientationTests
         command.Parameters.AddWithValue("proxyHash2", NpgsqlDbType.Text, new string('b', 64));
         await command.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

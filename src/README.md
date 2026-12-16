@@ -5,6 +5,7 @@ The solution is a modular monolith. Infrastructure projects depend on `PhotoIden
 Feature modules (split out of Core one at a time, see [ADR-0014](../docs/decisions/ADR-0014-target-module-layout.md)):
 
 - `PhotoIdentity.Captioning`
+- `PhotoIdentity.Collections`
 
 Shared host libraries:
 

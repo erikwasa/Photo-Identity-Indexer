@@ -3,179 +3,146 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresArchiveRuntimeAcceptanceTests
 {
     [Fact]
     public async Task Archive_contracts_operate_together_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        await database.InitializeAsync();
 
-        string databaseName = $"photoidentity_archive_acceptance_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        DateTimeOffset now = new(2026, 9, 10, 6, 0, 0, TimeSpan.Zero);
+        SourceId sourceId = SourceId.New();
+        AssetId assetId = AssetId.New();
+        AssetRevisionId revisionId = AssetRevisionId.New();
+        ProcessingRunId runId = ProcessingRunId.New();
+        Sha256Digest profileHash = new(new string('a', 64));
+        const string proxyProfileId = "acceptance-proxy";
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        await SeedAnalysedRevisionAsync(
+            lease.ConnectionString,
+            sourceId,
+            assetId,
+            revisionId,
+            runId,
+            profileHash,
+            now);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            await database.InitializeAsync();
+        IArchiveCoverageRepository coverage = new PostgresArchiveCoverageRepository(database);
+        IArchiveStatusRepository status = new PostgresArchiveStatusRepository(database);
+        IArchiveAvailabilityRepository availability = new PostgresArchiveAvailabilityRepository(database);
+        IArchiveHydrationRepository hydration = new PostgresArchiveHydrationRepository(database);
+        IArchiveSourceHydrationRepository sourceHydration = new PostgresArchiveSourceHydrationRepository(database);
+        IArchiveSourceVerificationStateRepository verification =
+            new PostgresArchiveSourceVerificationStateRepository(database);
+        IArchiveStorageAccountingRepository storage = new PostgresArchiveStorageAccountingRepository(database);
+        IArchivePostAnalysisRepository postAnalysis = new PostgresArchivePostAnalysisRepository(database);
 
-            DateTimeOffset now = new(2026, 9, 10, 6, 0, 0, TimeSpan.Zero);
-            SourceId sourceId = SourceId.New();
-            AssetId assetId = AssetId.New();
-            AssetRevisionId revisionId = AssetRevisionId.New();
-            ProcessingRunId runId = ProcessingRunId.New();
-            Sha256Digest profileHash = new(new string('a', 64));
-            const string proxyProfileId = "acceptance-proxy";
+        ArchiveCatalogueSource source = new(sourceId, "local-folder", "archive-root", now);
+        ArchiveCoverageState configured = await coverage.ConfigureAndIncludeAsync(
+            source,
+            "1970",
+            now);
+        Assert.Equal(sourceId, configured.Source.SourceId);
+        Assert.Equal(new[] { "1970" }, configured.IncludedFolders);
 
-            await SeedAnalysedRevisionAsync(
-                testBuilder.ConnectionString,
-                sourceId,
-                assetId,
-                revisionId,
-                runId,
-                profileHash,
-                now);
-
-            IArchiveCoverageRepository coverage = new PostgresArchiveCoverageRepository(database);
-            IArchiveStatusRepository status = new PostgresArchiveStatusRepository(database);
-            IArchiveAvailabilityRepository availability = new PostgresArchiveAvailabilityRepository(database);
-            IArchiveHydrationRepository hydration = new PostgresArchiveHydrationRepository(database);
-            IArchiveSourceHydrationRepository sourceHydration = new PostgresArchiveSourceHydrationRepository(database);
-            IArchiveSourceVerificationStateRepository verification =
-                new PostgresArchiveSourceVerificationStateRepository(database);
-            IArchiveStorageAccountingRepository storage = new PostgresArchiveStorageAccountingRepository(database);
-            IArchivePostAnalysisRepository postAnalysis = new PostgresArchivePostAnalysisRepository(database);
-
-            ArchiveCatalogueSource source = new(sourceId, "local-folder", "archive-root", now);
-            ArchiveCoverageState configured = await coverage.ConfigureAndIncludeAsync(
-                source,
-                "1970",
-                now);
-            Assert.Equal(sourceId, configured.Source.SourceId);
-            Assert.Equal(new[] { "1970" }, configured.IncludedFolders);
-
-            CatalogueArchiveFolderStatus initial = await status.GetStatusAsync(
-                sourceId,
-                "1970",
-                profileHash);
-            Assert.Equal(1, initial.CurrentImages);
-            Assert.Equal(1, initial.LocalImages);
-            Assert.Equal(1, initial.AnalysedImages);
-            Assert.Equal(123, await storage.GetCurrentLogicalSourceBytesAsync(sourceId));
-            Assert.Equal(
-                revisionId,
-                await postAnalysis.GetNextMissingProxyRevisionAsync(
-                    sourceId,
-                    profileHash,
-                    proxyProfileId));
-
-            CatalogueArchiveItemPage firstPage = await status.GetItemsAsync(
-                sourceId,
-                "1970",
-                profileHash,
-                "all",
-                0,
-                1);
-            CatalogueArchiveItemStatus firstItem = Assert.Single(firstPage.Items);
-            Assert.Equal("1970/photo.jpg", firstItem.RelativePath);
-            Assert.Equal(revisionId, firstItem.RevisionId);
-            Assert.Equal("local", firstItem.Availability);
-            Assert.Equal("verified", firstItem.SourceVerificationState);
-            Assert.Equal("analysed", firstItem.AnalysisState);
-
-            ArchiveManagedHydrationState claimed = await hydration.ClaimAsync(revisionId, now.AddMinutes(1));
-            Assert.True(claimed.IsActive);
-            Assert.Single(await hydration.GetActiveLeasesAsync());
-
-            await verification.MarkNeedsVerificationAsync(assetId, now.AddMinutes(2));
-            Assert.False((await hydration.GetAsync(revisionId))!.IsActive);
-            ArchiveManagedSourceHydrationState sourceLease = Assert.IsType<ArchiveManagedSourceHydrationState>(
-                await sourceHydration.GetAsync(assetId));
-            Assert.True(sourceLease.IsActive);
-            Assert.Single(await sourceHydration.GetActiveLeasesAsync());
-
-            await availability.RecordAsync(assetId, AssetAvailability.OnlineOnly, now.AddMinutes(3));
-            CatalogueArchiveFolderStatus transitioned = await status.GetStatusAsync(
-                sourceId,
-                "1970",
-                profileHash);
-            Assert.Equal(1, transitioned.OnlineOnlyImages);
-            Assert.Equal(1, transitioned.NeedsSourceVerificationImages);
-
-            CatalogueArchiveItemPage filtered = await status.GetItemsAsync(
-                sourceId,
-                "1970",
-                profileHash,
-                availability: "online-only",
-                verification: "needs-source-verification",
-                analysis: "all",
-                offset: 0,
-                limit: 50);
-            CatalogueArchiveItemStatus filteredItem = Assert.Single(filtered.Items);
-            Assert.Equal(revisionId, filteredItem.RevisionId);
-            Assert.Equal("online-only", filteredItem.Availability);
-            Assert.Equal("needs-source-verification", filteredItem.SourceVerificationState);
-
-            Assert.True(await sourceHydration.TransferToRevisionAsync(
-                assetId,
-                revisionId,
-                now.AddMinutes(4)));
-            Assert.False((await sourceHydration.GetAsync(assetId))!.IsActive);
-            Assert.True((await hydration.GetAsync(revisionId))!.IsActive);
-
-            await MarkVerifiedAndPersistProxyAsync(
-                testBuilder.ConnectionString,
-                assetId,
-                revisionId,
-                proxyProfileId,
-                now.AddMinutes(5));
-            await availability.RecordAsync(assetId, AssetAvailability.Local, now.AddMinutes(5));
-
-            Assert.Null(await postAnalysis.GetNextMissingProxyRevisionAsync(
+        CatalogueArchiveFolderStatus initial = await status.GetStatusAsync(
+            sourceId,
+            "1970",
+            profileHash);
+        Assert.Equal(1, initial.CurrentImages);
+        Assert.Equal(1, initial.LocalImages);
+        Assert.Equal(1, initial.AnalysedImages);
+        Assert.Equal(123, await storage.GetCurrentLogicalSourceBytesAsync(sourceId));
+        Assert.Equal(
+            revisionId,
+            await postAnalysis.GetNextMissingProxyRevisionAsync(
                 sourceId,
                 profileHash,
                 proxyProfileId));
-            Assert.Equal(42, await storage.GetReviewProxyBytesAsync(proxyProfileId));
 
-            CatalogueArchiveFolderStatus final = await status.GetStatusAsync(
-                sourceId,
-                "1970",
-                profileHash);
-            Assert.Equal(1, final.LocalImages);
-            Assert.Equal(1, final.AnalysedImages);
-            Assert.Equal(0, final.NeedsSourceVerificationImages);
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        CatalogueArchiveItemPage firstPage = await status.GetItemsAsync(
+            sourceId,
+            "1970",
+            profileHash,
+            "all",
+            0,
+            1);
+        CatalogueArchiveItemStatus firstItem = Assert.Single(firstPage.Items);
+        Assert.Equal("1970/photo.jpg", firstItem.RelativePath);
+        Assert.Equal(revisionId, firstItem.RevisionId);
+        Assert.Equal("local", firstItem.Availability);
+        Assert.Equal("verified", firstItem.SourceVerificationState);
+        Assert.Equal("analysed", firstItem.AnalysisState);
+
+        ArchiveManagedHydrationState claimed = await hydration.ClaimAsync(revisionId, now.AddMinutes(1));
+        Assert.True(claimed.IsActive);
+        Assert.Single(await hydration.GetActiveLeasesAsync());
+
+        await verification.MarkNeedsVerificationAsync(assetId, now.AddMinutes(2));
+        Assert.False((await hydration.GetAsync(revisionId))!.IsActive);
+        ArchiveManagedSourceHydrationState sourceLease = Assert.IsType<ArchiveManagedSourceHydrationState>(
+            await sourceHydration.GetAsync(assetId));
+        Assert.True(sourceLease.IsActive);
+        Assert.Single(await sourceHydration.GetActiveLeasesAsync());
+
+        await availability.RecordAsync(assetId, AssetAvailability.OnlineOnly, now.AddMinutes(3));
+        CatalogueArchiveFolderStatus transitioned = await status.GetStatusAsync(
+            sourceId,
+            "1970",
+            profileHash);
+        Assert.Equal(1, transitioned.OnlineOnlyImages);
+        Assert.Equal(1, transitioned.NeedsSourceVerificationImages);
+
+        CatalogueArchiveItemPage filtered = await status.GetItemsAsync(
+            sourceId,
+            "1970",
+            profileHash,
+            availability: "online-only",
+            verification: "needs-source-verification",
+            analysis: "all",
+            offset: 0,
+            limit: 50);
+        CatalogueArchiveItemStatus filteredItem = Assert.Single(filtered.Items);
+        Assert.Equal(revisionId, filteredItem.RevisionId);
+        Assert.Equal("online-only", filteredItem.Availability);
+        Assert.Equal("needs-source-verification", filteredItem.SourceVerificationState);
+
+        Assert.True(await sourceHydration.TransferToRevisionAsync(
+            assetId,
+            revisionId,
+            now.AddMinutes(4)));
+        Assert.False((await sourceHydration.GetAsync(assetId))!.IsActive);
+        Assert.True((await hydration.GetAsync(revisionId))!.IsActive);
+
+        await MarkVerifiedAndPersistProxyAsync(
+            lease.ConnectionString,
+            assetId,
+            revisionId,
+            proxyProfileId,
+            now.AddMinutes(5));
+        await availability.RecordAsync(assetId, AssetAvailability.Local, now.AddMinutes(5));
+
+        Assert.Null(await postAnalysis.GetNextMissingProxyRevisionAsync(
+            sourceId,
+            profileHash,
+            proxyProfileId));
+        Assert.Equal(42, await storage.GetReviewProxyBytesAsync(proxyProfileId));
+
+        CatalogueArchiveFolderStatus final = await status.GetStatusAsync(
+            sourceId,
+            "1970",
+            profileHash);
+        Assert.Equal(1, final.LocalImages);
+        Assert.Equal(1, final.AnalysedImages);
+        Assert.Equal(0, final.NeedsSourceVerificationImages);
     }
 
     private static async Task SeedAnalysedRevisionAsync(
@@ -343,7 +310,4 @@ public sealed class PostgresArchiveRuntimeAcceptanceTests
         command.Parameters.AddWithValue("now", now);
         await command.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string value) =>
-        $"\"{value.Replace("\"", "\"\"")}\"";
 }

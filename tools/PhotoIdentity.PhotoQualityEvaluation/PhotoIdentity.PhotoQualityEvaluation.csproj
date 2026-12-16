@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <WarningsNotAsErrors>CA1001;CA1512;CA1854;CA1859</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="OpenCvSharp4.runtime.win" />
@@ -10,6 +11,7 @@
     <InternalsVisibleTo Include="PhotoIdentity.Integration.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Imaging.OpenCv/PhotoIdentity.Imaging.OpenCv.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />

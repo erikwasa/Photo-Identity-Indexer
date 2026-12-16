@@ -177,4 +177,16 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducerTests
             await drop.ExecuteNonQueryAsync();
         }
     }
+
+    [Theory]
+    [InlineData("video-derivatives/00000000000040008000000000000001/11111111111141118111111111111111.mp4", true)]
+    [InlineData("video-derivatives/00000000000040008000000000000002/11111111111141118111111111111111.mp4", false)]
+    [InlineData("../video-derivatives/00000000000040008000000000000001/11111111111141118111111111111111.mp4", false)]
+    [InlineData("video-derivatives/00000000000040008000000000000001/../../private.mp4", false)]
+    public void Registry_path_shape_does_not_accept_unregistered_or_traversing_paths(
+        string path, bool expected)
+    {
+        Guid job = Guid.Parse("00000000-0000-4000-8000-000000000001");
+        Assert.Equal(expected, PostgresVideoFrameProxyPilotSource.IsCanonicalProxyPath(path, job));
+    }
 }

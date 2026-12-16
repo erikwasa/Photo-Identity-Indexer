@@ -3,123 +3,89 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresExactDuplicateRepositoryTests
 {
     [Fact]
     public async Task Inventory_uses_verified_current_revision_and_keeps_presence_independent_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
+
+        SourceId sourceId = SourceId.New();
+        Guid firstAsset = Guid.NewGuid();
+        Guid secondAsset = Guid.NewGuid();
+        Guid thirdAsset = Guid.NewGuid();
+        Guid unverifiedAsset = Guid.NewGuid();
+        Guid firstRevision = Guid.NewGuid();
+        Guid secondRevision = Guid.NewGuid();
+        Guid thirdRevision = Guid.NewGuid();
+        Guid unverifiedRevision = Guid.NewGuid();
+        Sha256Digest duplicateHash = new(new string('a', 64));
+        DateTimeOffset now = new(2026, 9, 25, 18, 0, 0, TimeSpan.Zero);
+
+        await SeedAsync(
+            lease.ConnectionString,
+            sourceId,
+            firstAsset,
+            secondAsset,
+            thirdAsset,
+            unverifiedAsset,
+            firstRevision,
+            secondRevision,
+            thirdRevision,
+            unverifiedRevision,
+            duplicateHash,
+            now);
+
+        PostgresExactDuplicateRepository repository = new(database);
+        IReadOnlyList<ExactDuplicateGroup> groups = await repository.GetGroupsAsync(sourceId);
+        ExactDuplicateGroup group = Assert.Single(groups);
+        Assert.Equal(duplicateHash, group.ContentHash);
+        Assert.Equal(2, group.Copies.Count);
+        Assert.Contains(group.Copies, copy => copy.AssetId == AssetId.From(firstAsset));
+        Assert.Contains(group.Copies, copy => copy.AssetId == AssetId.From(secondAsset));
+        Assert.DoesNotContain(group.Copies, copy => copy.AssetId == AssetId.From(thirdAsset));
+        Assert.DoesNotContain(group.Copies, copy => copy.AssetId == AssetId.From(unverifiedAsset));
+        Assert.NotEqual(group.Copies[0].AssetId, group.Copies[1].AssetId);
+        Assert.NotEqual(group.Copies[0].RevisionId, group.Copies[1].RevisionId);
+
+        await using (NpgsqlConnection connection = new(lease.ConnectionString))
         {
-            return;
+            await connection.OpenAsync();
+            using NpgsqlCommand markMissing = connection.CreateCommand();
+            markMissing.CommandText = "UPDATE assets SET deleted_at_utc = @now WHERE id = @asset_id;";
+            markMissing.Parameters.AddWithValue("now", now.AddMinutes(1));
+            markMissing.Parameters.AddWithValue("asset_id", secondAsset);
+            await markMissing.ExecuteNonQueryAsync();
         }
 
-        string databaseName = $"photoidentity_exact_duplicates_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        groups = await repository.GetGroupsAsync(sourceId);
+        group = Assert.Single(groups);
+        Assert.Contains(group.Copies, copy => copy.AssetId == AssetId.From(secondAsset) && copy.IsMissing);
+        await AssertContentHashIndexIsNonUniqueAsync(lease.ConnectionString);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
+        await using (NpgsqlConnection connection = new(lease.ConnectionString))
         {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
+            await connection.OpenAsync();
+            using NpgsqlCommand requireVerification = connection.CreateCommand();
+            requireVerification.CommandText = """
+                UPDATE archive_source_observations
+                SET verification_state = 'needs-source-verification'
+                WHERE asset_id = @asset_id;
+                """;
+            requireVerification.Parameters.AddWithValue("asset_id", firstAsset);
+            await requireVerification.ExecuteNonQueryAsync();
         }
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
-
-            SourceId sourceId = SourceId.New();
-            Guid firstAsset = Guid.NewGuid();
-            Guid secondAsset = Guid.NewGuid();
-            Guid thirdAsset = Guid.NewGuid();
-            Guid unverifiedAsset = Guid.NewGuid();
-            Guid firstRevision = Guid.NewGuid();
-            Guid secondRevision = Guid.NewGuid();
-            Guid thirdRevision = Guid.NewGuid();
-            Guid unverifiedRevision = Guid.NewGuid();
-            Sha256Digest duplicateHash = new(new string('a', 64));
-            DateTimeOffset now = new(2026, 9, 25, 18, 0, 0, TimeSpan.Zero);
-
-            await SeedAsync(
-                testBuilder.ConnectionString,
-                sourceId,
-                firstAsset,
-                secondAsset,
-                thirdAsset,
-                unverifiedAsset,
-                firstRevision,
-                secondRevision,
-                thirdRevision,
-                unverifiedRevision,
-                duplicateHash,
-                now);
-
-            PostgresExactDuplicateRepository repository = new(database);
-            IReadOnlyList<ExactDuplicateGroup> groups = await repository.GetGroupsAsync(sourceId);
-            ExactDuplicateGroup group = Assert.Single(groups);
-            Assert.Equal(duplicateHash, group.ContentHash);
-            Assert.Equal(2, group.Copies.Count);
-            Assert.Contains(group.Copies, copy => copy.AssetId == AssetId.From(firstAsset));
-            Assert.Contains(group.Copies, copy => copy.AssetId == AssetId.From(secondAsset));
-            Assert.DoesNotContain(group.Copies, copy => copy.AssetId == AssetId.From(thirdAsset));
-            Assert.DoesNotContain(group.Copies, copy => copy.AssetId == AssetId.From(unverifiedAsset));
-            Assert.NotEqual(group.Copies[0].AssetId, group.Copies[1].AssetId);
-            Assert.NotEqual(group.Copies[0].RevisionId, group.Copies[1].RevisionId);
-
-            await using (NpgsqlConnection connection = new(testBuilder.ConnectionString))
-            {
-                await connection.OpenAsync();
-                using NpgsqlCommand markMissing = connection.CreateCommand();
-                markMissing.CommandText = "UPDATE assets SET deleted_at_utc = @now WHERE id = @asset_id;";
-                markMissing.Parameters.AddWithValue("now", now.AddMinutes(1));
-                markMissing.Parameters.AddWithValue("asset_id", secondAsset);
-                await markMissing.ExecuteNonQueryAsync();
-            }
-
-            groups = await repository.GetGroupsAsync(sourceId);
-            group = Assert.Single(groups);
-            Assert.Contains(group.Copies, copy => copy.AssetId == AssetId.From(secondAsset) && copy.IsMissing);
-            await AssertContentHashIndexIsNonUniqueAsync(testBuilder.ConnectionString);
-
-            await using (NpgsqlConnection connection = new(testBuilder.ConnectionString))
-            {
-                await connection.OpenAsync();
-                using NpgsqlCommand requireVerification = connection.CreateCommand();
-                requireVerification.CommandText = """
-                    UPDATE archive_source_observations
-                    SET verification_state = 'needs-source-verification'
-                    WHERE asset_id = @asset_id;
-                    """;
-                requireVerification.Parameters.AddWithValue("asset_id", firstAsset);
-                await requireVerification.ExecuteNonQueryAsync();
-            }
-
-            Assert.Empty(await repository.GetGroupsAsync(sourceId));
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        Assert.Empty(await repository.GetGroupsAsync(sourceId));
     }
 
     private static async Task SeedAsync(
@@ -207,7 +173,4 @@ public sealed class PostgresExactDuplicateRepositoryTests
         Assert.NotNull(definition);
         Assert.DoesNotContain("UNIQUE", definition!, StringComparison.OrdinalIgnoreCase);
     }
-
-    private static string QuoteIdentifier(string value) =>
-        '"' + value.Replace("\"", "\"\"") + '"';
 }

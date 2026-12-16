@@ -2,7 +2,7 @@
 
 Operator and verification scripts. The repository root keeps only the entry points: `build.ps1`, `test.ps1`,
 `Start-PhotoIdentity.ps1` and `Start-PhotoIdentity.cmd`. Run these scripts from the repository root, for
-example `./scripts/db/verify-postgres.ps1`. Paths they resolve, such as `deploy/postgres`, `artifacts/` and an
+example `./scripts/db/verify-postgres.ps1`. Paths they resolve, such as `infra/postgres`, `artifacts/` and an
 adjacent `PhotoIdentity.launcher.json`, are relative to the repository root, not to the script's folder.
 
 The Safety column says what a script can change when you run it with its default parameters:
@@ -21,7 +21,7 @@ Switches named in brackets are what turns a dry run into a write.
 | `db/manage-postgres-restores.ps1` | Lists restore-verification databases and removes one that the restore verifier owns. | read-only; writes DB with [`-RemoveDatabase` + `-ConfirmRemoval`] |
 | `db/postgres-restore-lifecycle.ps1` | Shared helpers for restore-copy ownership and cleanup. Dot-sourced by the two scripts above it; not run directly. | n/a (library) |
 | `db/verify-postgres-backup-restore.ps1` | Restores a dump into a separate, marked verification database and checks it. | writes DB (creates and drops its own restore copy only) |
-| `db/verify-postgres.ps1` | Starts the `deploy/postgres` Compose service, checks Windows/WSL connectivity, and runs the live PostgreSQL test suite. | writes DB (disposable test databases; starts the container) |
+| `db/verify-postgres.ps1` | Runs the live PostgreSQL test suite against a disposable container that it starts and removes. | writes DB (its own container only, never the `infra/postgres` service) |
 | `measure/measure-postgres-gallery-plan.ps1` | Runs `tools/postgres-gallery-plan.sql` (query plans) against the catalogue and writes an aggregate report. | read-only |
 | `measure/measure-slideshow-performance.ps1` | Times the slideshow preparation API against a running app. Resets the throughput diagnostics and creates, then deletes, a preparation session. | writes app diagnostics/session state only |
 | `measure/measure-slideshow-browser-performance.ps1` | Reads the slideshow throughput diagnostics after a browser run. | read-only; resets diagnostics with [`-Reset`] |
@@ -31,7 +31,7 @@ Switches named in brackets are what turns a dry run into a write.
 | `ops/review-metadata-enrichment.ps1` | Groups a metadata-enrichment report by rules and writes an approved-photo list. | read-only (local JSON files only) |
 | `ops/Get-PhotoIdentityApprovedInference.ps1` | Reads the approved inference settings from the launcher configuration. It can check the local Ollama with `-VerifyOllama`. | read-only |
 | `ops/verify-local.ps1` | Local Windows verification checkpoint: build, tests, and optional model install and CLI smoke. | read-only (writes `.artifacts/` only) |
-| `ops/verify-review.ps1` | Prepares and smoke-tests the published review app with synthetic data. | read-only (synthetic data under `.artifacts/`) |
+| `ops/verify-review.ps1` | Prepares and smoke-tests the published review app with synthetic data. Needs an admin connection to a throwaway PostgreSQL server. | writes DB (its own database on the server you supply) |
 | `video/Get-PhotoIdentityApprovedVideoTools.ps1` | Resolves the approved FFmpeg/FFprobe paths and checks their SHA-256 hashes. | read-only |
 | `video/Test-PhotoIdentityVideoSearchIsolation.ps1` | Video search regression against a running app (WI-0191). | read-only |
 | `install/Package-PhotoIdentity.ps1` | Builds the self-contained Windows package under `.artifacts/packages`. | read-only (build output only) |

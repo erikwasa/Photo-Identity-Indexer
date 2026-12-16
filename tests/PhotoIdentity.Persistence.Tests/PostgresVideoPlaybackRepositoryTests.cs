@@ -4,6 +4,7 @@ using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
@@ -31,16 +32,13 @@ public sealed class PostgresVideoPlaybackRepositoryTests
     }
 
     [Theory]
+    [Trait("Category", PostgresTestContainer.Category)]
     [InlineData("wi0188-sdr-h264-aac-720p-pilot-v1")]
     [InlineData("wi0210-rec709-fullrange-720p-production-v1")]
     public async Task Current_retained_proxy_is_read_without_original_and_denies_tamper_eviction_and_exclusion(
         string publishedPreset)
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
-
-        string dbName = "photoidentity_video_play_" + Guid.NewGuid().ToString("N");
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
         string folder = Path.Combine(Path.GetTempPath(),
             "photoidentity-video-play-" + Guid.NewGuid().ToString("N"));
         string cache = Path.Combine(folder, "cache");
@@ -51,23 +49,10 @@ public sealed class PostgresVideoPlaybackRepositoryTests
             VideoDerivativeFilePublisher.CacheMarkerContents);
         // No original is placed at originals: a proxy must remain usable even
         // when its source bytes are not locally available.
-        await using NpgsqlConnection adminConnection = new(
-            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand create = adminConnection.CreateCommand())
-        {
-            create.CommandText = $"CREATE DATABASE \"{dbName}\";";
-            await create.ExecuteNonQueryAsync();
-        }
-
         try
         {
-            var connectionString = new NpgsqlConnectionStringBuilder(admin)
-            {
-                Database = dbName, Pooling = false
-            };
             await using PostgresCatalogueDatabase database = new(
-                connectionString.ConnectionString);
+                testDatabase.ConnectionString);
             await database.InitializeAsync();
             Guid source = Guid.NewGuid(), asset = Guid.NewGuid(),
                 revision = Guid.NewGuid(), otherAsset = Guid.NewGuid(),
@@ -242,9 +227,6 @@ public sealed class PostgresVideoPlaybackRepositoryTests
         }
         finally
         {
-            await using NpgsqlCommand drop = adminConnection.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS \"{dbName}\" WITH (FORCE);";
-            await drop.ExecuteNonQueryAsync();
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }

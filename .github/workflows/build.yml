@@ -57,16 +57,10 @@ jobs:
             const package = sharedPublishSurface || launcher ||
               paths.some(path => path.startsWith('packaging/windows/')) ||
               paths.some(path => path.startsWith('models/')) ||
-              // FrameEvidence search/privacy checks need the disposable PostgreSQL
-              // lane even when only their persistence test file changes.
-              exact.has('tests/PhotoIdentity.Persistence.Tests/VideoFrameEvidencePublicationTests.cs') ||
               // WI-0155's synthetic leased FaceEvidence HTTP acceptance must
               // execute against disposable PostgreSQL, not pass via the
               // integration shards' no-admin early-return path.
               exact.has('tests/PhotoIdentity.Integration.Tests/VideoFaceLeasedPublicationTests.cs') ||
-              // Photo/video coexistence regression needs real disposable PostgreSQL,
-              // even when no production assembly changes in the PR.
-              exact.has('tests/PhotoIdentity.Persistence.Tests/PostgresPhotoSearchRepositoryTests.cs') ||
               exact.has('scripts/install/Package-PhotoIdentity.ps1') ||
               exact.has('scripts/install/verify-package.ps1');
 
@@ -116,7 +110,7 @@ jobs:
       - name: Test fast assemblies
         shell: pwsh
         run: |
-          dotnet test PhotoIdentity.slnx --configuration Release --no-build --filter "FullyQualifiedName!~PhotoIdentity_Integration_Tests&FullyQualifiedName!~PhotoIdentity.Integration.Tests" 2>&1 | Tee-Object -FilePath fast-test.log
+          dotnet test PhotoIdentity.slnx --configuration Release --no-build --filter "FullyQualifiedName!~PhotoIdentity_Integration_Tests&FullyQualifiedName!~PhotoIdentity.Integration.Tests&Category!=PostgresContainer" 2>&1 | Tee-Object -FilePath fast-test.log
           exit $LASTEXITCODE
 
       # These tests exercise pure policy, persisted settings, synthetic
@@ -470,6 +464,29 @@ jobs:
           path: .artifacts/local-verification/verification-report.json
           retention-days: 1
 
+  postgres-container-tests:
+    # Windows runners cannot run Linux containers, so Testcontainers-based tests run here.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test against a disposable PostgreSQL container
+        env:
+          # Public images: ignore the runner's preset Docker Hub credential, which can be rejected.
+          DOCKER_CONFIG: ${{ runner.temp }}/empty-docker-config
+        run: >-
+          dotnet test tests/PhotoIdentity.Persistence.Tests/PhotoIdentity.Persistence.Tests.csproj
+          --configuration Release
+          --filter "Category=PostgresContainer"
+          --logger "console;verbosity=normal"
+          -- RunConfiguration.TreatNoTestsAsError=true
+
   integration-tests:
     name: integration-shard-${{ matrix.shard }}
     runs-on: windows-latest
@@ -590,16 +607,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
-
-      - name: Verify PostgreSQL persistence and video derivative maintenance
-        shell: pwsh
-        env:
-          PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=root
-        run: |
-          # Match scripts/db/verify-postgres.ps1. The video maintenance/janitor fixtures also
-          # create disposable databases but do not have 'Postgres' in their names.
-          dotnet test tests/PhotoIdentity.Persistence.Tests/PhotoIdentity.Persistence.Tests.csproj --configuration Release --filter "FullyQualifiedName~Postgres|FullyQualifiedName~VideoRegisteredDerivativeMaintenanceTests|FullyQualifiedName~VideoDerivativeRecoveryJanitorTests|FullyQualifiedName~VideoScopedOneShotControlTests|FullyQualifiedName~VideoDerivativePublicationTests"
-          exit $LASTEXITCODE
 
       - name: Verify WI-0155 leased zero-face receipt on disposable PostgreSQL
         shell: pwsh

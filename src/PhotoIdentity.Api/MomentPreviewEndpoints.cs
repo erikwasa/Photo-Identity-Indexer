@@ -1,4 +1,4 @@
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 
 namespace PhotoIdentity.Api;
 

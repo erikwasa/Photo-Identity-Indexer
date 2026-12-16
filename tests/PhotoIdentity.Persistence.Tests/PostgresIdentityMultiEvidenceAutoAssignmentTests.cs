@@ -5,181 +5,139 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Review;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresIdentityMultiEvidenceAutoAssignmentTests
 {
     [Fact]
     public async Task ApplyAsync_AssignsValidatedMediumCandidateWithFreshIndependentEvidence_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_multi_auto_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString) { Pooling = false };
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        DateTimeOffset now = new(2026, 9, 15, 20, 0, 0, TimeSpan.Zero);
+        ModelId modelId = new("multi-auto-sface");
+        Sha256Digest modelHash = new(new string('a', 64));
+        Guid personId = Guid.NewGuid();
+        await SeedPersonAsync(lease.ConnectionString, personId, now);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        FaceOccurrenceId reference1 = await SeedFaceAsync(
+            lease.ConnectionString, "reference-1.jpg", 1, [1f, 0f], modelId, modelHash, now);
+        FaceOccurrenceId reference2 = await SeedFaceAsync(
+            lease.ConnectionString, "reference-2.jpg", 2, [0.95f, 0.05f], modelId, modelHash, now.AddSeconds(1));
+        await SeedLegacyConfirmedAsync(
+            lease.ConnectionString,
+            personId,
+            [reference1, reference2],
+            now.AddSeconds(2));
 
-            DateTimeOffset now = new(2026, 9, 15, 20, 0, 0, TimeSpan.Zero);
-            ModelId modelId = new("multi-auto-sface");
-            Sha256Digest modelHash = new(new string('a', 64));
-            Guid personId = Guid.NewGuid();
-            await SeedPersonAsync(testBuilder.ConnectionString, personId, now);
+        FaceOccurrenceId target = await SeedFaceAsync(
+            lease.ConnectionString, "target.jpg", 10, [0.8f, 0.6f], modelId, modelHash, now.AddSeconds(3));
+        FaceOccurrenceId support1 = await SeedFaceAsync(
+            lease.ConnectionString, "support-1.jpg", 11, [0.81f, 0.59f], modelId, modelHash, now.AddSeconds(4));
+        FaceOccurrenceId support2 = await SeedFaceAsync(
+            lease.ConnectionString, "support-2.jpg", 12, [0.79f, 0.61f], modelId, modelHash, now.AddSeconds(5));
+        FaceOccurrenceId support3 = await SeedFaceAsync(
+            lease.ConnectionString, "support-3.jpg", 13, [0.82f, 0.58f], modelId, modelHash, now.AddSeconds(6));
+        FaceOccurrenceId[] clusterFaces = [target, support1, support2, support3];
 
-            FaceOccurrenceId reference1 = await SeedFaceAsync(
-                testBuilder.ConnectionString, "reference-1.jpg", 1, [1f, 0f], modelId, modelHash, now);
-            FaceOccurrenceId reference2 = await SeedFaceAsync(
-                testBuilder.ConnectionString, "reference-2.jpg", 2, [0.95f, 0.05f], modelId, modelHash, now.AddSeconds(1));
-            await SeedLegacyConfirmedAsync(
-                testBuilder.ConnectionString,
-                personId,
-                [reference1, reference2],
-                now.AddSeconds(2));
+        PostgresProvisionalFaceClusterRepository clusterRepository = new(database);
+        ProvisionalFaceClusterRun clusterRun = await clusterRepository.StartAsync(
+            modelId,
+            modelHash,
+            ProvisionalFaceClusterPolicies.InitialDbscan,
+            includeUnknown: true,
+            requestedBy: "multi-auto:test",
+            requestedAtUtc: now.AddMinutes(1));
+        IReadOnlyList<ProvisionalFaceClusterInputFace> snapshot =
+            await clusterRepository.ReadInputSnapshotAsync(clusterRun);
+        Assert.Equal(4, snapshot.Count);
+        const string clusterKey = "multi-evidence-test-cluster";
+        ProvisionalFaceClusterComputation computation = new(
+            EvaluatedFaceCount: 4,
+            ClusterCount: 1,
+            NoiseCount: 0,
+            Memberships: clusterFaces
+                .Select(face => new ProvisionalFaceClusterComputedMembership(
+                    face,
+                    clusterKey,
+                    ProvisionalFaceClusterMemberRole.Core))
+                .ToArray());
+        Assert.True(await clusterRepository.CompleteAsync(
+            clusterRun,
+            computation,
+            now.AddMinutes(2)));
 
-            FaceOccurrenceId target = await SeedFaceAsync(
-                testBuilder.ConnectionString, "target.jpg", 10, [0.8f, 0.6f], modelId, modelHash, now.AddSeconds(3));
-            FaceOccurrenceId support1 = await SeedFaceAsync(
-                testBuilder.ConnectionString, "support-1.jpg", 11, [0.81f, 0.59f], modelId, modelHash, now.AddSeconds(4));
-            FaceOccurrenceId support2 = await SeedFaceAsync(
-                testBuilder.ConnectionString, "support-2.jpg", 12, [0.79f, 0.61f], modelId, modelHash, now.AddSeconds(5));
-            FaceOccurrenceId support3 = await SeedFaceAsync(
-                testBuilder.ConnectionString, "support-3.jpg", 13, [0.82f, 0.58f], modelId, modelHash, now.AddSeconds(6));
-            FaceOccurrenceId[] clusterFaces = [target, support1, support2, support3];
+        await SeedRankOneSuggestionsAsync(
+            lease.ConnectionString,
+            clusterFaces,
+            personId,
+            modelId,
+            modelHash,
+            now.AddMinutes(3));
 
-            PostgresProvisionalFaceClusterRepository clusterRepository = new(database);
-            ProvisionalFaceClusterRun clusterRun = await clusterRepository.StartAsync(
-                modelId,
-                modelHash,
-                ProvisionalFaceClusterPolicies.InitialDbscan,
-                includeUnknown: true,
-                requestedBy: "multi-auto:test",
-                requestedAtUtc: now.AddMinutes(1));
-            IReadOnlyList<ProvisionalFaceClusterInputFace> snapshot =
-                await clusterRepository.ReadInputSnapshotAsync(clusterRun);
-            Assert.Equal(4, snapshot.Count);
-            const string clusterKey = "multi-evidence-test-cluster";
-            ProvisionalFaceClusterComputation computation = new(
-                EvaluatedFaceCount: 4,
-                ClusterCount: 1,
-                NoiseCount: 0,
-                Memberships: clusterFaces
-                    .Select(face => new ProvisionalFaceClusterComputedMembership(
-                        face,
-                        clusterKey,
-                        ProvisionalFaceClusterMemberRole.Core))
-                    .ToArray());
-            Assert.True(await clusterRepository.CompleteAsync(
-                clusterRun,
-                computation,
-                now.AddMinutes(2)));
+        PostgresIdentityMultiEvidenceAutoAssignmentPolicyRepository multiPolicies = new(
+            database,
+            new FixedTimeProvider(now.AddMinutes(4)));
+        ReviewIdentityMultiEvidenceAutoAssignmentConfiguration enabled = await multiPolicies.UpdateAsync(
+            modelId,
+            modelHash,
+            enabled: true,
+            actor: "maintainer");
+        Assert.True(enabled.Enabled);
 
-            await SeedRankOneSuggestionsAsync(
-                testBuilder.ConnectionString,
-                clusterFaces,
-                personId,
-                modelId,
-                modelHash,
-                now.AddMinutes(3));
+        IIdentityMatchRegenerationRepository regeneration =
+            new PostgresIdentityMatchRegenerationRepository(database);
+        ReviewIdentityMatchRegenerationRun activeRun = await regeneration.StartAsync(
+            modelId,
+            modelHash,
+            policyVersion: 2,
+            requestedBy: "maintainer",
+            requestedAtUtc: now.AddMinutes(5));
+        Assert.True(activeRun.IsActive);
 
-            PostgresIdentityMultiEvidenceAutoAssignmentPolicyRepository multiPolicies = new(
-                database,
-                new FixedTimeProvider(now.AddMinutes(4)));
-            ReviewIdentityMultiEvidenceAutoAssignmentConfiguration enabled = await multiPolicies.UpdateAsync(
-                modelId,
-                modelHash,
-                enabled: true,
-                actor: "maintainer");
-            Assert.True(enabled.Enabled);
+        ReviewIdentitySuggestionPolicy identityPolicy = new(
+            Version: 2,
+            AutoAssignEnabled: true,
+            HighScoreThreshold: 0.70,
+            HighMarginThreshold: 0.10,
+            MediumScoreThreshold: 0.50,
+            UpdatedBy: "maintainer",
+            UpdatedAtUtc: now.AddMinutes(4));
+        PostgresIdentityAutoAssignmentService service = new(
+            database,
+            new FixedTimeProvider(now.AddMinutes(6)));
 
-            IIdentityMatchRegenerationRepository regeneration =
-                new PostgresIdentityMatchRegenerationRepository(database);
-            ReviewIdentityMatchRegenerationRun activeRun = await regeneration.StartAsync(
-                modelId,
-                modelHash,
-                policyVersion: 2,
-                requestedBy: "maintainer",
-                requestedAtUtc: now.AddMinutes(5));
-            Assert.True(activeRun.IsActive);
+        ReviewIdentityAutoAssignmentSummary summary = await service.ApplyAsync(
+            modelId,
+            modelHash,
+            identityPolicy);
 
-            ReviewIdentitySuggestionPolicy identityPolicy = new(
-                Version: 2,
-                AutoAssignEnabled: true,
-                HighScoreThreshold: 0.70,
-                HighMarginThreshold: 0.10,
-                MediumScoreThreshold: 0.50,
-                UpdatedBy: "maintainer",
-                UpdatedAtUtc: now.AddMinutes(4));
-            PostgresIdentityAutoAssignmentService service = new(
-                database,
-                new FixedTimeProvider(now.AddMinutes(6)));
+        Assert.Equal(4, summary.CandidateCount);
+        Assert.Equal(4, summary.AssignedCount);
+        Assert.Equal(0, summary.SkippedCount);
 
-            ReviewIdentityAutoAssignmentSummary summary = await service.ApplyAsync(
-                modelId,
-                modelHash,
-                identityPolicy);
-
-            Assert.Equal(4, summary.CandidateCount);
-            Assert.Equal(4, summary.AssignedCount);
-            Assert.Equal(0, summary.SkippedCount);
-
-            IReviewActionRepository reviewActions = new PostgresReviewActionRepository(database);
-            IReadOnlyList<ReviewAction> targetHistory = await reviewActions.GetActionsAsync(target);
-            ReviewAction targetAssignment = Assert.Single(targetHistory);
-            Assert.Equal(ReviewActionKinds.Assign, targetAssignment.Kind);
-            Assert.Equal(PersonId.From(personId), targetAssignment.PersonId);
-            Assert.Equal(
-                PostgresIdentityAutoAssignmentService.MultiEvidenceAutomaticActor,
-                targetAssignment.Actor);
-            string note = Assert.IsType<string>(targetAssignment.Note);
-            Assert.Contains(
-                ReviewIdentityMultiEvidenceAutoAssignmentPolicy.Initial.Version,
-                note,
-                StringComparison.Ordinal);
-            Assert.Contains("independent-reference-support-count=2", note, StringComparison.Ordinal);
-            Assert.Contains(clusterRun.Id.ToString(), note, StringComparison.Ordinal);
-        }
-        finally
-        {
-            await using (NpgsqlCommand terminateConnections = adminConnection.CreateCommand())
-            {
-                terminateConnections.CommandText =
-                    """
-                    SELECT pg_terminate_backend(pid)
-                    FROM pg_stat_activity
-                    WHERE datname = @database_name
-                      AND pid <> pg_backend_pid();
-                    """;
-                terminateConnections.Parameters.AddWithValue("database_name", databaseName);
-                await terminateConnections.ExecuteNonQueryAsync();
-            }
-
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName};";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        IReviewActionRepository reviewActions = new PostgresReviewActionRepository(database);
+        IReadOnlyList<ReviewAction> targetHistory = await reviewActions.GetActionsAsync(target);
+        ReviewAction targetAssignment = Assert.Single(targetHistory);
+        Assert.Equal(ReviewActionKinds.Assign, targetAssignment.Kind);
+        Assert.Equal(PersonId.From(personId), targetAssignment.PersonId);
+        Assert.Equal(
+            PostgresIdentityAutoAssignmentService.MultiEvidenceAutomaticActor,
+            targetAssignment.Actor);
+        string note = Assert.IsType<string>(targetAssignment.Note);
+        Assert.Contains(
+            ReviewIdentityMultiEvidenceAutoAssignmentPolicy.Initial.Version,
+            note,
+            StringComparison.Ordinal);
+        Assert.Contains("independent-reference-support-count=2", note, StringComparison.Ordinal);
+        Assert.Contains(clusterRun.Id.ToString(), note, StringComparison.Ordinal);
     }
 
     private static async Task SeedPersonAsync(
@@ -342,13 +300,6 @@ public sealed class PostgresIdentityMultiEvidenceAutoAssignmentTests
         }
     }
 
-    private static string QuoteIdentifier(string identifier)
-    {
-        const char quote = (char)34;
-        string quoteString = quote.ToString();
-        string escaped = identifier.Replace(quoteString, quoteString + quoteString, StringComparison.Ordinal);
-        return quoteString + escaped + quoteString;
-    }
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {

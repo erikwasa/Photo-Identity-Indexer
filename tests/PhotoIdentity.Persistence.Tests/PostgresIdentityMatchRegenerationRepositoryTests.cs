@@ -3,179 +3,132 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Review;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresIdentityMatchRegenerationRepositoryTests
 {
     [Fact]
     public async Task RunAndTargetState_IsDurableReclaimableAndEvidenceGuarded_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_regeneration_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        ModelId modelId = new("regeneration-model");
+        Sha256Digest modelHash = new(new string('a', 64));
+        DateTimeOffset now = new(2026, 9, 4, 8, 0, 0, TimeSpan.Zero);
+        Seed seed = await SeedThreeFacesAsync(
+            lease.ConnectionString,
+            modelId,
+            modelHash,
+            now);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        IIdentityMatchRegenerationRepository repository =
+            new PostgresIdentityMatchRegenerationRepository(database);
+        ReviewIdentityMatchRegenerationRun run = await repository.StartAsync(
+            modelId,
+            modelHash,
+            policyVersion: 3,
+            requestedBy: "maintainer",
+            requestedAtUtc: now.AddMinutes(1));
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+        Assert.Equal(ReviewIdentityMatchRegenerationStatuses.Pending, run.Status);
+        Assert.Equal(2, run.TargetCount);
+        Assert.Equal(new ReviewIdentityMatchEvidenceVersion(31, 0, 0, 30), run.EvidenceVersion);
+        Assert.Equal("maintainer", run.RequestedBy);
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.StartAsync(
+            modelId,
+            modelHash,
+            policyVersion: 3,
+            requestedBy: "maintainer",
+            requestedAtUtc: now.AddMinutes(2)));
 
-            ModelId modelId = new("regeneration-model");
-            Sha256Digest modelHash = new(new string('a', 64));
-            DateTimeOffset now = new(2026, 9, 4, 8, 0, 0, TimeSpan.Zero);
-            Seed seed = await SeedThreeFacesAsync(
-                testBuilder.ConnectionString,
-                modelId,
-                modelHash,
-                now);
+        ReviewIdentityMatchRegenerationTarget first =
+            Assert.IsType<ReviewIdentityMatchRegenerationTarget>(
+                await repository.ClaimNextTargetAsync(run.Id, now.AddMinutes(3)));
+        Assert.Equal(ReviewIdentityMatchRegenerationTargetStatuses.Running, first.Status);
+        Assert.NotEqual(seed.ReviewedFaceId, first.FaceOccurrenceId);
 
-            IIdentityMatchRegenerationRepository repository =
-                new PostgresIdentityMatchRegenerationRepository(database);
-            ReviewIdentityMatchRegenerationRun run = await repository.StartAsync(
-                modelId,
-                modelHash,
-                policyVersion: 3,
-                requestedBy: "maintainer",
-                requestedAtUtc: now.AddMinutes(1));
+        IIdentityMatchRegenerationRepository recreated =
+            new PostgresIdentityMatchRegenerationRepository(database);
+        ReviewIdentityMatchRegenerationTarget reclaimed =
+            Assert.IsType<ReviewIdentityMatchRegenerationTarget>(
+                await recreated.ClaimNextTargetAsync(run.Id, now.AddMinutes(4)));
+        Assert.Equal(first.FaceOccurrenceId, reclaimed.FaceOccurrenceId);
+        Assert.Equal(first.Ordinal, reclaimed.Ordinal);
 
-            Assert.Equal(ReviewIdentityMatchRegenerationStatuses.Pending, run.Status);
-            Assert.Equal(2, run.TargetCount);
-            Assert.Equal(new ReviewIdentityMatchEvidenceVersion(31, 0, 0, 30), run.EvidenceVersion);
-            Assert.Equal("maintainer", run.RequestedBy);
+        await recreated.CompleteTargetAsync(
+            run.Id,
+            reclaimed.FaceOccurrenceId,
+            suggestionCount: 2,
+            now.AddMinutes(5));
+        await recreated.CompleteTargetAsync(
+            run.Id,
+            reclaimed.FaceOccurrenceId,
+            suggestionCount: 2,
+            now.AddMinutes(6));
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.StartAsync(
-                modelId,
-                modelHash,
-                policyVersion: 3,
-                requestedBy: "maintainer",
-                requestedAtUtc: now.AddMinutes(2)));
+        ReviewIdentityMatchRegenerationTarget second =
+            Assert.IsType<ReviewIdentityMatchRegenerationTarget>(
+                await recreated.ClaimNextTargetAsync(run.Id, now.AddMinutes(7)));
+        Assert.NotEqual(reclaimed.FaceOccurrenceId, second.FaceOccurrenceId);
+        Assert.NotEqual(seed.ReviewedFaceId, second.FaceOccurrenceId);
+        await recreated.FailTargetAsync(
+            run.Id,
+            second.FaceOccurrenceId,
+            "synthetic scoring failure",
+            now.AddMinutes(8));
 
-            ReviewIdentityMatchRegenerationTarget first =
-                Assert.IsType<ReviewIdentityMatchRegenerationTarget>(
-                    await repository.ClaimNextTargetAsync(run.Id, now.AddMinutes(3)));
-            Assert.Equal(ReviewIdentityMatchRegenerationTargetStatuses.Running, first.Status);
-            Assert.NotEqual(seed.ReviewedFaceId, first.FaceOccurrenceId);
+        Assert.Null(await recreated.ClaimNextTargetAsync(run.Id, now.AddMinutes(9)));
+        ReviewIdentityMatchRegenerationRun progressed =
+            Assert.IsType<ReviewIdentityMatchRegenerationRun>(
+                await recreated.GetLatestAsync(modelId, modelHash));
+        Assert.Equal(2, progressed.ProcessedTargetCount);
+        Assert.Equal(1, progressed.SuggestedTargetCount);
+        Assert.Equal(2, progressed.SuggestionCount);
+        Assert.Equal(1, progressed.ErrorCount);
 
-            IIdentityMatchRegenerationRepository recreated =
-                new PostgresIdentityMatchRegenerationRepository(database);
-            ReviewIdentityMatchRegenerationTarget reclaimed =
-                Assert.IsType<ReviewIdentityMatchRegenerationTarget>(
-                    await recreated.ClaimNextTargetAsync(run.Id, now.AddMinutes(4)));
-            Assert.Equal(first.FaceOccurrenceId, reclaimed.FaceOccurrenceId);
-            Assert.Equal(first.Ordinal, reclaimed.Ordinal);
+        await recreated.CompleteRunAsync(
+            run.Id,
+            automaticallyAssignedCount: 1,
+            now.AddMinutes(10));
+        ReviewIdentityMatchRegenerationRun completed =
+            Assert.IsType<ReviewIdentityMatchRegenerationRun>(
+                await new PostgresIdentityMatchRegenerationRepository(database)
+                    .GetLatestAsync(modelId, modelHash));
+        Assert.Equal(ReviewIdentityMatchRegenerationStatuses.Completed, completed.Status);
+        Assert.Equal(1, completed.AutomaticallyAssignedCount);
+        Assert.False(completed.IsActive);
 
-            await recreated.CompleteTargetAsync(
-                run.Id,
-                reclaimed.FaceOccurrenceId,
-                suggestionCount: 2,
-                now.AddMinutes(5));
-            await recreated.CompleteTargetAsync(
-                run.Id,
-                reclaimed.FaceOccurrenceId,
-                suggestionCount: 2,
-                now.AddMinutes(6));
+        ReviewIdentityMatchRegenerationRun secondRun = await recreated.StartAsync(
+            modelId,
+            modelHash,
+            policyVersion: 3,
+            requestedBy: "maintainer",
+            requestedAtUtc: now.AddMinutes(11));
+        Assert.Equal(2, secondRun.TargetCount);
 
-            ReviewIdentityMatchRegenerationTarget second =
-                Assert.IsType<ReviewIdentityMatchRegenerationTarget>(
-                    await recreated.ClaimNextTargetAsync(run.Id, now.AddMinutes(7)));
-            Assert.NotEqual(reclaimed.FaceOccurrenceId, second.FaceOccurrenceId);
-            Assert.NotEqual(seed.ReviewedFaceId, second.FaceOccurrenceId);
-            await recreated.FailTargetAsync(
-                run.Id,
-                second.FaceOccurrenceId,
-                "synthetic scoring failure",
-                now.AddMinutes(8));
+        await AddEmbeddingEvidenceAsync(
+            lease.ConnectionString,
+            seed.RevisionId,
+            modelId,
+            modelHash,
+            now.AddMinutes(12));
 
-            Assert.Null(await recreated.ClaimNextTargetAsync(run.Id, now.AddMinutes(9)));
-            ReviewIdentityMatchRegenerationRun progressed =
-                Assert.IsType<ReviewIdentityMatchRegenerationRun>(
-                    await recreated.GetLatestAsync(modelId, modelHash));
-            Assert.Equal(2, progressed.ProcessedTargetCount);
-            Assert.Equal(1, progressed.SuggestedTargetCount);
-            Assert.Equal(2, progressed.SuggestionCount);
-            Assert.Equal(1, progressed.ErrorCount);
-
-            await recreated.CompleteRunAsync(
-                run.Id,
-                automaticallyAssignedCount: 1,
-                now.AddMinutes(10));
-            ReviewIdentityMatchRegenerationRun completed =
-                Assert.IsType<ReviewIdentityMatchRegenerationRun>(
-                    await new PostgresIdentityMatchRegenerationRepository(database)
-                        .GetLatestAsync(modelId, modelHash));
-            Assert.Equal(ReviewIdentityMatchRegenerationStatuses.Completed, completed.Status);
-            Assert.Equal(1, completed.AutomaticallyAssignedCount);
-            Assert.False(completed.IsActive);
-
-            ReviewIdentityMatchRegenerationRun secondRun = await recreated.StartAsync(
-                modelId,
-                modelHash,
-                policyVersion: 3,
-                requestedBy: "maintainer",
-                requestedAtUtc: now.AddMinutes(11));
-            Assert.Equal(2, secondRun.TargetCount);
-
-            await AddEmbeddingEvidenceAsync(
-                testBuilder.ConnectionString,
-                seed.RevisionId,
-                modelId,
-                modelHash,
-                now.AddMinutes(12));
-
-            Assert.Null(await recreated.ClaimNextTargetAsync(secondRun.Id, now.AddMinutes(13)));
-            ReviewIdentityMatchRegenerationRun stale =
-                Assert.IsType<ReviewIdentityMatchRegenerationRun>(
-                    await recreated.GetLatestAsync(modelId, modelHash));
-            Assert.Equal(ReviewIdentityMatchRegenerationStatuses.Stale, stale.Status);
-            Assert.NotNull(stale.CompletedAtUtc);
-            Assert.Contains("evidence changed", stale.Error!, StringComparison.OrdinalIgnoreCase);
-            Assert.False(await recreated.EvidenceStillMatchesAsync(stale));
-        }
-        finally
-        {
-            await using (NpgsqlCommand terminateConnections = adminConnection.CreateCommand())
-            {
-                terminateConnections.CommandText =
-                    """
-                    SELECT pg_terminate_backend(pid)
-                    FROM pg_stat_activity
-                    WHERE datname = @database_name
-                      AND pid <> pg_backend_pid();
-                    """;
-                terminateConnections.Parameters.AddWithValue("database_name", databaseName);
-                await terminateConnections.ExecuteNonQueryAsync();
-            }
-
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName};";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        Assert.Null(await recreated.ClaimNextTargetAsync(secondRun.Id, now.AddMinutes(13)));
+        ReviewIdentityMatchRegenerationRun stale =
+            Assert.IsType<ReviewIdentityMatchRegenerationRun>(
+                await recreated.GetLatestAsync(modelId, modelHash));
+        Assert.Equal(ReviewIdentityMatchRegenerationStatuses.Stale, stale.Status);
+        Assert.NotNull(stale.CompletedAtUtc);
+        Assert.Contains("evidence changed", stale.Error!, StringComparison.OrdinalIgnoreCase);
+        Assert.False(await recreated.EvidenceStillMatchesAsync(stale));
     }
 
     private static async Task<Seed> SeedThreeFacesAsync(
@@ -304,16 +257,6 @@ public sealed class PostgresIdentityMatchRegenerationRepositoryTests
         await command.ExecuteNonQueryAsync();
     }
 
-    private static string QuoteIdentifier(string identifier)
-    {
-        const char quote = (char)34;
-        string quoteString = quote.ToString();
-        string escaped = identifier.Replace(
-            quoteString,
-            quoteString + quoteString,
-            StringComparison.Ordinal);
-        return quoteString + escaped + quoteString;
-    }
 
     private sealed record Seed(Guid RevisionId, FaceOccurrenceId ReviewedFaceId);
 }

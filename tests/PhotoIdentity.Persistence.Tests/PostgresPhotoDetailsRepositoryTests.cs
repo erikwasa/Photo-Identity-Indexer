@@ -4,105 +4,70 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.People;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresPhotoDetailsRepositoryTests
 {
     [Fact]
     public async Task GetAsync_CombinesConfirmedManualAndMetadataDetails_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_details_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        AssetRevisionId revisionId = AssetRevisionId.From(Guid.NewGuid());
+        PersonId confirmedPersonId = PersonId.From(Guid.NewGuid());
+        PersonId manualPersonId = PersonId.From(Guid.NewGuid());
+        await SeedDetailsAsync(
+            lease.ConnectionString,
+            Guid.Parse(revisionId.ToString()),
+            Guid.Parse(confirmedPersonId.ToString()),
+            Guid.Parse(manualPersonId.ToString()));
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        PostgresPhotoCaptureMetadataRepository capture = new(database);
+        PhotoCaptureMetadata metadata = new(
+            takenAtLocal: new DateTime(2026, 9, 9, 16, 0, 0),
+            utcOffset: TimeSpan.FromHours(2),
+            latitude: 59.3293,
+            longitude: 18.0686,
+            cameraMake: "Contoso",
+            rawTags: [new PhotoMetadataTag("EXIF", "Make", "Contoso")]);
+        await capture.SavePhotoMetadataAsync(
+            revisionId,
+            metadata,
+            DateTimeOffset.UtcNow);
+        PostgresExtendedPhotoMetadataRepository extended = new(database);
+        await extended.SaveAsync(revisionId, metadata);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+        PostgresPhotoDetailsRepository repository = new(database);
+        PhotoDetails details = await repository.GetAsync(revisionId)
+            ?? throw new InvalidOperationException("Seeded revision details were not found.");
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        Assert.Equal("details/photo.jpg", details.SourceKey);
+        Assert.Equal(2, details.People.Count);
+        PhotoDetailsPerson confirmed = Assert.Single(
+            details.People,
+            person => person.PersonId == confirmedPersonId);
+        Assert.Equal("Confirmed Person", confirmed.DisplayName);
+        Assert.Equal(1, confirmed.ConfirmedFaceCount);
+        Assert.False(confirmed.ManualPresence);
 
-            AssetRevisionId revisionId = AssetRevisionId.From(Guid.NewGuid());
-            PersonId confirmedPersonId = PersonId.From(Guid.NewGuid());
-            PersonId manualPersonId = PersonId.From(Guid.NewGuid());
-            await SeedDetailsAsync(
-                testBuilder.ConnectionString,
-                Guid.Parse(revisionId.ToString()),
-                Guid.Parse(confirmedPersonId.ToString()),
-                Guid.Parse(manualPersonId.ToString()));
+        PhotoDetailsPerson manual = Assert.Single(
+            details.People,
+            person => person.PersonId == manualPersonId);
+        Assert.Equal("Manual Person", manual.DisplayName);
+        Assert.Equal(0, manual.ConfirmedFaceCount);
+        Assert.True(manual.ManualPresence);
 
-            PostgresPhotoCaptureMetadataRepository capture = new(database);
-            PhotoCaptureMetadata metadata = new(
-                takenAtLocal: new DateTime(2026, 9, 9, 16, 0, 0),
-                utcOffset: TimeSpan.FromHours(2),
-                latitude: 59.3293,
-                longitude: 18.0686,
-                cameraMake: "Contoso",
-                rawTags: [new PhotoMetadataTag("EXIF", "Make", "Contoso")]);
-            await capture.SavePhotoMetadataAsync(
-                revisionId,
-                metadata,
-                DateTimeOffset.UtcNow);
-            PostgresExtendedPhotoMetadataRepository extended = new(database);
-            await extended.SaveAsync(revisionId, metadata);
-
-            PostgresPhotoDetailsRepository repository = new(database);
-            PhotoDetails details = await repository.GetAsync(revisionId)
-                ?? throw new InvalidOperationException("Seeded revision details were not found.");
-
-            Assert.Equal("details/photo.jpg", details.SourceKey);
-            Assert.Equal(2, details.People.Count);
-            PhotoDetailsPerson confirmed = Assert.Single(
-                details.People,
-                person => person.PersonId == confirmedPersonId);
-            Assert.Equal("Confirmed Person", confirmed.DisplayName);
-            Assert.Equal(1, confirmed.ConfirmedFaceCount);
-            Assert.False(confirmed.ManualPresence);
-
-            PhotoDetailsPerson manual = Assert.Single(
-                details.People,
-                person => person.PersonId == manualPersonId);
-            Assert.Equal("Manual Person", manual.DisplayName);
-            Assert.Equal(0, manual.ConfirmedFaceCount);
-            Assert.True(manual.ManualPresence);
-
-            Assert.NotNull(details.CaptureMetadata);
-            Assert.Equal(59.3293, details.CaptureMetadata.Latitude);
-            Assert.NotNull(details.ExtendedMetadata);
-            Assert.Equal("Contoso", details.ExtendedMetadata.CameraMake);
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        Assert.NotNull(details.CaptureMetadata);
+        Assert.Equal(59.3293, details.CaptureMetadata.Latitude);
+        Assert.NotNull(details.ExtendedMetadata);
+        Assert.Equal("Contoso", details.ExtendedMetadata.CameraMake);
     }
 
     private static async Task SeedDetailsAsync(
@@ -220,7 +185,4 @@ public sealed class PostgresPhotoDetailsRepositoryTests
         actions.Parameters.AddWithValue("now", now);
         await actions.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

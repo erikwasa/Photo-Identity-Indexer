@@ -142,6 +142,8 @@ explicit separate `--read-local-bytes` approval. Even a
 successful SHA-256 proof will not establish independent
 actual `color_range=pc` or camera colour quality.
 See [the one-revision source-proof runbook](../archive/operations/video-fullrange-wi0210-source-proof.md).
+The source-proof and real-video evaluation commands were removed in #882;
+their runbooks are historical.
 **Checkpoint 7 real-original SHA passed** on one deliberately
 selected, already-local exact Rec.709 `yuvj420p` candidate,
 without hydration, jobs, worker changes or derivatives.

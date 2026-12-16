@@ -44,7 +44,12 @@ flowchart TD
   PG --> Captioning["Captioning"]
   Api --> Captioning
   Cli --> Captioning
+  PG --> Collections["Collections"]
+  Api --> Collections
+  Cli --> Collections
+  Imaging --> Collections
   Captioning --> Core["Core"]
+  Collections --> Core
   PG --> Core
   Bundles --> Core
   Media --> Core
@@ -58,6 +63,7 @@ flowchart TD
 |---|---|
 | `Core` | Identifiers, domain records and adapter interfaces |
 | `Captioning` | Feature module: caption records, prompt, output rules and repository interface |
+| `Collections` | Feature module: smart, creative and manual collections, photo search ranking, slideshow exposure |
 | `Persistence.Postgres` | Catalogue schema, queries and writes |
 | `Source.*` | File discovery, metadata, OneDrive availability and staging |
 | `Imaging.OpenCv` | Decoding, face alignment, crops, thumbnails and proxies |

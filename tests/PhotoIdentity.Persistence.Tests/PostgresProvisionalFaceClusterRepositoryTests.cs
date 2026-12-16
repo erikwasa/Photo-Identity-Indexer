@@ -5,213 +5,171 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Review;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresProvisionalFaceClusterRepositoryTests
 {
     [Fact]
     public async Task Cluster_runs_publish_atomically_resume_after_restart_and_refresh_on_new_or_reversed_evidence_when_live_postgres_is_configured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
+        Assert.True(await TableExistsAsync(lease.ConnectionString, "provisional_face_cluster_runs"));
+        Assert.True(await TableExistsAsync(lease.ConnectionString, "provisional_face_cluster_members"));
+        Assert.True(await TableExistsAsync(lease.ConnectionString, "provisional_face_cluster_current"));
 
-        string databaseName = $"photoidentity_cluster_run_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString) { Pooling = false };
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        DateTimeOffset now = new(2026, 9, 14, 0, 0, 0, TimeSpan.Zero);
+        Guid revisionId = await SeedRevisionAsync(lease.ConnectionString, now);
+        const string modelIdValue = "cluster-production-sface";
+        string modelHashValue = new('e', 64);
+        ModelId modelId = new(modelIdValue);
+        Sha256Digest modelHash = new(modelHashValue);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
-            Assert.True(await TableExistsAsync(testBuilder.ConnectionString, "provisional_face_cluster_runs"));
-            Assert.True(await TableExistsAsync(testBuilder.ConnectionString, "provisional_face_cluster_members"));
-            Assert.True(await TableExistsAsync(testBuilder.ConnectionString, "provisional_face_cluster_current"));
+        FaceOccurrenceId first = await SeedFaceAsync(lease.ConnectionString, revisionId, 0, [1f, 0f], modelIdValue, modelHashValue, now);
+        FaceOccurrenceId second = await SeedFaceAsync(lease.ConnectionString, revisionId, 1, [0.99f, 0.03f], modelIdValue, modelHashValue, now.AddSeconds(1));
+        FaceOccurrenceId third = await SeedFaceAsync(lease.ConnectionString, revisionId, 2, [0.98f, -0.04f], modelIdValue, modelHashValue, now.AddSeconds(2));
+        FaceOccurrenceId unknown = await SeedFaceAsync(lease.ConnectionString, revisionId, 3, [0f, 1f], modelIdValue, modelHashValue, now.AddSeconds(3));
+        FaceOccurrenceId rejected = await SeedFaceAsync(lease.ConnectionString, revisionId, 4, [1f, 0f], modelIdValue, modelHashValue, now.AddSeconds(4));
+        FaceOccurrenceId assigned = await SeedFaceAsync(lease.ConnectionString, revisionId, 5, [1f, 0f], modelIdValue, modelHashValue, now.AddSeconds(5));
+        _ = await SeedFaceAsync(lease.ConnectionString, revisionId, 6, [1f, 0f], "other-model", new string('f', 64), now.AddSeconds(6));
 
-            DateTimeOffset now = new(2026, 9, 14, 0, 0, 0, TimeSpan.Zero);
-            Guid revisionId = await SeedRevisionAsync(testBuilder.ConnectionString, now);
-            const string modelIdValue = "cluster-production-sface";
-            string modelHashValue = new('e', 64);
-            ModelId modelId = new(modelIdValue);
-            Sha256Digest modelHash = new(modelHashValue);
+        IReviewActionRepository review = new PostgresReviewActionRepository(database);
+        ReviewPerson person = await review.CreatePersonAsync("Cluster Assigned Person", now.AddMinutes(1));
+        await review.MarkUnknownAsync(unknown, "cluster:test", now.AddMinutes(2));
+        await review.RejectAsync(rejected, "cluster:test", now.AddMinutes(3));
+        await review.AssignAsync(assigned, person.Id, "cluster:test", now.AddMinutes(4));
+        long canonicalActionCount = await CountReviewActionsAsync(lease.ConnectionString);
 
-            FaceOccurrenceId first = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 0, [1f, 0f], modelIdValue, modelHashValue, now);
-            FaceOccurrenceId second = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 1, [0.99f, 0.03f], modelIdValue, modelHashValue, now.AddSeconds(1));
-            FaceOccurrenceId third = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 2, [0.98f, -0.04f], modelIdValue, modelHashValue, now.AddSeconds(2));
-            FaceOccurrenceId unknown = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 3, [0f, 1f], modelIdValue, modelHashValue, now.AddSeconds(3));
-            FaceOccurrenceId rejected = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 4, [1f, 0f], modelIdValue, modelHashValue, now.AddSeconds(4));
-            FaceOccurrenceId assigned = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 5, [1f, 0f], modelIdValue, modelHashValue, now.AddSeconds(5));
-            _ = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 6, [1f, 0f], "other-model", new string('f', 64), now.AddSeconds(6));
+        PostgresProvisionalFaceClusterRepository repository = new(database);
+        ProvisionalFaceClusterPolicy policy = ProvisionalFaceClusterPolicies.InitialDbscan;
+        ProvisionalFaceClusterRun initial = await repository.StartAsync(
+            modelId,
+            modelHash,
+            policy,
+            includeUnknown: false,
+            requestedBy: "cluster:test",
+            requestedAtUtc: now.AddMinutes(5));
+        Assert.Equal(3, initial.TargetCount);
 
-            IReviewActionRepository review = new PostgresReviewActionRepository(database);
-            ReviewPerson person = await review.CreatePersonAsync("Cluster Assigned Person", now.AddMinutes(1));
-            await review.MarkUnknownAsync(unknown, "cluster:test", now.AddMinutes(2));
-            await review.RejectAsync(rejected, "cluster:test", now.AddMinutes(3));
-            await review.AssignAsync(assigned, person.Id, "cluster:test", now.AddMinutes(4));
-            long canonicalActionCount = await CountReviewActionsAsync(testBuilder.ConnectionString);
+        // Simulate process restart before any work is claimed. A fresh repository finds and
+        // resumes the same durable run rather than creating another run.
+        PostgresProvisionalFaceClusterRepository afterRestart = new(database);
+        ProvisionalFaceClusterRun resumed = Assert.IsType<ProvisionalFaceClusterRun>(
+            await afterRestart.GetNextActiveAsync());
+        Assert.Equal(initial.Id, resumed.Id);
+        IReadOnlyList<ProvisionalFaceClusterInputFace> initialFaces =
+            await afterRestart.ReadInputSnapshotAsync(resumed);
+        Assert.Equal(3, initialFaces.Count);
+        Assert.DoesNotContain(initialFaces, face =>
+            face.FaceOccurrenceId == unknown ||
+            face.FaceOccurrenceId == rejected ||
+            face.FaceOccurrenceId == assigned);
 
-            PostgresProvisionalFaceClusterRepository repository = new(database);
-            ProvisionalFaceClusterPolicy policy = ProvisionalFaceClusterPolicies.InitialDbscan;
-            ProvisionalFaceClusterRun initial = await repository.StartAsync(
-                modelId,
-                modelHash,
-                policy,
-                includeUnknown: false,
-                requestedBy: "cluster:test",
-                requestedAtUtc: now.AddMinutes(5));
-            Assert.Equal(3, initial.TargetCount);
+        ProvisionalFaceDbscanClusterer clusterer = new();
+        ProvisionalFaceClusterComputation initialComputation = await clusterer.ComputeAsync(
+            initialFaces,
+            policy);
+        Assert.True(await afterRestart.CompleteAsync(
+            resumed,
+            initialComputation,
+            now.AddMinutes(6)));
+        ProvisionalFaceClusterRun initialCompleted = Assert.IsType<ProvisionalFaceClusterRun>(
+            await afterRestart.GetLatestAsync(modelId, modelHash, policy.Version, includeUnknown: false));
+        Assert.Equal(ProvisionalFaceClusterRunStatuses.Completed, initialCompleted.Status);
+        Assert.Equal(1, initialCompleted.ClusterCount);
+        Assert.Equal(0, initialCompleted.NoiseCount);
+        ProvisionalFaceClusterGroupSummary initialGroup = Assert.Single(
+            await afterRestart.ListCurrentGroupsAsync(modelId, modelHash, policy.Version, includeUnknown: false));
+        Assert.Equal(3, initialGroup.MemberCount);
+        Assert.Equal(canonicalActionCount, await CountReviewActionsAsync(lease.ConnectionString));
 
-            // Simulate process restart before any work is claimed. A fresh repository finds and
-            // resumes the same durable run rather than creating another run.
-            PostgresProvisionalFaceClusterRepository afterRestart = new(database);
-            ProvisionalFaceClusterRun resumed = Assert.IsType<ProvisionalFaceClusterRun>(
-                await afterRestart.GetNextActiveAsync());
-            Assert.Equal(initial.Id, resumed.Id);
-            IReadOnlyList<ProvisionalFaceClusterInputFace> initialFaces =
-                await afterRestart.ReadInputSnapshotAsync(resumed);
-            Assert.Equal(3, initialFaces.Count);
-            Assert.DoesNotContain(initialFaces, face =>
-                face.FaceOccurrenceId == unknown ||
-                face.FaceOccurrenceId == rejected ||
-                face.FaceOccurrenceId == assigned);
-
-            ProvisionalFaceDbscanClusterer clusterer = new();
-            ProvisionalFaceClusterComputation initialComputation = await clusterer.ComputeAsync(
-                initialFaces,
-                policy);
-            Assert.True(await afterRestart.CompleteAsync(
-                resumed,
-                initialComputation,
-                now.AddMinutes(6)));
-            ProvisionalFaceClusterRun initialCompleted = Assert.IsType<ProvisionalFaceClusterRun>(
-                await afterRestart.GetLatestAsync(modelId, modelHash, policy.Version, includeUnknown: false));
-            Assert.Equal(ProvisionalFaceClusterRunStatuses.Completed, initialCompleted.Status);
-            Assert.Equal(1, initialCompleted.ClusterCount);
-            Assert.Equal(0, initialCompleted.NoiseCount);
-            ProvisionalFaceClusterGroupSummary initialGroup = Assert.Single(
-                await afterRestart.ListCurrentGroupsAsync(modelId, modelHash, policy.Version, includeUnknown: false));
-            Assert.Equal(3, initialGroup.MemberCount);
-            Assert.Equal(canonicalActionCount, await CountReviewActionsAsync(testBuilder.ConnectionString));
-
-            // A newly analysed exact-model face invalidates current derived evidence. Automatic
-            // refresh starts a replacement run containing old noise/members plus the new face.
-            FaceOccurrenceId fourth = await SeedFaceAsync(
-                testBuilder.ConnectionString,
-                revisionId,
-                7,
-                [0.97f, 0.02f],
-                modelIdValue,
-                modelHashValue,
-                now.AddMinutes(7));
-            Assert.False(await afterRestart.EvidenceStillMatchesAsync(initialCompleted));
-            ProvisionalFaceClusterRun refresh = Assert.IsType<ProvisionalFaceClusterRun>(
-                await afterRestart.TryStartNextRefreshAsync(
-                    "cluster:auto",
-                    now.AddMinutes(8),
-                    TimeSpan.FromSeconds(30)));
-            Assert.Equal(4, refresh.TargetCount);
-            IReadOnlyList<ProvisionalFaceClusterInputFace> refreshedFaces =
-                await afterRestart.ReadInputSnapshotAsync(refresh);
-            Assert.Contains(refreshedFaces, face => face.FaceOccurrenceId == fourth);
-            ProvisionalFaceClusterComputation refreshedComputation = await clusterer.ComputeAsync(
-                refreshedFaces,
-                policy);
-            Assert.True(await afterRestart.CompleteAsync(
-                refresh,
-                refreshedComputation,
-                now.AddMinutes(9)));
-            ProvisionalFaceClusterRun refreshCompleted = Assert.IsType<ProvisionalFaceClusterRun>(
-                await afterRestart.GetLatestAsync(modelId, modelHash, policy.Version, includeUnknown: false));
-            Assert.Equal(refresh.Id, refreshCompleted.Id);
-            Assert.Equal(ProvisionalFaceClusterRunStatuses.Completed, refreshCompleted.Status);
-            Assert.Equal(4, Assert.Single(
-                await afterRestart.ListCurrentGroupsAsync(modelId, modelHash, policy.Version, includeUnknown: false)).MemberCount);
-            Assert.Equal(canonicalActionCount, await CountReviewActionsAsync(testBuilder.ConnectionString));
-
-            // Unknown participation is a separate explicit scope; the canonical Unknown action is
-            // preserved and does not leak into the default scope.
-            ProvisionalFaceClusterRun withUnknown = await afterRestart.StartAsync(
-                modelId,
-                modelHash,
-                policy,
-                includeUnknown: true,
-                requestedBy: "cluster:test",
-                requestedAtUtc: now.AddMinutes(10));
-            Assert.Equal(5, withUnknown.TargetCount);
-            IReadOnlyList<ProvisionalFaceClusterInputFace> withUnknownFaces =
-                await afterRestart.ReadInputSnapshotAsync(withUnknown);
-            Assert.Contains(withUnknownFaces, face =>
-                face.FaceOccurrenceId == unknown && face.ReviewState == CatalogueReviewStates.Unknown);
-            Assert.DoesNotContain(withUnknownFaces, face => face.FaceOccurrenceId == rejected || face.FaceOccurrenceId == assigned);
-            Assert.Equal(canonicalActionCount, await CountReviewActionsAsync(testBuilder.ConnectionString));
-
-            // Reversal mutates an existing review row without allocating a new action ID. The
-            // review-mutation component of the evidence version must still invalidate the current
-            // default-scope run so the formerly rejected face can be reconsidered later.
-            await ReverseReviewAsync(
-                testBuilder.ConnectionString,
-                rejected,
-                "reject",
-                now.AddMinutes(11));
-            Assert.False(await afterRestart.EvidenceStillMatchesAsync(refreshCompleted));
-            Assert.Equal(canonicalActionCount, await CountReviewActionsAsync(testBuilder.ConnectionString));
-
-            // Automatic replacement waits for a quiet period after canonical review churn. The
-            // timestamp comes from the durable review-mutation evidence version, so a repository
-            // restart cannot reset the debounce and trigger an immediate expensive rebuild.
-            Assert.Null(await afterRestart.TryStartNextRefreshAsync(
+        // A newly analysed exact-model face invalidates current derived evidence. Automatic
+        // refresh starts a replacement run containing old noise/members plus the new face.
+        FaceOccurrenceId fourth = await SeedFaceAsync(
+            lease.ConnectionString,
+            revisionId,
+            7,
+            [0.97f, 0.02f],
+            modelIdValue,
+            modelHashValue,
+            now.AddMinutes(7));
+        Assert.False(await afterRestart.EvidenceStillMatchesAsync(initialCompleted));
+        ProvisionalFaceClusterRun refresh = Assert.IsType<ProvisionalFaceClusterRun>(
+            await afterRestart.TryStartNextRefreshAsync(
                 "cluster:auto",
-                now.AddMinutes(11).AddSeconds(20),
+                now.AddMinutes(8),
                 TimeSpan.FromSeconds(30)));
-            PostgresProvisionalFaceClusterRepository afterDebounceRestart = new(database);
-            Assert.Null(await afterDebounceRestart.TryStartNextRefreshAsync(
-                "cluster:auto",
-                now.AddMinutes(11).AddSeconds(29),
-                TimeSpan.FromSeconds(30)));
-            ProvisionalFaceClusterRun reviewRefresh = Assert.IsType<ProvisionalFaceClusterRun>(
-                await afterDebounceRestart.TryStartNextRefreshAsync(
-                    "cluster:auto",
-                    now.AddMinutes(11).AddSeconds(31),
-                    TimeSpan.FromSeconds(30)));
-            Assert.Equal(5, reviewRefresh.TargetCount);
-        }
-        finally
-        {
-            await using (NpgsqlCommand terminateConnections = adminConnection.CreateCommand())
-            {
-                terminateConnections.CommandText =
-                    """
-                    SELECT pg_terminate_backend(pid)
-                    FROM pg_stat_activity
-                    WHERE datname = @database_name
-                      AND pid <> pg_backend_pid();
-                    """;
-                terminateConnections.Parameters.AddWithValue("database_name", databaseName);
-                await terminateConnections.ExecuteNonQueryAsync();
-            }
+        Assert.Equal(4, refresh.TargetCount);
+        IReadOnlyList<ProvisionalFaceClusterInputFace> refreshedFaces =
+            await afterRestart.ReadInputSnapshotAsync(refresh);
+        Assert.Contains(refreshedFaces, face => face.FaceOccurrenceId == fourth);
+        ProvisionalFaceClusterComputation refreshedComputation = await clusterer.ComputeAsync(
+            refreshedFaces,
+            policy);
+        Assert.True(await afterRestart.CompleteAsync(
+            refresh,
+            refreshedComputation,
+            now.AddMinutes(9)));
+        ProvisionalFaceClusterRun refreshCompleted = Assert.IsType<ProvisionalFaceClusterRun>(
+            await afterRestart.GetLatestAsync(modelId, modelHash, policy.Version, includeUnknown: false));
+        Assert.Equal(refresh.Id, refreshCompleted.Id);
+        Assert.Equal(ProvisionalFaceClusterRunStatuses.Completed, refreshCompleted.Status);
+        Assert.Equal(4, Assert.Single(
+            await afterRestart.ListCurrentGroupsAsync(modelId, modelHash, policy.Version, includeUnknown: false)).MemberCount);
+        Assert.Equal(canonicalActionCount, await CountReviewActionsAsync(lease.ConnectionString));
 
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName};";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        // Unknown participation is a separate explicit scope; the canonical Unknown action is
+        // preserved and does not leak into the default scope.
+        ProvisionalFaceClusterRun withUnknown = await afterRestart.StartAsync(
+            modelId,
+            modelHash,
+            policy,
+            includeUnknown: true,
+            requestedBy: "cluster:test",
+            requestedAtUtc: now.AddMinutes(10));
+        Assert.Equal(5, withUnknown.TargetCount);
+        IReadOnlyList<ProvisionalFaceClusterInputFace> withUnknownFaces =
+            await afterRestart.ReadInputSnapshotAsync(withUnknown);
+        Assert.Contains(withUnknownFaces, face =>
+            face.FaceOccurrenceId == unknown && face.ReviewState == CatalogueReviewStates.Unknown);
+        Assert.DoesNotContain(withUnknownFaces, face => face.FaceOccurrenceId == rejected || face.FaceOccurrenceId == assigned);
+        Assert.Equal(canonicalActionCount, await CountReviewActionsAsync(lease.ConnectionString));
+
+        // Reversal mutates an existing review row without allocating a new action ID. The
+        // review-mutation component of the evidence version must still invalidate the current
+        // default-scope run so the formerly rejected face can be reconsidered later.
+        await ReverseReviewAsync(
+            lease.ConnectionString,
+            rejected,
+            "reject",
+            now.AddMinutes(11));
+        Assert.False(await afterRestart.EvidenceStillMatchesAsync(refreshCompleted));
+        Assert.Equal(canonicalActionCount, await CountReviewActionsAsync(lease.ConnectionString));
+
+        // Automatic replacement waits for a quiet period after canonical review churn. The
+        // timestamp comes from the durable review-mutation evidence version, so a repository
+        // restart cannot reset the debounce and trigger an immediate expensive rebuild.
+        Assert.Null(await afterRestart.TryStartNextRefreshAsync(
+            "cluster:auto",
+            now.AddMinutes(11).AddSeconds(20),
+            TimeSpan.FromSeconds(30)));
+        PostgresProvisionalFaceClusterRepository afterDebounceRestart = new(database);
+        Assert.Null(await afterDebounceRestart.TryStartNextRefreshAsync(
+            "cluster:auto",
+            now.AddMinutes(11).AddSeconds(29),
+            TimeSpan.FromSeconds(30)));
+        ProvisionalFaceClusterRun reviewRefresh = Assert.IsType<ProvisionalFaceClusterRun>(
+            await afterDebounceRestart.TryStartNextRefreshAsync(
+                "cluster:auto",
+                now.AddMinutes(11).AddSeconds(31),
+                TimeSpan.FromSeconds(30)));
+        Assert.Equal(5, reviewRefresh.TargetCount);
     }
 
     private static async Task<bool> TableExistsAsync(string connectionString, string table)
@@ -347,13 +305,5 @@ public sealed class PostgresProvisionalFaceClusterRepositoryTests
         command.Parameters.AddWithValue("vector_blob", vectorBlob);
         await command.ExecuteNonQueryAsync();
         return faceId;
-    }
-
-    private static string QuoteIdentifier(string identifier)
-    {
-        const char quote = (char)34;
-        string quoteString = quote.ToString();
-        string escaped = identifier.Replace(quoteString, quoteString + quoteString, StringComparison.Ordinal);
-        return quoteString + escaped + quoteString;
     }
 }

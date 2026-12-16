@@ -1,7 +1,8 @@
 using System.Text;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 public readonly record struct CreativeCollectionId
 {

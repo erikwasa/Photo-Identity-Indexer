@@ -2,6 +2,7 @@
   <Project Path="src/PhotoIdentity.Api/PhotoIdentity.Api.csproj" />
   <Project Path="src/PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
   <Project Path="src/PhotoIdentity.Cli/PhotoIdentity.Cli.csproj" />
+  <Project Path="src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
   <Project Path="src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
   <Project Path="src/PhotoIdentity.Imaging.OpenCv/PhotoIdentity.Imaging.OpenCv.csproj" />
   <Project Path="src/PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />

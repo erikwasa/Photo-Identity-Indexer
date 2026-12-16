@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 public readonly record struct SmartCollectionId
 {

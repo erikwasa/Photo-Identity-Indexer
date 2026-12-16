@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 
 namespace PhotoIdentity.Api;
 

@@ -15,8 +15,8 @@ WI-0070 starts from a measured baseline where `build-and-test` exceeded ten minu
 ## Local verification versus CI
 
 Routine local development does **not** require running the entire solution test suite.
-Use `./test.ps1 -Scope Fast` for the non-API-integration assemblies (the same
-filter as the CI fast gate), or invoke a specific changed test project/class with
+Use `./test.ps1 -Scope Fast` for the non-API-integration assemblies (the CI fast
+gate plus the PostgreSQL container tests described below), or invoke a specific changed test project/class with
 `dotnet test --filter`. This gives quick feedback but is **not** a substitute
 for the required GitHub PR checks. `./test.ps1` and `./test.ps1 -Scope Full`
 retain the complete local solution suite for diagnostics or broad changes.
@@ -42,6 +42,12 @@ Use unit, persistence, source, recognition, documentation and other non-host-hea
 A rule should not become a full-host integration test merely because an HTTP endpoint eventually calls it. Keep one representative contract/wiring test where useful and test the behavior matrix below the host boundary.
 
 The solution-level fast pass must exclude both integration namespaces currently present in the repository: `PhotoIdentity_Integration_Tests` and `PhotoIdentity.Integration.Tests`. A namespace filter that excludes only one spelling can silently duplicate integration coverage in the fast phase.
+
+### PostgreSQL container tests
+
+Tests marked `[Trait("Category", PostgresTestContainer.Category)]` get their database from `PostgresTestContainer` in `tests/PhotoIdentity.TestSupport.Postgres`. It uses Testcontainers to start one disposable `postgres:18` container per test process and creates a separate database per test. No environment variable is needed, and connection-string variables are ignored on purpose, so these tests cannot reach the production catalogue. Locally they need a running Podman machine (`podman machine start`); without one they fail instead of passing without running.
+
+GitHub's Windows runners cannot run Linux containers. CI therefore runs this category in the `postgres-container-tests` job on `ubuntu-latest`, and the Windows jobs exclude it. All PostgreSQL tests in `PhotoIdentity.Persistence.Tests` use this fixture; use it for new PostgreSQL tests too. In a class that also has tests without a database, set the category on the database tests only, so the others stay in the Windows fast job.
 
 ### API integration tests
 
