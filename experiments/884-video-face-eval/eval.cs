@@ -516,7 +516,15 @@ sealed class FaceModels(YuNetFaceDetector detector, SFaceFaceEmbedder embedder) 
         (ModelManifest yunet, string yunetFile) = await Load("yunet-2023mar-fp32.json");
         (ModelManifest sface, string sfaceFile) = await Load("sface-2021dec-fp32.json");
         return new(new YuNetFaceDetector(yunet, yunetFile,
-            new YuNetDetectorOptions { ConfidenceThreshold = Face.MinimumConfidence }), new SFaceFaceEmbedder(sface, sfaceFile));
+            new YuNetDetectorOptions
+            {
+                ConfidenceThreshold = Face.MinimumConfidence,
+                // Session 2: whole frame plus overlapping tiles, with the settings from WI-0036.
+                PipelineMode = YuNetDetectorPipelineMode.MultiScale,
+                TileSize = 1024,
+                TileOverlap = 0.20,
+                MergeNmsThreshold = 0.30,
+            }), new SFaceFaceEmbedder(sface, sfaceFile));
 
         async Task<(ModelManifest, string)> Load(string name)
         {
