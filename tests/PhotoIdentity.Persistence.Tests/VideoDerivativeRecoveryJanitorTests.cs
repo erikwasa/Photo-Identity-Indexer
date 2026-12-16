@@ -7,38 +7,9 @@ namespace PhotoIdentity.Persistence.Tests;
 public sealed class VideoDerivativeRecoveryJanitorTests
 {
     [Fact]
-    public async Task Private_cleanup_preserves_receipts_and_sources_but_reclaims_old_orphans()
-    {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
-
-        string dbName = "photoidentity_deriv_recovery_" + Guid.NewGuid().ToString("N");
-        string root = Path.Combine(Path.GetTempPath(),
-            "photoidentity-recovery-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        File.WriteAllText(Path.Combine(root, VideoDerivativeFilePublisher.CacheMarker),
-            VideoDerivativeFilePublisher.CacheMarkerContents);
-
-        await using NpgsqlConnection adminConnection = new(
-            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand create = adminConnection.CreateCommand())
+    public Task Private_cleanup_preserves_receipts_and_sources_but_reclaims_old_orphans() =>
+        WithDatabaseAsync(async (database, root) =>
         {
-            create.CommandText = $"CREATE DATABASE \"{dbName}\";";
-            await create.ExecuteNonQueryAsync();
-        }
-
-        try
-        {
-            var config = new NpgsqlConnectionStringBuilder(admin)
-            {
-                Database = dbName, Pooling = false
-            };
-            await using PostgresCatalogueDatabase database = new(config.ConnectionString);
-            await database.InitializeAsync();
-            // The janitor queries exclusions, which have a separate initializer.
-            await new PostgresSourceCopyExclusionRepository(database).EnsureReadyAsync();
             Assert.True(PostgresCatalogueDatabase.CurrentSchemaVersion >= 37);
             var janitor = new VideoDerivativeRecoveryJanitor(database);
             Guid source = Guid.NewGuid();
@@ -110,10 +81,10 @@ public sealed class VideoDerivativeRecoveryJanitorTests
             Assert.True(File.Exists(recent));
 
             // A too-small apply budget must abort *before* deleting an
-            // earlier eligible file. There are three known candidate files.
+            // earlier eligible file. Two of the three files are unregistered.
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 janitor.SweepAsync(root, TimeSpan.FromHours(48),
-                    maximumFiles: 2, apply: true));
+                    maximumFiles: 1, apply: true));
             Assert.True(File.Exists(orphan));
             Assert.True(File.Exists(kept));
 
@@ -178,17 +149,91 @@ public sealed class VideoDerivativeRecoveryJanitorTests
                 """, orphanId, "job", source, "source", root, "root");
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 janitor.SweepAsync(root, TimeSpan.FromHours(48)));
-        }
-        finally
+        });
+
+    [Fact]
+    public Task Registered_proxies_do_not_use_up_the_cleanup_limits() =>
+        WithDatabaseAsync(async (database, root) =>
         {
-            await using (NpgsqlCommand drop = adminConnection.CreateCommand())
+            // 300 registered proxies exceed both --max-files and the 256-entry limit.
+            Guid[] jobs = [.. Enumerable.Range(0, 301).Select(_ => Guid.NewGuid())];
+            Guid[] leases = [.. jobs.Select(_ => Guid.NewGuid())];
+            Guid orphanJob = jobs[300];
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlCommand seed = connection.CreateCommand())
             {
-                drop.CommandText = $"DROP DATABASE IF EXISTS \"{dbName}\" WITH (FORCE);";
-                await drop.ExecuteNonQueryAsync();
+                seed.CommandText = """
+                    INSERT INTO sources(id,kind,root_locator,created_at_utc)
+                    VALUES (@id,'local-folder','synthetic-source',now());
+                    INSERT INTO assets(id,source_id,source_key,created_at_utc,media_kind)
+                    VALUES (@id,@id,'private.mp4',now(),'video');
+                    INSERT INTO asset_revisions(id,asset_id,content_sha256,size_bytes,
+                        observed_at_utc,media_type,media_kind)
+                    VALUES (@id,@id,repeat('a',64),1000,now(),'video/mp4','video');
+                    INSERT INTO video_revision_metadata(asset_revision_id,
+                        inspection_status,duration_seconds,inspected_at_utc,
+                        tool_sha256,inspection_profile_id)
+                    VALUES (@id,'supported',6,now(),repeat('b',64),'synthetic');
+                    INSERT INTO video_processing_jobs(
+                        id,asset_revision_id,idempotency_key,derivative_kind,
+                        policy_version,preset_version,tool_sha256,
+                        source_bytes,reserved_temporary_bytes,requested_frames,
+                        status,attempt_count,completed_at_utc,failure_code)
+                    SELECT job,@id,encode(sha256(job::text::bytea),'hex'),'PlayableProxy',
+                        'wi0188-v1','synthetic',repeat('d',64),1000,4000,0,
+                        CASE WHEN job=@orphan THEN 'failed' ELSE 'succeeded' END,1,now(),
+                        CASE WHEN job=@orphan THEN 'worker-error' END
+                    FROM unnest(@jobs) job;
+                    INSERT INTO video_published_derivatives(
+                        job_id,asset_revision_id,artifact_relative_path,
+                        content_sha256,encoded_bytes)
+                    SELECT job,@id,path,repeat('f',64),4
+                    FROM unnest(@jobs,@paths) item(job,path) WHERE job<>@orphan;
+                    """;
+                seed.Parameters.AddWithValue("id", Guid.NewGuid());
+                seed.Parameters.AddWithValue("orphan", orphanJob);
+                seed.Parameters.AddWithValue("jobs", jobs);
+                seed.Parameters.AddWithValue("paths",
+                    jobs.Zip(leases, Relative).ToArray());
+                await seed.ExecuteNonQueryAsync();
             }
-            Directory.Delete(root, recursive: true);
-        }
-    }
+
+            string[] files = [.. jobs.Zip(leases, (job, lease) =>
+                WriteFile(root, job, lease, old: true))];
+            var janitor = new VideoDerivativeRecoveryJanitor(database);
+
+            // An unregistered file beside a registered proxy still counts, and
+            // going over the limit still deletes nothing.
+            string extra = WriteFile(root, jobs[0], Guid.NewGuid(), old: true);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                janitor.SweepAsync(root, TimeSpan.FromHours(48),
+                    maximumFiles: 1, apply: true));
+            Assert.All(files, file => Assert.True(File.Exists(file)));
+            Assert.True(File.Exists(extra));
+            File.Delete(extra);
+
+            VideoDerivativeRecoveryReport preview = await janitor.SweepAsync(
+                root, TimeSpan.FromHours(48), maximumFiles: 1);
+            Assert.True(preview.DryRun);
+            Assert.Equal(1, preview.Eligible);
+            Assert.Equal(0, preview.Deleted);
+            Assert.True(File.Exists(files[300]));
+
+            VideoDerivativeRecoveryReport applied = await janitor.SweepAsync(
+                root, TimeSpan.FromHours(48), maximumFiles: 1, apply: true);
+            Assert.Equal(301, applied.Considered);
+            Assert.Equal(1, applied.Deleted);
+            Assert.Equal(300, applied.Protected);
+            Assert.False(File.Exists(files[300]));
+            Assert.All(files[..300], file => Assert.True(File.Exists(file)));
+
+            // Unregistered clutter is still bounded by the 256-entry limit.
+            for (int i = 0; i < 256; i++)
+                Directory.CreateDirectory(Path.Combine(
+                    root, "video-derivatives", Guid.NewGuid().ToString("N")));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                janitor.SweepAsync(root, TimeSpan.FromHours(48), apply: true));
+        });
 
     [Fact]
     public async Task Invalid_scan_limits_are_refused_before_touching_a_database()
@@ -202,6 +247,53 @@ public sealed class VideoDerivativeRecoveryJanitorTests
                 janitor.SweepAsync("not-a-root", TimeSpan.FromHours(24)));
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
                 janitor.SweepAsync("not-a-root", TimeSpan.FromHours(48), maximumFiles: 65));
+        }
+    }
+
+    private static async Task WithDatabaseAsync(
+        Func<PostgresCatalogueDatabase, string, Task> test)
+    {
+        string? admin = Environment.GetEnvironmentVariable(
+            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
+        if (string.IsNullOrWhiteSpace(admin)) return;
+
+        string dbName = "photoidentity_deriv_recovery_" + Guid.NewGuid().ToString("N");
+        string root = Path.Combine(Path.GetTempPath(),
+            "photoidentity-recovery-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, VideoDerivativeFilePublisher.CacheMarker),
+            VideoDerivativeFilePublisher.CacheMarkerContents);
+
+        await using NpgsqlConnection adminConnection = new(
+            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
+        await adminConnection.OpenAsync();
+        await using (NpgsqlCommand create = adminConnection.CreateCommand())
+        {
+            create.CommandText = $"CREATE DATABASE \"{dbName}\";";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var config = new NpgsqlConnectionStringBuilder(admin)
+            {
+                Database = dbName,
+                Pooling = false
+            };
+            await using PostgresCatalogueDatabase database = new(config.ConnectionString);
+            await database.InitializeAsync();
+            // The janitor queries exclusions, which have a separate initializer.
+            await new PostgresSourceCopyExclusionRepository(database).EnsureReadyAsync();
+            await test(database, root);
+        }
+        finally
+        {
+            await using (NpgsqlCommand drop = adminConnection.CreateCommand())
+            {
+                drop.CommandText = $"DROP DATABASE IF EXISTS \"{dbName}\" WITH (FORCE);";
+                await drop.ExecuteNonQueryAsync();
+            }
+            Directory.Delete(root, recursive: true);
         }
     }
 
