@@ -229,7 +229,7 @@ public static class VideoPosterCleanupCommandRunner
         if (!File.Exists(path) ||
             (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
             return false;
-        try { _ = VideoPosterCommandRunner.ReadJpegDimensions(path); return true; }
+        try { _ = VideoPosterJpeg.ReadJpegDimensions(path); return true; }
         catch (InvalidDataException) { return false; }
     }
 

@@ -64,7 +64,7 @@ public sealed class VideoExperimentalProxyAdapter(
                     output, inspectToken => liveSafety.CheckAsync(lease, inspectToken),
                     checkToken);
                 if (fullRange && (evidence is null ||
-                    !VideoRec709RealSourcePilotCommandRunner.MatchesExpectedOutput(
+                    !VideoProxyOutputValidator.MatchesExpectedOutput(
                         evidence, validated)))
                     throw new InvalidDataException(
                         "Full-range proxy duration, audio or orientation does not match the registered source.");

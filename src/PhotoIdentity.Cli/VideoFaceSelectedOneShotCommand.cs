@@ -128,7 +128,7 @@ public static class VideoFaceSelectedOneShotCommandRunner
         string scratch = VideoFrameEvidenceScratchGuard.Validate(
             options.Producer.ScratchRoot);
         VideoScratchCapacityGuard.EnsureCapacity(scratch, MaximumScratchBytes);
-        await VideoScopedOneShotCommandRunner.VerifyExecutableAsync(
+        await VideoToolDigestVerifier.VerifyExecutableAsync(
             options.Producer.FfmpegPath, options.Producer.FfmpegSha256, token);
 
         string? raw = Environment.GetEnvironmentVariable(options.ConnectionEnv);

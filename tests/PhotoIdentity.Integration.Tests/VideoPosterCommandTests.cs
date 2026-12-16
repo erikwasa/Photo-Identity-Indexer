@@ -85,14 +85,14 @@ public sealed class VideoPosterCommandTests
             jpeg[7] = 0x02; jpeg[8] = 0xd0; // 720 high
             jpeg[9] = 0x05; jpeg[10] = 0x00; // 1280 wide
             File.WriteAllBytes(path, jpeg);
-            Assert.Equal((1280, 720), VideoPosterCommandRunner.ReadJpegDimensions(path));
+            Assert.Equal((1280, 720), VideoPosterJpeg.ReadJpegDimensions(path));
             jpeg[9] = 0x05; jpeg[10] = 0x01;
             File.WriteAllBytes(path, jpeg);
             Assert.Throws<InvalidDataException>(() =>
-                VideoPosterCommandRunner.ReadJpegDimensions(path));
+                VideoPosterJpeg.ReadJpegDimensions(path));
             File.WriteAllText(path, "not a jpeg");
             Assert.Throws<InvalidDataException>(() =>
-                VideoPosterCommandRunner.ReadJpegDimensions(path));
+                VideoPosterJpeg.ReadJpegDimensions(path));
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }

@@ -39,7 +39,7 @@ public sealed class VideoPilotParserTests
         Assert.True(VideoPilotCommandRunner.IsHlgPreviewCandidate(media));
         Assert.False(media.HasCreationTime);
         Assert.False(media.HasLocation);
-        Assert.True(VideoPilotCommandRunner.IsSupported(media));
+        Assert.True(VideoSourceInspection.IsSupported(media));
     }
 
     [Fact]
@@ -260,9 +260,9 @@ public sealed class VideoPilotParserTests
     [Fact]
     public void Unsupported_formats_do_not_silently_fall_back_to_photo_behavior()
     {
-        Assert.False(VideoPilotCommandRunner.IsSupported(new VideoPilotMetadata(
+        Assert.False(VideoSourceInspection.IsSupported(new VideoPilotMetadata(
             "mov", "mpeg4", "Simple", null, null, null, 640, 480, null, 1, null, false, false)));
-        Assert.False(VideoPilotCommandRunner.IsSupported(new VideoPilotMetadata(
+        Assert.False(VideoSourceInspection.IsSupported(new VideoPilotMetadata(
             "mov", "hevc", "Main", null, null, null, 640, 480, null, 601, null, false, false)));
     }
 

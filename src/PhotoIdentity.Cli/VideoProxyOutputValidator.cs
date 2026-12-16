@@ -1,3 +1,4 @@
+using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Processing;
 
 namespace PhotoIdentity.Cli;
@@ -109,5 +110,21 @@ public sealed class VideoProxyOutputValidator(
         if (new FileInfo(candidateFile).Length != length)
             throw new InvalidDataException("Video candidate changed during inspection.");
         return inspection;
+    }
+
+    public static bool MatchesExpectedOutput(
+        VideoRevisionInspection input, VideoProxyInspection output)
+    {
+        if (input.CodedWidth is null || input.CodedHeight is null ||
+            input.DisplayRotationDegrees is null || input.DurationSeconds is null)
+            return false;
+        bool switched = Math.Abs(input.DisplayRotationDegrees.Value) == 90;
+        int width = switched ? input.CodedHeight.Value : input.CodedWidth.Value;
+        int height = switched ? input.CodedWidth.Value : input.CodedHeight.Value;
+        if ((width > height && output.Width <= output.Height) ||
+            (height > width && output.Height <= output.Width))
+            return false;
+        return output.HasAudio == (input.AudioCodec is not null) &&
+            Math.Abs(output.DurationSeconds - (double)input.DurationSeconds.Value) <= 1;
     }
 }

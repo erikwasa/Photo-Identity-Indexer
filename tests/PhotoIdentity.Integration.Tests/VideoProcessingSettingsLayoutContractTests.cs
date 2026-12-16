@@ -103,7 +103,7 @@ public sealed class VideoProcessingSettingsLayoutContractTests
         Assert.Contains("ShouldCreateAutomaticPoster(cyclePreferences, result)", worker);
         Assert.Contains("TryCreateForPublishedProxyAsync(", worker);
         Assert.DoesNotContain("TryCreateForPublishedProxyAsync", library);
-        Assert.DoesNotContain("VideoProxyPosterCommandRunner", library);
+        Assert.DoesNotContain("VideoProxyPosterCreator", library);
     }
 
     [Fact]

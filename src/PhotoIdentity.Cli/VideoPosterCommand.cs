@@ -58,7 +58,6 @@ public sealed record VideoPosterOptions(
 public static class VideoPosterCommandRunner
 {
     public const string Profile = "wi0151-sdr-still-v1";
-    private const long MaximumPosterBytes = 8L * 1024 * 1024;
 
     public static bool IsEligible(VideoRevisionInspection? inspection) =>
         // An absent or unrecognized transfer is UNKNOWN, not SDR. Fail closed
@@ -73,39 +72,6 @@ public static class VideoPosterCommandRunner
             ffmpegSha256.Any(static c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')))
             throw new ArgumentException("Poster requires immutable revision and lowercase tool SHA-256.");
         return $"video-posters/{Profile}/{revision.Value:D}/{ffmpegSha256}.jpg";
-    }
-
-    public static (int Width, int Height) ReadJpegDimensions(string file)
-    {
-        using FileStream stream = new(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length is < 100 or > MaximumPosterBytes ||
-            stream.ReadByte() != 0xff || stream.ReadByte() != 0xd8)
-            throw new InvalidDataException("Poster is not a bounded JPEG.");
-        while (stream.Position + 4 <= stream.Length)
-        {
-            if (stream.ReadByte() != 0xff)
-                throw new InvalidDataException("Malformed JPEG segment prefix.");
-            int marker;
-            do marker = stream.ReadByte(); while (marker == 0xff);
-            if (marker is < 0 or 0xd9 or 0xda) break;
-            if (marker is 0x01 or >= 0xd0 and <= 0xd7) continue;
-            int hi = stream.ReadByte(), lo = stream.ReadByte();
-            int len = (hi << 8) | lo;
-            if (len < 2 || stream.Position + len - 2 > stream.Length)
-                throw new InvalidDataException("Invalid JPEG segment length.");
-            if (marker is 0xc0 or 0xc1 or 0xc2)
-            {
-                if (len < 7 || stream.ReadByte() != 8)
-                    throw new InvalidDataException("Unsupported JPEG frame.");
-                int h = (stream.ReadByte() << 8) | stream.ReadByte();
-                int w = (stream.ReadByte() << 8) | stream.ReadByte();
-                if (w is < 1 or > 1280 || h is < 1 or > 1280)
-                    throw new InvalidDataException("Poster dimensions exceed the profile.");
-                return (w, h);
-            }
-            stream.Seek(len - 2, SeekOrigin.Current);
-        }
-        throw new InvalidDataException("JPEG dimensions could not be verified.");
     }
 
     public static void ValidateRoots(string sourceRoot, string derivativeRoot)
@@ -178,11 +144,11 @@ public static class VideoPosterCommandRunner
             try
             {
                 string sourcePath = original.GetLocalPath(asset.Reference);
-                if (!VideoIngestCommandRunner.MatchesObservation(asset, new FileInfo(sourcePath)))
+                if (!VideoSourceInspection.MatchesObservation(asset, new FileInfo(sourcePath)))
                 { changed++; continue; }
                 string hash = await HashSourceAsync(original, asset.Reference, token);
                 if (await original.GetAvailabilityAsync(asset.Reference, token) != AssetAvailability.Local ||
-                    !VideoIngestCommandRunner.MatchesObservation(asset, new FileInfo(sourcePath)))
+                    !VideoSourceInspection.MatchesObservation(asset, new FileInfo(sourcePath)))
                 { changed++; continue; }
 
                 AssetRevisionId? current = await videos.GetCurrentVisibleRevisionForHashAsync(
@@ -209,7 +175,7 @@ public static class VideoPosterCommandRunner
                         !File.Exists(destination) ||
                         new FileInfo(destination).Length != stored.EncodedBytes ||
                         await FileHashAsync(destination, token) != stored.PosterSha256 ||
-                        ReadJpegDimensions(destination) != (stored.Width, stored.Height))
+                        VideoPosterJpeg.ReadJpegDimensions(destination) != (stored.Width, stored.Height))
                         throw new InvalidDataException(
                             "Durable poster file does not match its immutable evidence.");
                     existing++;
@@ -243,20 +209,20 @@ public static class VideoPosterCommandRunner
                                 await tools.RenderPosterAsync(sourcePath, temp, leaseToken);
                                 if (await original.GetAvailabilityAsync(asset.Reference, leaseToken)
                                         != AssetAvailability.Local ||
-                                    !VideoIngestCommandRunner.MatchesObservation(
+                                    !VideoSourceInspection.MatchesObservation(
                                         asset, new FileInfo(sourcePath)) ||
                                     await HashSourceAsync(original, asset.Reference, leaseToken) != hash)
                                     return null;
 
-                                _ = ReadJpegDimensions(temp);
+                                _ = VideoPosterJpeg.ReadJpegDimensions(temp);
                                 File.Move(temp, destination, overwrite: false);
                             }
-                            (int width, int height) = ReadJpegDimensions(destination);
+                            (int width, int height) = VideoPosterJpeg.ReadJpegDimensions(destination);
                             long bytes = new FileInfo(destination).Length;
                             string posterHash = await FileHashAsync(destination, leaseToken);
                             if (await original.GetAvailabilityAsync(asset.Reference, leaseToken)
                                     != AssetAvailability.Local ||
-                                !VideoIngestCommandRunner.MatchesObservation(
+                                !VideoSourceInspection.MatchesObservation(
                                     asset, new FileInfo(sourcePath)))
                                 return null;
 
