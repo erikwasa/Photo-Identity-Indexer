@@ -21,11 +21,13 @@ An arrow means "references"; an arrow to or from the group applies to all four p
 ```mermaid
 flowchart TD
   Api["Api"] --> Web["Web"]
-  Api --> Cli["Cli"]
   Api --> Worker["Worker"]
-  Cli --> Worker
+  Cli["Cli"] --> Worker
+  Api --> Video["VideoProcessing"]
+  Cli --> Video
   Api --> PG["Persistence.Postgres"]
   Cli --> PG
+  Video --> PG
   Cli --> Bundles["Transfer.Bundles"]
   Worker --> Bundles
   Api --> Media
@@ -37,6 +39,8 @@ flowchart TD
     Imaging["Imaging.OpenCv"]
     Onnx["Recognition.Onnx"]
   end
+  Video --> OneDrive
+  Video --> Imaging
   PG --> Captioning["Captioning"]
   Api --> Captioning
   Cli --> Captioning
@@ -47,6 +51,7 @@ flowchart TD
   Api --> Core
   Cli --> Core
   Worker --> Core
+  Video --> Core
 ```
 
 | Project | Responsibility |
@@ -59,7 +64,8 @@ flowchart TD
 | `Recognition.Onnx` | Face and semantic models with their preprocessing |
 | `Transfer.Bundles` | Checksummed job/result bundles without people or review history |
 | `Worker` | Sync, analysis and bundle library; its own executable is a placeholder |
-| `Cli` | Operator and evaluation commands; video processing code that `Api` reuses |
+| `VideoProcessing` | Video metadata, proxies, posters and job attempts, shared by `Api` and `Cli` |
+| `Cli` | Operator and evaluation commands |
 | `Api` | Production host: HTTP endpoints, background services, Web client files |
 | `Web` | Blazor client and the HTTP contracts shared with `Api` |
 

@@ -27,6 +27,17 @@ A processing library, not a separate running application: its own executable is 
 
 The bundle path does not connect to OneDrive, open the catalogue, or receive people and human review history.
 
+## `PhotoIdentity.VideoProcessing`
+
+A host library that both `Api` and `Cli` reference. It contains the video code that production processing uses:
+
+- FFprobe and ExifTool metadata, and the inspection record saved for each revision;
+- proxy encoding profiles, the encoding adapter and output validation;
+- posters made from published proxies, and native face-crop rendering; and
+- the coordinator that runs one leased video job.
+
+It uses the PostgreSQL, OneDrive and OpenCV adapters directly, so it is not a feature module ([ADR-0014](../decisions/ADR-0014-target-module-layout.md)). Commands and their options stay in `Cli`, as does the frame- and face-evidence code that only commands use.
+
 ## `PhotoIdentity.Api`
 
 The ASP.NET Core host for the trusted local application boundary.
@@ -44,7 +55,7 @@ It provides endpoints for:
 - photo and video search, smart and creative collections, slideshows and video review; and
 - archive control, detector evaluation and detector rollout.
 
-It also runs five background services: archive advancement (sync, analysis and, when enabled, video processing after photos), identity match regeneration with provisional clustering, captions, semantic embeddings and place enrichment. The video processing code lives in `PhotoIdentity.Cli`, which the API references.
+It also runs five background services: archive advancement (sync, analysis and, when enabled, video processing after photos), identity match regeneration with provisional clustering, captions, semantic embeddings and place enrichment. The video processing code lives in `PhotoIdentity.VideoProcessing`.
 
 The API reads local canonical and derived state from PostgreSQL-backed application services. Heavy batch inference must not run inside interactive HTTP requests.
 
