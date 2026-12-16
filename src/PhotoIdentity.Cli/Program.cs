@@ -54,16 +54,6 @@ public static class Program
                         VideoMetadataRefreshOptions.Parse(args.Skip(3).ToArray()),
                         output, cancellationToken),
                 "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "source-proof" =>
-                    await VideoOneShotSourceProofCommandRunner.RunAsync(
-                        VideoOneShotSourceProofOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "environment" =>
-                    await VideoOneShotEnvironmentCommandRunner.RunAsync(
-                        VideoOneShotEnvironmentOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
                     args[1] == "compatibility" && args[2] == "survey" =>
                     await VideoCompatibilitySurveyCommandRunner.RunAsync(
                         VideoCompatibilitySurveyOptions.Parse(args.Skip(3).ToArray()),
@@ -82,16 +72,6 @@ public static class Program
                     args[1] == "compatibility" && args[2] == "local-candidates" =>
                     await VideoCompatibilityLocalCheckCommandRunner.RunCandidatesAsync(
                         VideoCompatibilityLocalSelectionOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
-                    args[1] == "compatibility" && args[2] == "real-evaluate" =>
-                    await VideoRec709RealSourcePilotCommandRunner.RunAsync(
-                        VideoRec709RealSourcePilotOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 2 &&
-                    args[1] == "one-shot" && args[2] == "run" =>
-                    await VideoScopedOneShotCommandRunner.RunAsync(
-                        VideoScopedOneShotOptions.Parse(args.Skip(3).ToArray()),
                         output, cancellationToken),
                 "video" when args.Length > 2 &&
                     args[1] == "derivatives" &&
@@ -131,10 +111,6 @@ public static class Program
                         VideoFaceSelectedOneShotOptions.Parse(args.Skip(3).ToArray()),
                         output, cancellationToken),
 
-                "video" when args.Length > 2 && args[1] == "frames" && args[2] == "registered-proxy-pilot" =>
-                    await VideoRegisteredFramePilotCommandRunner.RunAsync(
-                        VideoRegisteredFramePilotOptions.Parse(args.Skip(3).ToArray()),
-                        output, cancellationToken),
                 "video" when args.Length > 1 && args[1] == "scratch-cleanup" =>
                     await VideoScratchCleanupCommandRunner.RunAsync(
                         VideoScratchCleanupOptions.Parse(args.Skip(2).ToArray()),
@@ -158,10 +134,6 @@ public static class Program
                 "video" when args.Length > 1 && args[1] == "ingest" =>
                     await VideoIngestCommandRunner.RunAsync(
                         VideoIngestOptions.Parse(args.Skip(2).ToArray()),
-                        output, cancellationToken),
-                "video" when args.Length > 1 && args[1] == "pilot" =>
-                    await VideoPilotCommandRunner.RunAsync(
-                        VideoPilotOptions.Parse(args.Skip(2).ToArray()),
                         output, cancellationToken),
                 "archive" when args.Length > 1 && args[1] == "proxy" =>
                     await ArchiveProxyMeasureCommandRunner.RunAsync(
@@ -264,20 +236,6 @@ public static class Program
                                      (dry run by default; one current, SHA-256
                                       verified local revision, fill only NULL
                                       stream/device fields, append provenance)
-              video one-shot source-proof --postgres-connection-env NAME --database DB
-                                          --revision-id UUID [--read-local-bytes]
-                                          [--require-rec709-fullrange-pixel-only]
-                                          (default no media read; explicit bounded
-                                           no-recall SHA-256 source integrity check;
-                                           optional WI-0210 exact-class guard;
-                                           no queue/write/FFmpeg/hydration request)
-              video one-shot environment --postgres-connection-env NAME --database DB
-                                        --cache-root MARKED_PRIVATE_ROOT
-                                        --ffmpeg ABS_EXE --ffmpeg-sha256 HASH
-                                        --ffprobe ABS_EXE --ffprobe-sha256 HASH
-                                        (read-only Windows cache/tool/resource preflight;
-                                         no job creation or real-media access;
-                                         no hard disk/IO/network isolation claim)
               video compatibility survey --postgres-connection-env NAME --database DB
                                        (read-only aggregate current-video inventory;
                                         no media opens, OneDrive hydration or jobs;
@@ -300,24 +258,6 @@ public static class Program
                                         exact Rec.709 yuvj420p pixel candidates;
                                         no private paths or media content opened;
                                         selecting an ID does NOT authorize reads)
-              video compatibility real-evaluate --postgres-connection-env NAME --database DB
-                                       --revision-id UUID --scratch-root TEMP_CHILD_ROOT
-                                       --ffmpeg ABS_EXE --ffmpeg-sha256 HASH
-                                       --ffprobe ABS_EXE --ffprobe-sha256 HASH
-                                       [--apply --read-local-bytes --retain-review-proxy]
-                                       (default dry-run, no DB or original reads;
-                                        explicit exact-revision no-recall staging,
-                                        bounded full-range input and output probes,
-                                        private unregistered review-proxy.mp4;
-                                        never publishes or enqueues video jobs)
-              video one-shot run --postgres-connection-env NAME --database DB
-                                 --job-id UUID --cache-root MARKED_PRIVATE_ROOT
-                                 --ffmpeg ABS_EXE --ffmpeg-sha256 HASH
-                                 --ffprobe ABS_EXE --ffprobe-sha256 HASH
-                                 [--apply --acknowledge-isolated-v37-rehearsal]
-                                 (dry run by default; exactly one 13-minute
-                                  scoped authorization, single bounded attempt,
-                                  automatic disarm; NOT a hosted video worker)
 
               video derivatives maintain --postgres-connection-env NAME --database DB
                                          --cache-root PRIVATE_ROOT
@@ -398,17 +338,6 @@ public static class Program
                    private job sampling identity; interval remains default;
                    JPEG pixels may go to operator-selected loopback Ollama bridge)
 
-              video frames registered-proxy-pilot
-                  --postgres-connection-env NAME --database DB --job-id GUID
-                  --cache-root REGISTERED_CACHE --scratch-root MARKED_EMPTY_TEMP
-                  --ffmpeg ABSOLUTE_EXE --ffmpeg-sha256 SHA256
-                  --clip-model ABSOLUTE_ONNX --clip-vocab ABSOLUTE_JSON
-                  --clip-merges ABSOLUTE_TXT [--ollama-model NAME]
-                   [--ollama-base-url LOOPBACK_URL]
-                  [--max-frames 1..4] [--query TEXT] [--apply]
-                  (read-only one already-registered local proxy; actual
-                   CLIP + loopback Ollama, no original/hydration/catalogue write)
-
               video synthetic-proxy-pilot --scratch-root TEMP_CHILD_ROOT
                                           --ffmpeg ABSOLUTE_EXE --ffmpeg-sha256 HASH
                                           --ffprobe ABSOLUTE_EXE --ffprobe-sha256 HASH
@@ -471,13 +400,6 @@ public static class Program
                             [--apply]
                             (dry-run by default; --apply creates only bounded verified
                              JPEG stills from already published local video proxies)
-
-              video pilot --enable-video --source DIR --derivatives DIR
-                          --ffprobe ABSOLUTE_EXE --ffmpeg ABSOLUTE_EXE
-                          [--max-videos COUNT (1..50)] [--timeout-seconds SECONDS (1..120)]
-                          [--preview-hlg]
-                          (HLG previews require explicit BT.2020 HLG stream evidence;
-                           evaluation-only, no catalogue or OneDrive hydration)
 
               archive proxy measure --source DIR --output DIR
                                     --profile ID:MAX_LONG_EDGE:JPEG_QUALITY

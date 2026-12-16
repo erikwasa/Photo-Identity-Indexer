@@ -358,26 +358,11 @@ public sealed class VideoPilotMediaTools
         return VideoPilotMetadataParser.Parse(json);
     }
 
-    // This is an isolated evaluation filter, NOT the durable SDR poster profile.
-    // zscale operates in linear RGB, then Mobius compresses highlights into
-    // Rec.709 for the bounded JPEG. Requires explicitly signalled BT.2020 HLG.
-    // FFmpeg must have zscale and tonemap filters; missing filters fail closed.
-    public const string HlgPreviewFilter =
-        "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc," +
-        "zscale=t=linear:npl=100,format=gbrpf32le," +
-        "tonemap=mobius:param=0.3:desat=0," +
-        "zscale=p=709:t=709:m=709:r=limited,format=yuv420p," +
-        "scale=1280:1280:force_original_aspect_ratio=decrease";
-
     public Task RenderPosterAsync(string sourcePath, string temporaryJpegPath,
         CancellationToken cancellationToken) =>
         RenderJpegAsync(sourcePath, temporaryJpegPath,
             "scale=1280:1280:force_original_aspect_ratio=decrease,format=yuv420p",
             cancellationToken);
-
-    public Task RenderHlgPreviewAsync(string sourcePath, string temporaryJpegPath,
-        CancellationToken cancellationToken) =>
-        RenderJpegAsync(sourcePath, temporaryJpegPath, HlgPreviewFilter, cancellationToken);
 
     private async Task RenderJpegAsync(string sourcePath, string temporaryJpegPath,
         string videoFilter, CancellationToken cancellationToken)
