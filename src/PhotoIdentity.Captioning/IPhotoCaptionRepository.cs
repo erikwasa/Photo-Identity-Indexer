@@ -1,6 +1,6 @@
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Catalogue;
+namespace PhotoIdentity.Captioning;
 
 public static class PhotoCaptionLanguages
 {

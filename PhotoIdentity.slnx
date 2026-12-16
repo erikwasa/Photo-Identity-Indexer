@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="src/PhotoIdentity.Api/PhotoIdentity.Api.csproj" />
+  <Project Path="src/PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
   <Project Path="src/PhotoIdentity.Cli/PhotoIdentity.Cli.csproj" />
   <Project Path="src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
   <Project Path="src/PhotoIdentity.Imaging.OpenCv/PhotoIdentity.Imaging.OpenCv.csproj" />
@@ -10,6 +11,7 @@
   <Project Path="src/PhotoIdentity.Transfer.Bundles/PhotoIdentity.Transfer.Bundles.csproj" />
   <Project Path="src/PhotoIdentity.Web/PhotoIdentity.Web.csproj" />
   <Project Path="src/PhotoIdentity.Worker/PhotoIdentity.Worker.csproj" />
+  <Project Path="tests/PhotoIdentity.Architecture.Tests/PhotoIdentity.Architecture.Tests.csproj" />
   <Project Path="tests/PhotoIdentity.Bundle.Tests/PhotoIdentity.Bundle.Tests.csproj" />
   <Project Path="tests/PhotoIdentity.Core.Tests/PhotoIdentity.Core.Tests.csproj" />
   <Project Path="tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj" />

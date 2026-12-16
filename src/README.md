@@ -2,6 +2,10 @@
 
 The solution is a modular monolith. Infrastructure projects depend on `PhotoIdentity.Core`; Core does not depend on infrastructure.
 
+Feature modules (split out of Core one at a time, see [ADR-0014](../docs/decisions/ADR-0014-target-module-layout.md)):
+
+- `PhotoIdentity.Captioning`
+
 Executable composition roots:
 
 - `PhotoIdentity.Cli`

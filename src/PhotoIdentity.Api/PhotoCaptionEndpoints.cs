@@ -1,4 +1,4 @@
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Captioning;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Web.Contracts;
 

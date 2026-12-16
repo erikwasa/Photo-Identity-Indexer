@@ -1,6 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Captioning;
 using PhotoIdentity.Core.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;

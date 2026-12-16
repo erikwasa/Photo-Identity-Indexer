@@ -1,5 +1,5 @@
 using PhotoIdentity.Api;
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Captioning;
 using PhotoIdentity.Core.Identifiers;
 using Xunit;
 
@@ -170,7 +170,7 @@ public sealed class PhotoCaptionEnrichmentContractTests
             PhotoCaptionGenerationConfiguration.ImageMode,
             1024,
             "En person står vid havet. Han håller en kamera.",
-            [PhotoIdentity.Core.Collections.GeneratedCreativeTextRiskCodes.PossibleProperNameOrLocation],
+            [GeneratedCreativeTextRiskCodes.PossibleProperNameOrLocation],
             130_000,
             new DateTimeOffset(2026, 9, 20, 22, 23, 0, TimeSpan.Zero));
         LocalPhotoCaptionModel model =
@@ -224,7 +224,7 @@ public sealed class PhotoCaptionEnrichmentContractTests
             PhotoCaptionGenerationConfiguration.ImageMode,
             1024,
             null,
-            [PhotoIdentity.Core.Collections.GeneratedCreativeTextRiskCodes.PossibleProperNameOrLocation],
+            [GeneratedCreativeTextRiskCodes.PossibleProperNameOrLocation],
             130_000,
             new DateTimeOffset(2026, 9, 20, 22, 23, 0, TimeSpan.Zero));
         LocalPhotoCaptionModel model =
