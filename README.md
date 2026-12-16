@@ -47,6 +47,9 @@ From the repository root:
 ./scripts/db/verify-postgres.ps1
 ```
 
+`verify-review.ps1` needs a throwaway PostgreSQL server; see the
+[local operator guide](docs/operations/local-operator-guide.md#1-build-and-verify-the-application).
+
 [scripts/README.md](scripts/README.md) lists every operator script and whether it is safe to run.
 
 ## Supported production workflow

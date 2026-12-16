@@ -164,18 +164,11 @@ public sealed class PostgresTestDatabaseLease : IDisposable, IAsyncDisposable
     {
         string? value = Environment.GetEnvironmentVariable(
             "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            return value;
-        }
-
-        value = Environment.GetEnvironmentVariable(
-            "PhotoIdentity__Postgres__ConnectionString");
         return !string.IsNullOrWhiteSpace(value)
             ? value
             : throw new InvalidOperationException(
                 "PostgreSQL-backed tests require PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING. " +
-                "Use verify-postgres.ps1 or configure a PostgreSQL admin connection before running the suite.");
+                "Run scripts/db/verify-postgres.ps1 or point the variable at a throwaway server, never the production one.");
     }
 
     private static void CreateDatabase(string adminConnectionString, string databaseName)

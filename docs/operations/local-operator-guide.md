@@ -44,10 +44,19 @@ From the repository root:
 ./test.ps1
 ./scripts/ops/verify-local.ps1 -InstallModels
 ./models/install-models.ps1 -Id centerface-2019-fp32
-./scripts/ops/verify-review.ps1 -Mode Smoke -Configuration Release
 ```
 
-PostgreSQL-specific live acceptance is available through:
+`verify-review.ps1` needs a throwaway PostgreSQL server. Never give it the production connection. Start a container for it and remove it afterwards:
+
+```powershell
+podman run -d --name photoidentity-review-test -e POSTGRES_PASSWORD=throwaway -p 55432:5432 docker.io/library/postgres:18
+podman exec photoidentity-review-test pg_isready -h 127.0.0.1   # repeat until it accepts connections
+./scripts/ops/verify-review.ps1 -Mode Smoke -Configuration Release -PostgresAdminConnectionString `
+  "Host=127.0.0.1;Port=55432;Database=postgres;Username=postgres;Password=throwaway;SSL Mode=Disable;GSS Encryption Mode=Disable;Pooling=false"
+podman rm -f -v photoidentity-review-test
+```
+
+PostgreSQL-specific live acceptance starts and removes its own disposable container:
 
 ```powershell
 ./scripts/db/verify-postgres.ps1

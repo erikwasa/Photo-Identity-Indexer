@@ -146,7 +146,7 @@ Push-Location $composeDirectory
 try {
     $containerId = (& $podman.Source compose ps -q postgres).Trim()
     if ([string]::IsNullOrWhiteSpace($containerId)) {
-        throw "The repository PostgreSQL service is not running. Run ./scripts/db/verify-postgres.ps1 first."
+        throw "The repository PostgreSQL service is not running. Run 'podman compose up -d' in deploy/postgres first."
     }
 
     if ([string]::IsNullOrWhiteSpace($VerificationDatabaseName)) {
