@@ -151,10 +151,10 @@ Operational state includes target/progress/cluster/noise counts, timestamps and 
 Automated coverage is split intentionally:
 
 - Core tests prove deterministic selected-policy behavior, retry of previous Noise faces after denser evidence arrives, fail-closed neighbour-budget behavior, and deterministic enforcement of durable not-same conflicts without weakening DBSCAN parameters.
-- PostgreSQL persistence tests exercise durable restart, atomic replacement, new-embedding refresh, exact-model isolation, explicit Unknown inclusion, Rejected/Assigned exclusion, review-reversal invalidation, current review-group/member projections, durable negative feedback and canonical review-history preservation when a live test PostgreSQL connection is supplied.
+- PostgreSQL persistence tests exercise durable restart, atomic replacement, new-embedding refresh, exact-model isolation, explicit Unknown inclusion, Rejected/Assigned exclusion, review-reversal invalidation, current review-group/member projections, durable negative feedback and canonical review-history preservation in a disposable PostgreSQL container.
 - Integration tests assert the catalogue-provider boundary and canonical bulk-review behavior; the PostgreSQL cluster-review endpoint path is exercised when the live PostgreSQL test connection is available.
 
-`verify-postgres.ps1` is the repository's explicit local entry point for the live PostgreSQL test suite because it starts a disposable container and supplies `PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING` only to the child verification process. GitHub CI without that environment variable still builds the live tests but intentionally skips their database bodies.
+`verify-postgres.ps1` is the repository's explicit local entry point for the live PostgreSQL test suite because it starts a disposable container and supplies `PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING` only to the child verification process. The persistence tests ignore that variable, start their own disposable container and also run in the `postgres-container-tests` CI job.
 
 Final WI-0115 acceptance requires maintainer runtime verification on the real catalogue: browse representative groups, open a group with correct members plus at least one intentional exception, selectively assign only obvious members, record not-same feedback for an exception and observe replacement grouping, then repeat the representative flow at mobile width/touch without canonical history being rewritten for unselected members.
 

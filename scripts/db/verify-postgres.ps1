@@ -70,13 +70,12 @@ try {
     Write-Host "Building the Release solution before live PostgreSQL acceptance..."
     Invoke-Dotnet @("build", (Join-Path $root "PhotoIdentity.slnx"), "--configuration", "Release")
 
-    Write-Host "Running PostgreSQL persistence and video derivative maintenance acceptance..."
-    # Keep this filter aligned with the required package-verification CI gate.
-    # Video derivative maintenance tests exercise PostgreSQL despite their names.
+    Write-Host "Running PostgreSQL persistence acceptance..."
+    # These tests start their own disposable container and ignore the connection string above.
     Invoke-Dotnet @(
         "test", (Join-Path $root "tests/PhotoIdentity.Persistence.Tests/PhotoIdentity.Persistence.Tests.csproj"),
         "--configuration", "Release", "--no-build",
-        "--filter", "FullyQualifiedName~Postgres|FullyQualifiedName~VideoRegisteredDerivativeMaintenanceTests|FullyQualifiedName~VideoDerivativeRecoveryJanitorTests|FullyQualifiedName~VideoScopedOneShotControlTests|FullyQualifiedName~VideoDerivativePublicationTests")
+        "--filter", "Category=PostgresContainer")
 
     Write-Host "Running PostgreSQL runtime/composition and archive alias pilot acceptance..."
     Invoke-Dotnet @(

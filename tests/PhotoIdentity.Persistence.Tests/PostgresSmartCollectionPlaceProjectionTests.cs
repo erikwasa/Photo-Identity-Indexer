@@ -3,100 +3,65 @@ using NpgsqlTypes;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresSmartCollectionPlaceProjectionTests
 {
     [Fact]
     public async Task Smart_collection_photo_uses_current_effective_place_with_manual_precedence_and_clear_semantics()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_smart_place_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        AssetRevisionId revision = AssetRevisionId.New();
+        await SeedRevisionAsync(database, revision);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        PostgresSmartCollectionRepository definitions = new(database, TimeProvider.System);
+        PostgresSmartCollectionQueryRepository query = new(database, definitions, TimeProvider.System);
+        PostgresPhotoPlaceRepository places = new(database, TimeProvider.System);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+        SmartCollectionPhoto initial = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
+        Assert.Null(initial.EffectivePlace);
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        await places.TrySetAsync(
+            revision,
+            "Sweden/Stockholms län/Stockholm",
+            "geonames",
+            "test",
+            CancellationToken.None);
+        SmartCollectionPhoto automatic = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
+        Assert.Equal("Sweden/Stockholms län/Stockholm", automatic.EffectivePlace);
 
-            AssetRevisionId revision = AssetRevisionId.New();
-            await SeedRevisionAsync(database, revision);
+        await places.SetManualPlaceAsync(
+            revision,
+            "France/Île-de-France/Paris",
+            "test",
+            CancellationToken.None);
+        SmartCollectionPhoto manual = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
+        Assert.Equal("France/Île-de-France/Paris", manual.EffectivePlace);
 
-            PostgresSmartCollectionRepository definitions = new(database, TimeProvider.System);
-            PostgresSmartCollectionQueryRepository query = new(database, definitions, TimeProvider.System);
-            PostgresPhotoPlaceRepository places = new(database, TimeProvider.System);
+        var blockedAutomatic = await places.TrySetAsync(
+            revision,
+            "Germany/Berlin",
+            "geonames",
+            "test",
+            CancellationToken.None);
+        Assert.True(blockedAutomatic.BlockedByManual);
+        SmartCollectionPhoto stillManual = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
+        Assert.Equal("France/Île-de-France/Paris", stillManual.EffectivePlace);
 
-            SmartCollectionPhoto initial = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
-            Assert.Null(initial.EffectivePlace);
-
-            await places.TrySetAsync(
-                revision,
-                "Sweden/Stockholms län/Stockholm",
-                "geonames",
-                "test",
-                CancellationToken.None);
-            SmartCollectionPhoto automatic = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
-            Assert.Equal("Sweden/Stockholms län/Stockholm", automatic.EffectivePlace);
-
-            await places.SetManualPlaceAsync(
-                revision,
-                "France/Île-de-France/Paris",
-                "test",
-                CancellationToken.None);
-            SmartCollectionPhoto manual = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
-            Assert.Equal("France/Île-de-France/Paris", manual.EffectivePlace);
-
-            var blockedAutomatic = await places.TrySetAsync(
-                revision,
-                "Germany/Berlin",
-                "geonames",
-                "test",
-                CancellationToken.None);
-            Assert.True(blockedAutomatic.BlockedByManual);
-            SmartCollectionPhoto stillManual = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
-            Assert.Equal("France/Île-de-France/Paris", stillManual.EffectivePlace);
-
-            await places.ClearManualPlaceAsync(
-                revision,
-                "test",
-                CancellationToken.None);
-            SmartCollectionPhoto cleared = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
-            Assert.Null(cleared.EffectivePlace);
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        await places.ClearManualPlaceAsync(
+            revision,
+            "test",
+            CancellationToken.None);
+        SmartCollectionPhoto cleared = Assert.Single((await query.QueryAsync(new SmartCollectionFilter())).Items);
+        Assert.Null(cleared.EffectivePlace);
     }
 
     private static async Task SeedRevisionAsync(
@@ -129,7 +94,4 @@ public sealed class PostgresSmartCollectionPlaceProjectionTests
         command.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, now);
         await command.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

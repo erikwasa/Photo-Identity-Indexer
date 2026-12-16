@@ -95,8 +95,8 @@ repair these 825 case-only pairs.
 
 ## Verification
 
-The PostgreSQL regression test requires the disposable-test database
-environment variable PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING.
+The PostgreSQL regression test starts its own disposable container. It needs a
+running Podman machine and no environment variable.
 
 ~~~powershell
 dotnet test .\tests\PhotoIdentity.Persistence.Tests\PhotoIdentity.Persistence.Tests.csproj --filter FullyQualifiedName~PostgresArchiveCaseAliasGuardTests

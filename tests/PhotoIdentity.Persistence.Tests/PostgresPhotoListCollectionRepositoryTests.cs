@@ -3,186 +3,151 @@ using NpgsqlTypes;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresPhotoListCollectionRepositoryTests
 {
     [Fact]
     public async Task Repository_preserves_order_and_omits_unavailable_items_from_snapshot()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
+        Assert.Equal(PostgresCatalogueDatabase.CurrentSchemaVersion, initialization.Health.SchemaVersion);
+
+        AssetRevisionId first = AssetRevisionId.New();
+        AssetRevisionId second = AssetRevisionId.New();
+        AssetRevisionId third = AssetRevisionId.New();
+        Guid firstAsset = Guid.NewGuid();
+        await SeedAsync(
+            database,
+            firstAsset,
+            first,
+            Guid.NewGuid(),
+            second,
+            Guid.NewGuid(),
+            third);
+
+        PostgresPhotoListCollectionRepository repository =
+            new(database, TimeProvider.System);
+
+        AssetRevisionId videoRevision = AssetRevisionId.New();
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
+        await using (NpgsqlCommand seedVideo = connection.CreateCommand())
         {
-            return;
+            seedVideo.CommandText = """
+                INSERT INTO assets(id, source_id, source_key, media_kind, created_at_utc)
+                SELECT @asset, source.id, 'video.mov', 'video', @now
+                FROM sources source LIMIT 1;
+                INSERT INTO asset_revisions(id, asset_id, content_sha256,
+                    size_bytes, observed_at_utc, media_type, media_kind)
+                VALUES (@revision, @asset, repeat('e',64), 250, @now, 'video/quicktime', 'video');
+                """;
+            seedVideo.Parameters.AddWithValue("asset", Guid.NewGuid());
+            seedVideo.Parameters.AddWithValue("revision", videoRevision.Value);
+            seedVideo.Parameters.AddWithValue("now", DateTimeOffset.UtcNow);
+            await seedVideo.ExecuteNonQueryAsync();
+        }
+        await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(() =>
+            repository.CreateAsync("Video must not enter photo collections", [videoRevision]));
+
+
+        PhotoListCollectionDefinition created = await repository.CreateAsync(
+            "  Family   picks  ",
+            [third, first, second]);
+        Assert.Equal("Family picks", created.Name);
+        Assert.Equal([third, first, second], created.RevisionIds);
+
+        PhotoListCollectionDefinition listed =
+            Assert.Single(await repository.ListAsync());
+        Assert.Equal(created.Id, listed.Id);
+        Assert.Equal([third, first, second], listed.RevisionIds);
+
+        PhotoListCollectionSlideshowSnapshot initialSnapshot =
+            await repository.CreateSlideshowSnapshotAsync(created.Id)
+            ?? throw new InvalidOperationException();
+        Assert.Equal([third, first, second], initialSnapshot.RevisionIds);
+        await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(() =>
+            repository.UpdateAsync(created.Id, created.Name, [first, videoRevision]));
+
+
+        await Assert.ThrowsAsync<PhotoListCollectionNameConflictException>(
+            () => repository.CreateAsync("family picks", []));
+
+        await using (NpgsqlConnection connection =
+                     await database.OpenConnectionAsync())
+        {
+            await using NpgsqlCommand markMissing = connection.CreateCommand();
+            markMissing.CommandText = """
+                UPDATE assets
+                SET deleted_at_utc = @now
+                WHERE id = @asset_id;
+                """;
+            markMissing.Parameters.AddWithValue(
+                "now",
+                NpgsqlDbType.TimestampTz,
+                DateTimeOffset.UtcNow);
+            markMissing.Parameters.AddWithValue(
+                "asset_id",
+                NpgsqlDbType.Uuid,
+                firstAsset);
+            Assert.Equal(1, await markMissing.ExecuteNonQueryAsync());
         }
 
-        string databaseName = $"photoidentity_photo_list_collections_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        PhotoListCollectionDefinition reopened =
+            await repository.GetAsync(created.Id)
+            ?? throw new InvalidOperationException();
+        Assert.Equal([third, first, second], reopened.RevisionIds);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
+        PhotoListCollectionSlideshowSnapshot safeSnapshot =
+            await repository.CreateSlideshowSnapshotAsync(created.Id)
+            ?? throw new InvalidOperationException();
+        Assert.Equal([third, second], safeSnapshot.RevisionIds);
+
+        await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(
+            () => repository.UpdateAsync(
+                created.Id,
+                "Family picks",
+                [first, second]));
+
+        PhotoListCollectionDefinition updated =
+            await repository.UpdateAsync(
+                created.Id,
+                "Weekend picks",
+                [second, third])
+            ?? throw new InvalidOperationException();
+        Assert.Equal("Weekend picks", updated.Name);
+        Assert.Equal([second, third], updated.RevisionIds);
+        Assert.True((created.CreatedAtUtc - updated.CreatedAtUtc).Duration() < TimeSpan.FromMilliseconds(1));
+
+        PhotoListCollectionSlideshowSnapshot reorderedSnapshot =
+            await repository.CreateSlideshowSnapshotAsync(created.Id)
+            ?? throw new InvalidOperationException();
+        Assert.Equal([second, third], reorderedSnapshot.RevisionIds);
+
+        await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(
+            () => repository.CreateAsync(
+                "Missing revision",
+                [AssetRevisionId.New()]));
+
+        await using (NpgsqlConnection connection =
+                     await database.OpenConnectionAsync())
         {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
+            await using NpgsqlCommand smartCollectionCount = connection.CreateCommand();
+            smartCollectionCount.CommandText = "SELECT COUNT(*) FROM smart_collections;";
+            Assert.Equal(
+                0L,
+                Convert.ToInt64(await smartCollectionCount.ExecuteScalarAsync()));
         }
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
-            Assert.Equal(PostgresCatalogueDatabase.CurrentSchemaVersion, initialization.Health.SchemaVersion);
-
-            AssetRevisionId first = AssetRevisionId.New();
-            AssetRevisionId second = AssetRevisionId.New();
-            AssetRevisionId third = AssetRevisionId.New();
-            Guid firstAsset = Guid.NewGuid();
-            await SeedAsync(
-                database,
-                firstAsset,
-                first,
-                Guid.NewGuid(),
-                second,
-                Guid.NewGuid(),
-                third);
-
-            PostgresPhotoListCollectionRepository repository =
-                new(database, TimeProvider.System);
-
-            AssetRevisionId videoRevision = AssetRevisionId.New();
-            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
-            await using (NpgsqlCommand seedVideo = connection.CreateCommand())
-            {
-                seedVideo.CommandText = """
-                    INSERT INTO assets(id, source_id, source_key, media_kind, created_at_utc)
-                    SELECT @asset, source.id, 'video.mov', 'video', @now
-                    FROM sources source LIMIT 1;
-                    INSERT INTO asset_revisions(id, asset_id, content_sha256,
-                        size_bytes, observed_at_utc, media_type, media_kind)
-                    VALUES (@revision, @asset, repeat('e',64), 250, @now, 'video/quicktime', 'video');
-                    """;
-                seedVideo.Parameters.AddWithValue("asset", Guid.NewGuid());
-                seedVideo.Parameters.AddWithValue("revision", videoRevision.Value);
-                seedVideo.Parameters.AddWithValue("now", DateTimeOffset.UtcNow);
-                await seedVideo.ExecuteNonQueryAsync();
-            }
-            await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(() =>
-                repository.CreateAsync("Video must not enter photo collections", [videoRevision]));
-
-
-            PhotoListCollectionDefinition created = await repository.CreateAsync(
-                "  Family   picks  ",
-                [third, first, second]);
-            Assert.Equal("Family picks", created.Name);
-            Assert.Equal([third, first, second], created.RevisionIds);
-
-            PhotoListCollectionDefinition listed =
-                Assert.Single(await repository.ListAsync());
-            Assert.Equal(created.Id, listed.Id);
-            Assert.Equal([third, first, second], listed.RevisionIds);
-
-            PhotoListCollectionSlideshowSnapshot initialSnapshot =
-                await repository.CreateSlideshowSnapshotAsync(created.Id)
-                ?? throw new InvalidOperationException();
-            Assert.Equal([third, first, second], initialSnapshot.RevisionIds);
-            await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(() =>
-                repository.UpdateAsync(created.Id, created.Name, [first, videoRevision]));
-
-
-            await Assert.ThrowsAsync<PhotoListCollectionNameConflictException>(
-                () => repository.CreateAsync("family picks", []));
-
-            await using (NpgsqlConnection connection =
-                         await database.OpenConnectionAsync())
-            {
-                await using NpgsqlCommand markMissing = connection.CreateCommand();
-                markMissing.CommandText = """
-                    UPDATE assets
-                    SET deleted_at_utc = @now
-                    WHERE id = @asset_id;
-                    """;
-                markMissing.Parameters.AddWithValue(
-                    "now",
-                    NpgsqlDbType.TimestampTz,
-                    DateTimeOffset.UtcNow);
-                markMissing.Parameters.AddWithValue(
-                    "asset_id",
-                    NpgsqlDbType.Uuid,
-                    firstAsset);
-                Assert.Equal(1, await markMissing.ExecuteNonQueryAsync());
-            }
-
-            PhotoListCollectionDefinition reopened =
-                await repository.GetAsync(created.Id)
-                ?? throw new InvalidOperationException();
-            Assert.Equal([third, first, second], reopened.RevisionIds);
-
-            PhotoListCollectionSlideshowSnapshot safeSnapshot =
-                await repository.CreateSlideshowSnapshotAsync(created.Id)
-                ?? throw new InvalidOperationException();
-            Assert.Equal([third, second], safeSnapshot.RevisionIds);
-
-            await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(
-                () => repository.UpdateAsync(
-                    created.Id,
-                    "Family picks",
-                    [first, second]));
-
-            PhotoListCollectionDefinition updated =
-                await repository.UpdateAsync(
-                    created.Id,
-                    "Weekend picks",
-                    [second, third])
-                ?? throw new InvalidOperationException();
-            Assert.Equal("Weekend picks", updated.Name);
-            Assert.Equal([second, third], updated.RevisionIds);
-            Assert.True((created.CreatedAtUtc - updated.CreatedAtUtc).Duration() < TimeSpan.FromMilliseconds(1));
-
-            PhotoListCollectionSlideshowSnapshot reorderedSnapshot =
-                await repository.CreateSlideshowSnapshotAsync(created.Id)
-                ?? throw new InvalidOperationException();
-            Assert.Equal([second, third], reorderedSnapshot.RevisionIds);
-
-            await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(
-                () => repository.CreateAsync(
-                    "Missing revision",
-                    [AssetRevisionId.New()]));
-
-            await using (NpgsqlConnection connection =
-                         await database.OpenConnectionAsync())
-            {
-                await using NpgsqlCommand smartCollectionCount = connection.CreateCommand();
-                smartCollectionCount.CommandText = "SELECT COUNT(*) FROM smart_collections;";
-                Assert.Equal(
-                    0L,
-                    Convert.ToInt64(await smartCollectionCount.ExecuteScalarAsync()));
-            }
-
-            Assert.True(await repository.DeleteAsync(created.Id));
-            Assert.False(await repository.DeleteAsync(created.Id));
-            Assert.Null(await repository.GetAsync(created.Id));
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        Assert.True(await repository.DeleteAsync(created.Id));
+        Assert.False(await repository.DeleteAsync(created.Id));
+        Assert.Null(await repository.GetAsync(created.Id));
     }
 
     private static async Task SeedAsync(
@@ -235,7 +200,4 @@ public sealed class PostgresPhotoListCollectionRepositoryTests
         command.Parameters.AddWithValue("revision3", NpgsqlDbType.Uuid, third.Value);
         await command.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }
