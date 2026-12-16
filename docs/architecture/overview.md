@@ -69,6 +69,7 @@ Project references enforce the first two; the rest are conventions.
 
 - `Core` and `Web` reference no other project. Adapters reference only `Core` and feature modules.
 - Feature modules are being split out of `Core` one at a time ([ADR-0014](../decisions/ADR-0014-target-module-layout.md)).
+  A module references only the projects that the ADR allows; `tests/PhotoIdentity.Architecture.Tests` checks this.
 - OpenCV and ONNX types stay inside their adapters. Browser contracts use opaque IDs, never source paths.
 - `Worker` reaches the catalogue only through `Core` interfaces; its bundle path uses no catalogue or people data.
 - Long batch work belongs in background services, not HTTP requests. C# is the default.
