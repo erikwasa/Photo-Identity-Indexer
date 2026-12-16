@@ -5,145 +5,103 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Review;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresProvisionalClusterEvaluationRepositoryTests
 {
     [Fact]
     public async Task Private_evaluation_samples_separate_reviewed_targets_from_production_confirmed_references_when_live_postgres_is_configured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_cluster_eval_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString) { Pooling = false };
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        DateTimeOffset now = new(2026, 9, 13, 18, 30, 0, TimeSpan.Zero);
+        Guid revisionId = await SeedRevisionAsync(lease.ConnectionString, now);
+        const string modelIdValue = "cluster-sface";
+        string modelHashValue = new('e', 64);
+        ModelId modelId = new(modelIdValue);
+        Sha256Digest modelHash = new(modelHashValue);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        FaceOccurrenceId assignedA1 = await SeedFaceAsync(lease.ConnectionString, revisionId, 0, [1f, 0f], modelIdValue, modelHashValue, now);
+        FaceOccurrenceId assignedA2 = await SeedFaceAsync(lease.ConnectionString, revisionId, 1, [0.99f, 0.05f], modelIdValue, modelHashValue, now.AddSeconds(1));
+        FaceOccurrenceId assignedB = await SeedFaceAsync(lease.ConnectionString, revisionId, 2, [0f, 1f], modelIdValue, modelHashValue, now.AddSeconds(2));
+        FaceOccurrenceId unknown = await SeedFaceAsync(lease.ConnectionString, revisionId, 3, [0.5f, 0.5f], modelIdValue, modelHashValue, now.AddSeconds(3));
+        FaceOccurrenceId rejected = await SeedFaceAsync(lease.ConnectionString, revisionId, 4, [0.8f, 0.2f], modelIdValue, modelHashValue, now.AddSeconds(4));
+        FaceOccurrenceId unreviewed = await SeedFaceAsync(lease.ConnectionString, revisionId, 5, [0.7f, 0.3f], modelIdValue, modelHashValue, now.AddSeconds(5));
+        FaceOccurrenceId otherModel = await SeedFaceAsync(lease.ConnectionString, revisionId, 6, [1f, 0f], "other-model", new string('f', 64), now.AddSeconds(6));
+        FaceOccurrenceId legacyConfirmed = await SeedFaceAsync(lease.ConnectionString, revisionId, 7, [0.95f, 0.1f], modelIdValue, modelHashValue, now.AddSeconds(7));
 
-            DateTimeOffset now = new(2026, 9, 13, 18, 30, 0, TimeSpan.Zero);
-            Guid revisionId = await SeedRevisionAsync(testBuilder.ConnectionString, now);
-            const string modelIdValue = "cluster-sface";
-            string modelHashValue = new('e', 64);
-            ModelId modelId = new(modelIdValue);
-            Sha256Digest modelHash = new(modelHashValue);
+        IReviewActionRepository review = new PostgresReviewActionRepository(database);
+        ReviewPerson personA = await review.CreatePersonAsync("Person A", now.AddMinutes(1));
+        ReviewPerson personB = await review.CreatePersonAsync("Person B", now.AddMinutes(2));
+        await review.AssignAsync(assignedA1, personA.Id, "cluster-eval:test", now.AddMinutes(3));
+        await review.AssignAsync(assignedA2, personA.Id, "cluster-eval:test", now.AddMinutes(4));
+        await review.AssignAsync(assignedB, personB.Id, "cluster-eval:test", now.AddMinutes(5));
+        await review.MarkUnknownAsync(unknown, "cluster-eval:test", now.AddMinutes(6));
+        await review.RejectAsync(rejected, "cluster-eval:test", now.AddMinutes(7));
+        await review.AssignAsync(otherModel, personA.Id, "cluster-eval:test", now.AddMinutes(8));
+        await SeedConfirmedLabelAsync(
+            lease.ConnectionString,
+            legacyConfirmed,
+            personA.Id,
+            now.AddMinutes(9));
 
-            FaceOccurrenceId assignedA1 = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 0, [1f, 0f], modelIdValue, modelHashValue, now);
-            FaceOccurrenceId assignedA2 = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 1, [0.99f, 0.05f], modelIdValue, modelHashValue, now.AddSeconds(1));
-            FaceOccurrenceId assignedB = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 2, [0f, 1f], modelIdValue, modelHashValue, now.AddSeconds(2));
-            FaceOccurrenceId unknown = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 3, [0.5f, 0.5f], modelIdValue, modelHashValue, now.AddSeconds(3));
-            FaceOccurrenceId rejected = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 4, [0.8f, 0.2f], modelIdValue, modelHashValue, now.AddSeconds(4));
-            FaceOccurrenceId unreviewed = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 5, [0.7f, 0.3f], modelIdValue, modelHashValue, now.AddSeconds(5));
-            FaceOccurrenceId otherModel = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 6, [1f, 0f], "other-model", new string('f', 64), now.AddSeconds(6));
-            FaceOccurrenceId legacyConfirmed = await SeedFaceAsync(testBuilder.ConnectionString, revisionId, 7, [0.95f, 0.1f], modelIdValue, modelHashValue, now.AddSeconds(7));
+        PostgresProvisionalClusterEvaluationRepository repository = new(database);
+        IReadOnlyList<ProvisionalClusterEvaluationFace> withUnknown =
+            await repository.ReadReviewedSampleAsync(modelId, modelHash, maximumFaces: 100, includeUnknown: true);
 
-            IReviewActionRepository review = new PostgresReviewActionRepository(database);
-            ReviewPerson personA = await review.CreatePersonAsync("Person A", now.AddMinutes(1));
-            ReviewPerson personB = await review.CreatePersonAsync("Person B", now.AddMinutes(2));
-            await review.AssignAsync(assignedA1, personA.Id, "cluster-eval:test", now.AddMinutes(3));
-            await review.AssignAsync(assignedA2, personA.Id, "cluster-eval:test", now.AddMinutes(4));
-            await review.AssignAsync(assignedB, personB.Id, "cluster-eval:test", now.AddMinutes(5));
-            await review.MarkUnknownAsync(unknown, "cluster-eval:test", now.AddMinutes(6));
-            await review.RejectAsync(rejected, "cluster-eval:test", now.AddMinutes(7));
-            await review.AssignAsync(otherModel, personA.Id, "cluster-eval:test", now.AddMinutes(8));
-            await SeedConfirmedLabelAsync(
-                testBuilder.ConnectionString,
-                legacyConfirmed,
-                personA.Id,
-                now.AddMinutes(9));
+        Assert.Equal(4, withUnknown.Count);
+        Assert.Equal(
+            withUnknown.OrderBy(face => face.FaceOccurrenceId.ToString(), StringComparer.Ordinal).Select(face => face.FaceOccurrenceId),
+            withUnknown.Select(face => face.FaceOccurrenceId));
+        Assert.Contains(withUnknown, face => face.FaceOccurrenceId == assignedA1 && face.PersonId == personA.Id);
+        Assert.Contains(withUnknown, face => face.FaceOccurrenceId == assignedA2 && face.PersonId == personA.Id);
+        Assert.Contains(withUnknown, face => face.FaceOccurrenceId == assignedB && face.PersonId == personB.Id);
+        Assert.Contains(withUnknown, face => face.FaceOccurrenceId == unknown && face.PersonId is null && face.ReviewState == CatalogueReviewStates.Unknown);
+        Assert.DoesNotContain(withUnknown, face => face.FaceOccurrenceId == legacyConfirmed);
+        Assert.DoesNotContain(withUnknown, face => face.FaceOccurrenceId == rejected || face.FaceOccurrenceId == unreviewed || face.FaceOccurrenceId == otherModel);
+        Assert.All(withUnknown, face => Assert.Equal(revisionId.ToString("D"), face.AssetRevisionId.ToString()));
+        Assert.All(withUnknown, face => Assert.Equal(2, face.Embedding.Dimensions));
+        Assert.All(withUnknown, face => Assert.Equal(0.90, face.DetectorConfidence));
+        Assert.All(withUnknown, face => Assert.Equal(0.25, face.FaceAreaFraction));
+        Assert.All(withUnknown, face => Assert.False(face.ReviewedPersonHasMergeHistory));
+        ProvisionalClusterEvaluationFace assignedA1Export = Assert.Single(
+            withUnknown,
+            face => face.FaceOccurrenceId == assignedA1);
+        Assert.Equal(now.AddMinutes(3), assignedA1Export.ReviewedAtUtc);
 
-            PostgresProvisionalClusterEvaluationRepository repository = new(database);
-            IReadOnlyList<ProvisionalClusterEvaluationFace> withUnknown =
-                await repository.ReadReviewedSampleAsync(modelId, modelHash, maximumFaces: 100, includeUnknown: true);
+        IReadOnlyList<ProvisionalClusterEvaluationFace> references =
+            await repository.ReadConfirmedReferenceSampleAsync(modelId, modelHash, maximumFaces: 100);
+        Assert.Equal(4, references.Count);
+        Assert.Contains(references, face => face.FaceOccurrenceId == assignedA1 && face.PersonId == personA.Id);
+        Assert.Contains(references, face => face.FaceOccurrenceId == assignedA2 && face.PersonId == personA.Id);
+        Assert.Contains(references, face => face.FaceOccurrenceId == assignedB && face.PersonId == personB.Id);
+        ProvisionalClusterEvaluationFace legacyReference = Assert.Single(
+            references,
+            face => face.FaceOccurrenceId == legacyConfirmed);
+        Assert.Equal(personA.Id, legacyReference.PersonId);
+        Assert.Equal(CatalogueReviewStates.Assigned, legacyReference.ReviewState);
+        Assert.Equal(now.AddMinutes(9), legacyReference.ReviewedAtUtc);
+        Assert.DoesNotContain(references, face => face.FaceOccurrenceId == unknown || face.FaceOccurrenceId == rejected || face.FaceOccurrenceId == unreviewed || face.FaceOccurrenceId == otherModel);
 
-            Assert.Equal(4, withUnknown.Count);
-            Assert.Equal(
-                withUnknown.OrderBy(face => face.FaceOccurrenceId.ToString(), StringComparer.Ordinal).Select(face => face.FaceOccurrenceId),
-                withUnknown.Select(face => face.FaceOccurrenceId));
-            Assert.Contains(withUnknown, face => face.FaceOccurrenceId == assignedA1 && face.PersonId == personA.Id);
-            Assert.Contains(withUnknown, face => face.FaceOccurrenceId == assignedA2 && face.PersonId == personA.Id);
-            Assert.Contains(withUnknown, face => face.FaceOccurrenceId == assignedB && face.PersonId == personB.Id);
-            Assert.Contains(withUnknown, face => face.FaceOccurrenceId == unknown && face.PersonId is null && face.ReviewState == CatalogueReviewStates.Unknown);
-            Assert.DoesNotContain(withUnknown, face => face.FaceOccurrenceId == legacyConfirmed);
-            Assert.DoesNotContain(withUnknown, face => face.FaceOccurrenceId == rejected || face.FaceOccurrenceId == unreviewed || face.FaceOccurrenceId == otherModel);
-            Assert.All(withUnknown, face => Assert.Equal(revisionId.ToString("D"), face.AssetRevisionId.ToString()));
-            Assert.All(withUnknown, face => Assert.Equal(2, face.Embedding.Dimensions));
-            Assert.All(withUnknown, face => Assert.Equal(0.90, face.DetectorConfidence));
-            Assert.All(withUnknown, face => Assert.Equal(0.25, face.FaceAreaFraction));
-            Assert.All(withUnknown, face => Assert.False(face.ReviewedPersonHasMergeHistory));
-            ProvisionalClusterEvaluationFace assignedA1Export = Assert.Single(
-                withUnknown,
-                face => face.FaceOccurrenceId == assignedA1);
-            Assert.Equal(now.AddMinutes(3), assignedA1Export.ReviewedAtUtc);
+        IReadOnlyList<ProvisionalClusterEvaluationFace> assignedOnly =
+            await repository.ReadReviewedSampleAsync(modelId, modelHash, maximumFaces: 2, includeUnknown: false);
+        Assert.Equal(2, assignedOnly.Count);
+        Assert.All(assignedOnly, face => Assert.Equal(CatalogueReviewStates.Assigned, face.ReviewState));
 
-            IReadOnlyList<ProvisionalClusterEvaluationFace> references =
-                await repository.ReadConfirmedReferenceSampleAsync(modelId, modelHash, maximumFaces: 100);
-            Assert.Equal(4, references.Count);
-            Assert.Contains(references, face => face.FaceOccurrenceId == assignedA1 && face.PersonId == personA.Id);
-            Assert.Contains(references, face => face.FaceOccurrenceId == assignedA2 && face.PersonId == personA.Id);
-            Assert.Contains(references, face => face.FaceOccurrenceId == assignedB && face.PersonId == personB.Id);
-            ProvisionalClusterEvaluationFace legacyReference = Assert.Single(
-                references,
-                face => face.FaceOccurrenceId == legacyConfirmed);
-            Assert.Equal(personA.Id, legacyReference.PersonId);
-            Assert.Equal(CatalogueReviewStates.Assigned, legacyReference.ReviewState);
-            Assert.Equal(now.AddMinutes(9), legacyReference.ReviewedAtUtc);
-            Assert.DoesNotContain(references, face => face.FaceOccurrenceId == unknown || face.FaceOccurrenceId == rejected || face.FaceOccurrenceId == unreviewed || face.FaceOccurrenceId == otherModel);
-
-            IReadOnlyList<ProvisionalClusterEvaluationFace> assignedOnly =
-                await repository.ReadReviewedSampleAsync(modelId, modelHash, maximumFaces: 2, includeUnknown: false);
-            Assert.Equal(2, assignedOnly.Count);
-            Assert.All(assignedOnly, face => Assert.Equal(CatalogueReviewStates.Assigned, face.ReviewState));
-
-            IReadOnlyList<ProvisionalClusterEvaluationFace> wrongRevision =
-                await repository.ReadReviewedSampleAsync(modelId, new Sha256Digest(new string('a', 64)));
-            Assert.Empty(wrongRevision);
-            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-                () => repository.ReadReviewedSampleAsync(modelId, modelHash, maximumFaces: 0));
-            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-                () => repository.ReadConfirmedReferenceSampleAsync(modelId, modelHash, maximumFaces: 20001));
-        }
-        finally
-        {
-            await using (NpgsqlCommand terminateConnections = adminConnection.CreateCommand())
-            {
-                terminateConnections.CommandText =
-                    """
-                    SELECT pg_terminate_backend(pid)
-                    FROM pg_stat_activity
-                    WHERE datname = @database_name
-                      AND pid <> pg_backend_pid();
-                    """;
-                terminateConnections.Parameters.AddWithValue("database_name", databaseName);
-                await terminateConnections.ExecuteNonQueryAsync();
-            }
-
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName};";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        IReadOnlyList<ProvisionalClusterEvaluationFace> wrongRevision =
+            await repository.ReadReviewedSampleAsync(modelId, new Sha256Digest(new string('a', 64)));
+        Assert.Empty(wrongRevision);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => repository.ReadReviewedSampleAsync(modelId, modelHash, maximumFaces: 0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => repository.ReadConfirmedReferenceSampleAsync(modelId, modelHash, maximumFaces: 20001));
     }
 
     private static async Task<Guid> SeedRevisionAsync(string connectionString, DateTimeOffset now)
@@ -261,13 +219,5 @@ public sealed class PostgresProvisionalClusterEvaluationRepositoryTests
         command.Parameters.AddWithValue("vector_blob", vectorBlob);
         await command.ExecuteNonQueryAsync();
         return faceId;
-    }
-
-    private static string QuoteIdentifier(string identifier)
-    {
-        const char quote = (char)34;
-        string quoteString = quote.ToString();
-        string escaped = identifier.Replace(quoteString, quoteString + quoteString, StringComparison.Ordinal);
-        return quoteString + escaped + quoteString;
     }
 }
