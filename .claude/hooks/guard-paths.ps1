@@ -45,7 +45,7 @@ if ($rel -match '(?i)^\.github/workflows/') {
 if ($rel -match '(?i)(^|/)(CLAUDE\.md$|\.claude/(hooks/|settings(\.local)?\.json$))') {
   Write-Decision 'ask' 'Agent guardrail edit: allowed only when the issue is explicitly about hooks, permissions or CLAUDE.md.'
 }
-if ($rel -match '(?i)^deploy/postgres/' -or $rel -match '(?i)PostgresCatalogueDatabase[^/]*Schema[^/]*\.cs$') {
+if ($rel -match '(?i)^infra/postgres/' -or $rel -match '(?i)PostgresCatalogueDatabase[^/]*Schema[^/]*\.cs$') {
   Write-Decision 'ask' 'Schema/migration surface: confirm /db-backup has run and verified before this change.'
 }
 exit 0

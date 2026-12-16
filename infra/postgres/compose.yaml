@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_DB: "${PHOTOIDENTITY_POSTGRES_DATABASE:-photoidentity}"
       POSTGRES_USER: "${PHOTOIDENTITY_POSTGRES_USER:-photoidentity}"
-      POSTGRES_PASSWORD: "${PHOTOIDENTITY_POSTGRES_PASSWORD:?Set PHOTOIDENTITY_POSTGRES_PASSWORD in deploy/postgres/.env}"
+      POSTGRES_PASSWORD: "${PHOTOIDENTITY_POSTGRES_PASSWORD:?Set PHOTOIDENTITY_POSTGRES_PASSWORD in infra/postgres/.env}"
       POSTGRES_INITDB_ARGS: "--data-checksums"
     volumes:
       - photoidentity-postgres-data:/var/lib/postgresql

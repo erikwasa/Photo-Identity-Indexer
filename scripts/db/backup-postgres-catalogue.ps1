@@ -139,7 +139,7 @@ function Invoke-PodmanBinary {
 # potentially stale, hardcoded container name. Explicit override is retained.
 function Resolve-PostgresContainer {
     if (-not [string]::IsNullOrWhiteSpace($ContainerName)) { return $ContainerName }
-    $composeDirectory = Join-Path $PSScriptRoot '..\..\deploy\postgres'
+    $composeDirectory = Join-Path $PSScriptRoot '..\..\infra\postgres'
     if (-not (Test-Path -LiteralPath $composeDirectory -PathType Container)) {
         throw 'PostgreSQL Compose directory is missing.'
     }

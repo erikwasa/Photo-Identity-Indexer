@@ -14,7 +14,7 @@ public static class PostgresTestContainer
     /// <summary>Trait value (name "Category") that CI uses to route tests to a Linux runner.</summary>
     public const string Category = "PostgresContainer";
 
-    // Keep in step with deploy/postgres/compose.yaml.
+    // Keep in step with infra/postgres/compose.yaml.
     private const string Image = "docker.io/library/postgres:18";
 
     private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(StartAsync);

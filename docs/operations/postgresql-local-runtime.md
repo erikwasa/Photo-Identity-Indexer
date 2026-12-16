@@ -8,15 +8,15 @@ This runbook establishes the local PostgreSQL service used for migration develop
 
 The repository contains a safe template only:
 
-    deploy/postgres/.env.example
+    infra/postgres/.env.example
 
 Create the private environment file:
 
 ~~~powershell
-Copy-Item .\deploy\postgres\.env.example .\deploy\postgres\.env
+Copy-Item .\infra\postgres\.env.example .\infra\postgres\.env
 ~~~
 
-Edit deploy/postgres/.env and replace the password placeholder. The repository-wide .gitignore excludes .env files.
+Edit infra/postgres/.env and replace the password placeholder. The repository-wide .gitignore excludes .env files.
 
 The compose definition uses PostgreSQL 18 and publishes the database port through the Podman machine. On Windows, Podman forwards published ports to Windows localhost. Do not add an explicit `127.0.0.1:` host address to the Compose port mapping: with the WSL machine provider that can bind only the Podman VM loopback and make Windows `127.0.0.1` refuse the connection even though PostgreSQL is healthy inside the container. PostgreSQL data is stored in the named photoidentity-postgres-data volume mounted at /var/lib/postgresql, which is the PostgreSQL 18+ official-image volume boundary.
 
@@ -33,7 +33,7 @@ Podman WSL user-mode networking can still be useful for VPN/network compatibilit
 From the repository root:
 
 ~~~powershell
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 podman compose up -d
 podman compose exec postgres pg_isready
 Pop-Location
@@ -82,7 +82,7 @@ The health payload never returns the connection string, username, password or se
 
 ## Stop and restart without deleting data
 
-From deploy/postgres:
+From infra/postgres:
 
 ~~~powershell
 podman compose stop
@@ -96,7 +96,7 @@ The named volume remains intact across ordinary container stop/start and recreat
 Only use this against a disposable development database. Never use it once PostgreSQL contains the accepted migrated catalogue:
 
 ~~~powershell
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 podman compose down -v
 Pop-Location
 ~~~
