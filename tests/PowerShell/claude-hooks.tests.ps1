@@ -107,6 +107,7 @@ try {
         'src/../.claude/hooks/new/x.ps1'     = 'ask'
         '.claude/worktrees/x/CLAUDE.md'      = 'ask'
         '.github/workflows/build.yml'        = 'ask'
+        'infra/postgres/compose.yaml'        = 'ask'
         'models/x.json'                      = 'deny'
         '../other/x.txt'                     = 'deny'
         'src/x.cs'                           = ''

@@ -66,7 +66,7 @@ if ($null -eq $podman) {
     throw "Podman is required for PostgreSQL restore verification."
 }
 
-$composeDirectory = Join-Path $PSScriptRoot "..\..\deploy\postgres"
+$composeDirectory = Join-Path $PSScriptRoot "..\..\infra\postgres"
 $containerBackupPath = $null
 $containerId = $null
 $restoreCreated = $false
@@ -146,7 +146,7 @@ Push-Location $composeDirectory
 try {
     $containerId = (& $podman.Source compose ps -q postgres).Trim()
     if ([string]::IsNullOrWhiteSpace($containerId)) {
-        throw "The repository PostgreSQL service is not running. Run 'podman compose up -d' in deploy/postgres first."
+        throw "The repository PostgreSQL service is not running. Run 'podman compose up -d' in infra/postgres first."
     }
 
     if ([string]::IsNullOrWhiteSpace($VerificationDatabaseName)) {

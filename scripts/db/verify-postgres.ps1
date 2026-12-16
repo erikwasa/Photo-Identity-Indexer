@@ -4,7 +4,7 @@ Runs the live PostgreSQL test suite against a disposable container.
 
 .DESCRIPTION
 Starts a new postgres:18 container with Podman on a free local port, runs the tests against it and
-removes it afterwards. It never uses the deploy/postgres service or its .env file, so the tests cannot
+removes it afterwards. It never uses the infra/postgres service or its .env file, so the tests cannot
 reach the production catalogue.
 
 .EXAMPLE
@@ -18,7 +18,7 @@ $ErrorActionPreference = "Stop"
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $adminVariable = "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"
-# Keep in step with deploy/postgres/compose.yaml.
+# Keep in step with infra/postgres/compose.yaml.
 $image = "docker.io/library/postgres:18"
 $containerName = "photoidentity-verify-$([Guid]::NewGuid().ToString('N'))"
 $password = [Guid]::NewGuid().ToString("N")

@@ -11,7 +11,7 @@ if (-not $ConfirmDisposableService) {
 }
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$composeDir = Join-Path $root 'deploy\postgres'
+$composeDir = Join-Path $root 'infra\postgres'
 $podman = Get-Command podman -ErrorAction Stop
 $prefix = [Guid]::NewGuid().ToString('N').Substring(0, 12)
 $project = "photoidentity_wi0208_test_$prefix"

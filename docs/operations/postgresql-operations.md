@@ -5,7 +5,7 @@ PostgreSQL is the accepted single writable production catalogue for the maintain
 ## Normal startup order
 
 1. Start Podman Desktop / the Podman WSL machine if it is not already available.
-2. From `deploy/postgres` run `podman compose up -d`, then `podman compose exec postgres pg_isready` until it reports `accepting connections`.
+2. From `infra/postgres` run `podman compose up -d`, then `podman compose exec postgres pg_isready` until it reports `accepting connections`.
 3. Validate the private launcher configuration when it has changed:
 
    ```powershell
@@ -27,7 +27,7 @@ The Compose service mounts PostgreSQL 18 data at `/var/lib/postgresql` through t
 To inspect the actual volume attached to the running service without modifying it:
 
 ```powershell
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 $container = (podman compose ps -q postgres).Trim()
 podman inspect $container --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}} -> {{.Destination}}{{end}}{{end}}'
 Pop-Location
@@ -36,7 +36,7 @@ Pop-Location
 Normal shutdown order is:
 
 1. stop/exit Photo Identity so no new catalogue writes are initiated;
-2. from `deploy/postgres`, run `podman compose stop` when the database service itself should stop; and
+2. from `infra/postgres`, run `podman compose stop` when the database service itself should stop; and
 3. allow Podman Desktop / WSL to stop normally.
 
 `podman compose stop` and ordinary container recreation preserve the named volume. **Never run `podman compose down -v` against the production catalogue.** That command is retained only for explicitly disposable development databases.
@@ -48,7 +48,7 @@ WI-0106 restart acceptance should prove that persisted production state survives
 With Photo Identity stopped:
 
 ```powershell
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 podman compose stop
 podman compose up -d
 podman compose exec postgres pg_isready
@@ -82,7 +82,7 @@ Do not inspect PostgreSQL's physical data files to decide which database is prod
 
 The backup streams `pg_dump` output straight to a Windows file, so no temporary dump is written into the
 Podman virtual disk. The script discovers the running PostgreSQL container through this checkout's
-`deploy/postgres` Compose service. Use `-ContainerName` only when intentionally
+`infra/postgres` Compose service. Use `-ContainerName` only when intentionally
 targeting a different already-verified container. It refuses missing catalogue
 markers, existing backup/report paths, and a OneDrive destination identical to
 the local backup. By default it requires at least **4 GiB free** on each
@@ -130,7 +130,7 @@ When several retained rehearsal databases all contain valid Photo Identity schem
 With Photo Identity running, capture aggregate database activity:
 
 ```powershell
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 $container = (podman compose ps -q postgres).Trim()
 podman exec $container sh -lc 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT datname AS database, xact_commit, tup_returned, tup_fetched, tup_inserted, tup_updated, tup_deleted, stats_reset FROM pg_stat_database WHERE datname NOT IN (''template0'', ''template1'') ORDER BY datname;"'
 Pop-Location
@@ -294,7 +294,7 @@ $restoreDb = [string]$report.verificationDatabase
 if ($restoreDb -cnotmatch '^photoidentity_restore_[0-9]{14}_[a-f0-9]{6}$') {
     throw 'Unexpected restore database name.'
 }
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 try {
     $container = (podman compose ps -q postgres).Trim()
     $sql = "SELECT backend_type, COALESCE(state, 'n/a') AS state, COUNT(*) AS sessions FROM pg_stat_activity WHERE datname = '$restoreDb' GROUP BY backend_type, state ORDER BY backend_type, state;"
@@ -386,7 +386,7 @@ Record the before state without modifying any database:
 $before = @(.\scripts\db\manage-postgres-restores.ps1)
 $before | Format-Table Name, SizeGiB, Sessions, Ownership
 $windowsFreeBeforeGiB = [math]::Round((Get-PSDrive -Name C).Free / 1GB, 2)
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 podman compose ps
 podman system df
 Pop-Location
@@ -422,7 +422,7 @@ Record the after state separately; Windows free space may **not** increase (see 
 ~~~powershell
 $after | Format-Table Name, SizeGiB, Sessions, Ownership
 $windowsFreeAfterGiB = [math]::Round((Get-PSDrive -Name C).Free / 1GB, 2)
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 podman system df
 Pop-Location
 ~~~
@@ -442,7 +442,7 @@ The Compose definition intentionally stays on PostgreSQL major version 18. Befor
 For an update that remains within PostgreSQL 18:
 
 ```powershell
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 podman compose pull postgres
 podman compose up -d
 podman compose exec postgres pg_isready
@@ -455,7 +455,7 @@ Do **not** point a new PostgreSQL major version at the existing PostgreSQL 18 da
 
 ## Failure recovery
 
-Use `/health` to classify failures before changing configuration. To check PostgreSQL without the application, run `podman compose exec postgres pg_isready` in `deploy/postgres` (the server inside the container) and `Test-NetConnection 127.0.0.1 -Port 5432` (Windows localhost forwarding). `scripts/db/verify-postgres.ps1` tests a disposable container and says nothing about this service.
+Use `/health` to classify failures before changing configuration. To check PostgreSQL without the application, run `podman compose exec postgres pg_isready` in `infra/postgres` (the server inside the container) and `Test-NetConnection 127.0.0.1 -Port 5432` (Windows localhost forwarding). `scripts/db/verify-postgres.ps1` tests a disposable container and says nothing about this service.
 
 `/health` statuses:
 
@@ -471,7 +471,7 @@ Do not use a destructive volume reset for a production authentication or migrati
 If application logs show an existing PostgreSQL socket being forcibly closed and then new connections to `127.0.0.1:5432` being actively refused, preserve the container evidence before restarting components:
 
 ```powershell
-Push-Location .\deploy\postgres
+Push-Location .\infra\postgres
 podman compose ps -a
 $container = (podman compose ps -a -q postgres).Trim()
 podman inspect $container --format '{{json .State}}'
@@ -488,7 +488,7 @@ podman machine list
 wsl --list --verbose
 ```
 
-Then start the existing Podman machine rather than initializing a new one. Once Podman is reachable again, run `podman compose up -d` from `deploy/postgres` to bring up the existing Compose service, then check `pg_isready` and `/health`. Only after the machine is reachable can container state, restart count and PostgreSQL logs distinguish whether the database container itself also restarted. The Compose `restart: unless-stopped` policy cannot recover anything while the Podman machine/runtime itself is unavailable.
+Then start the existing Podman machine rather than initializing a new one. Once Podman is reachable again, run `podman compose up -d` from `infra/postgres` to bring up the existing Compose service, then check `pg_isready` and `/health`. Only after the machine is reachable can container state, restart count and PostgreSQL logs distinguish whether the database container itself also restarted. The Compose `restart: unless-stopped` policy cannot recover anything while the Podman machine/runtime itself is unavailable.
 
 The Compose service is configured with `restart: unless-stopped`, so a database/container failure may already have recovered by the time the application crash is noticed. Container state, restart count and PostgreSQL logs distinguish a server restart from an application-only fault and can expose shutdown/recovery/fatal-server messages. If the container did not restart and the PostgreSQL log has no interruption, investigate Podman/WSL localhost forwarding next.
 
