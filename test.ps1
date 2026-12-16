@@ -12,9 +12,10 @@ Restores and tests the solution.
 ./test.ps1 -Scope Fast
 
 .DESCRIPTION
-Full (default) tests the whole solution; Fast runs the same non-integration
-test filter used by CI for focused local feedback. CI remains the full
-automated acceptance gate.
+Full (default) tests the whole solution; Fast skips the API integration tests
+for focused local feedback. Both include the PostgreSQL container tests, which
+need a running Podman machine; CI runs those in a separate Linux job. CI remains
+the full automated acceptance gate.
 #>
 [CmdletBinding()]
 param(

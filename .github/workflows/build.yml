@@ -116,7 +116,7 @@ jobs:
       - name: Test fast assemblies
         shell: pwsh
         run: |
-          dotnet test PhotoIdentity.slnx --configuration Release --no-build --filter "FullyQualifiedName!~PhotoIdentity_Integration_Tests&FullyQualifiedName!~PhotoIdentity.Integration.Tests" 2>&1 | Tee-Object -FilePath fast-test.log
+          dotnet test PhotoIdentity.slnx --configuration Release --no-build --filter "FullyQualifiedName!~PhotoIdentity_Integration_Tests&FullyQualifiedName!~PhotoIdentity.Integration.Tests&Category!=PostgresContainer" 2>&1 | Tee-Object -FilePath fast-test.log
           exit $LASTEXITCODE
 
       # These tests exercise pure policy, persisted settings, synthetic
@@ -470,6 +470,26 @@ jobs:
           path: .artifacts/local-verification/verification-report.json
           retention-days: 1
 
+  postgres-container-tests:
+    # Windows runners cannot run Linux containers, so Testcontainers-based tests run here.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test against a disposable PostgreSQL container
+        run: >-
+          dotnet test tests/PhotoIdentity.Persistence.Tests/PhotoIdentity.Persistence.Tests.csproj
+          --configuration Release
+          --filter "Category=PostgresContainer"
+          --logger "console;verbosity=normal"
+          -- RunConfiguration.TreatNoTestsAsError=true
+
   integration-tests:
     name: integration-shard-${{ matrix.shard }}
     runs-on: windows-latest
@@ -598,7 +618,8 @@ jobs:
         run: |
           # Match scripts/db/verify-postgres.ps1. The video maintenance/janitor fixtures also
           # create disposable databases but do not have 'Postgres' in their names.
-          dotnet test tests/PhotoIdentity.Persistence.Tests/PhotoIdentity.Persistence.Tests.csproj --configuration Release --filter "FullyQualifiedName~Postgres|FullyQualifiedName~VideoRegisteredDerivativeMaintenanceTests|FullyQualifiedName~VideoDerivativeRecoveryJanitorTests|FullyQualifiedName~VideoScopedOneShotControlTests|FullyQualifiedName~VideoDerivativePublicationTests"
+          # Container tests run in postgres-container-tests; this runner has no Linux containers.
+          dotnet test tests/PhotoIdentity.Persistence.Tests/PhotoIdentity.Persistence.Tests.csproj --configuration Release --filter "(FullyQualifiedName~Postgres|FullyQualifiedName~VideoRegisteredDerivativeMaintenanceTests|FullyQualifiedName~VideoDerivativeRecoveryJanitorTests|FullyQualifiedName~VideoScopedOneShotControlTests|FullyQualifiedName~VideoDerivativePublicationTests)&Category!=PostgresContainer"
           exit $LASTEXITCODE
 
       - name: Verify WI-0155 leased zero-face receipt on disposable PostgreSQL
