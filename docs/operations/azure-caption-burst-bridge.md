@@ -172,6 +172,8 @@ For a future rebuild, prefer pinning a tested Ollama base image/version rather t
 
 ### Container App baseline
 
+The Container App is defined in [`infra/azure`](../../infra/azure/README.md), which also describes how to deploy it.
+
 The accepted service shape was one GPU replica with 8 CPU and 56 GiB RAM on the GPU workload profile, external ingress to port 11434 and `maxReplicas=1`.
 
 During an active backlog run:
