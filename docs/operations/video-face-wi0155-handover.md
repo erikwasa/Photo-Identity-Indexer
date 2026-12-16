@@ -1,7 +1,18 @@
 # WI-0155 — concise status, decisions and handover
 
-**Snapshot:** 2026-11-22, after merged PR #862. **Work-item status: in progress.**
-This is the current handover; dated passages in the [work item](../archive/delivery/work-items/WI-0155-video-face-processing-evaluation.md) and older runbooks describe historical stages, not necessarily the current implementation.
+**Work-item status: closed** as a finished feasibility study (V-01, issue #883). Work continues in #884 (V-02).
+
+## V-01 outcome
+
+- The production video-face code stays in `main`, switched off. The third production attempt is **not** used.
+- V-02 (#884) measures how many people in videos can be found and named, against the minimal threshold (column A in #883). Its result decides whether the production path is fixed or removed.
+- The offline tool (`tools/PhotoIdentity.VideoFaceFeasibility`), its tests and the `/video-face-review` import page were removed in #917. Old private review packages can't be opened in the app any more; the code is in git history.
+
+The rest of this document is the 2026-11-22 snapshot, taken after PR #862. Where it disagrees with this section, this section applies. In particular, "Everything remaining" and the closure decision below are superseded by V-01.
+
+## Snapshot 2026-11-22
+
+Dated passages in the [work item](../archive/delivery/work-items/WI-0155-video-face-processing-evaluation.md) and older runbooks describe historical stages, not necessarily the current implementation.
 
 **Bottom line:** Bounded offline video-face feasibility and human review have been demonstrated, and an opt-in, revision-fenced production *foundation* is merged into `main`. **Production recognition is not accepted or enabled.** No automatic canonical identity assignment is authorized. The first real persisted FaceEvidence run is blocked after two failed attempts; no successful current real batch or consolidated native-crop browser acceptance has been reported.
 
@@ -69,4 +80,4 @@ dotnet test .\tests\PhotoIdentity.Integration.Tests\PhotoIdentity.Integration.Te
 if ($LASTEXITCODE -ne 0) { throw 'WI-0155 HTTP/PG test failed.' }
 ```
 
-**Detailed operator procedures:** [production FaceEvidence, admission, one-shot and combined review runbook](video-face-review-production-wi0155.md); [offline feasibility and original private review](video-face-feasibility-wi0155.md); [pre-main experimental decisions](video-face-wi0155-pre-main-decision-record.md). The original experimental media, private people maps, crops and review CSVs stay outside Git; do not request them for a routine documentation handover.
+**Detailed operator procedures:** [production FaceEvidence, admission, one-shot and combined review runbook](video-face-review-production-wi0155.md); archived: [offline feasibility and original private review](../archive/operations/video-face-feasibility-wi0155.md), [pre-main experimental decisions](../archive/operations/video-face-wi0155-pre-main-decision-record.md) and [source-to-person pipeline diagrams](../archive/operations/video-to-person-review-pipeline-wi0155.md). The original experimental media, private people maps, crops and review CSVs stay outside Git; do not request them for a routine documentation handover.
