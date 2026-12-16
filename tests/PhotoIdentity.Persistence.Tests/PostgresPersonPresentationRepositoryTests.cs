@@ -3,109 +3,74 @@ using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Review;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresPersonPresentationRepositoryTests
 {
     [Fact]
     public async Task Repository_PreservesPreferencesCountsAndRepresentatives_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
+        Assert.Equal(PostgresCatalogueDatabase.CurrentSchemaVersion, initialization.Health.SchemaVersion);
 
-        string databaseName = $"photoidentity_person_presentation_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        PersonId alice = PersonId.New();
+        PersonId bob = PersonId.New();
+        AssetRevisionId aliceRevision = AssetRevisionId.New();
+        AssetRevisionId bobManualRevision = AssetRevisionId.New();
+        FaceOccurrenceId aliceFace = FaceOccurrenceId.New();
+        await SeedPeopleAndEvidenceAsync(
+            lease.ConnectionString,
+            alice,
+            bob,
+            aliceRevision,
+            bobManualRevision,
+            aliceFace);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        PostgresPersonPresentationRepository repository = new(database);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+        IReadOnlyDictionary<PersonId, int> counts = await repository.GetActivePhotoCountsAsync();
+        Assert.Equal(1, counts[alice]);
+        Assert.Equal(1, counts[bob]);
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
-            Assert.Equal(PostgresCatalogueDatabase.CurrentSchemaVersion, initialization.Health.SchemaVersion);
+        await repository.SetFavoriteAsync(alice, true, DateTimeOffset.UtcNow);
+        await repository.SetHiddenAsync(bob, true, DateTimeOffset.UtcNow);
+        Assert.Contains(alice, await repository.GetFavoritePersonIdsAsync());
+        Assert.Contains(bob, await repository.GetHiddenPersonIdsAsync());
 
-            PersonId alice = PersonId.New();
-            PersonId bob = PersonId.New();
-            AssetRevisionId aliceRevision = AssetRevisionId.New();
-            AssetRevisionId bobManualRevision = AssetRevisionId.New();
-            FaceOccurrenceId aliceFace = FaceOccurrenceId.New();
-            await SeedPeopleAndEvidenceAsync(
-                testBuilder.ConnectionString,
-                alice,
-                bob,
-                aliceRevision,
-                bobManualRevision,
-                aliceFace);
+        CataloguePersonRepresentativeFace? fallback =
+            await repository.ResolveAsync(alice);
+        Assert.NotNull(fallback);
+        Assert.Equal(aliceFace, fallback.FaceId);
+        Assert.False(fallback.IsExplicit);
 
-            PostgresPersonPresentationRepository repository = new(database);
+        await repository.SetFeaturedFaceAsync(alice, aliceFace, DateTimeOffset.UtcNow);
+        CataloguePersonRepresentativeFace? explicitFace =
+            await repository.ResolveAsync(alice);
+        Assert.NotNull(explicitFace);
+        Assert.Equal(aliceFace, explicitFace.FaceId);
+        Assert.True(explicitFace.IsExplicit);
 
-            IReadOnlyDictionary<PersonId, int> counts = await repository.GetActivePhotoCountsAsync();
-            Assert.Equal(1, counts[alice]);
-            Assert.Equal(1, counts[bob]);
+        IReadOnlyDictionary<PersonId, CataloguePersonRepresentativeFace> all =
+            await repository.ResolveAllAsync();
+        Assert.True(all[alice].IsExplicit);
 
-            await repository.SetFavoriteAsync(alice, true, DateTimeOffset.UtcNow);
-            await repository.SetHiddenAsync(bob, true, DateTimeOffset.UtcNow);
-            Assert.Contains(alice, await repository.GetFavoritePersonIdsAsync());
-            Assert.Contains(bob, await repository.GetHiddenPersonIdsAsync());
+        await repository.ClearFeaturedFaceAsync(alice);
+        CataloguePersonRepresentativeFace? cleared =
+            await repository.ResolveAsync(alice);
+        Assert.NotNull(cleared);
+        Assert.False(cleared.IsExplicit);
 
-            CataloguePersonRepresentativeFace? fallback =
-                await repository.ResolveAsync(alice);
-            Assert.NotNull(fallback);
-            Assert.Equal(aliceFace, fallback.FaceId);
-            Assert.False(fallback.IsExplicit);
-
-            await repository.SetFeaturedFaceAsync(alice, aliceFace, DateTimeOffset.UtcNow);
-            CataloguePersonRepresentativeFace? explicitFace =
-                await repository.ResolveAsync(alice);
-            Assert.NotNull(explicitFace);
-            Assert.Equal(aliceFace, explicitFace.FaceId);
-            Assert.True(explicitFace.IsExplicit);
-
-            IReadOnlyDictionary<PersonId, CataloguePersonRepresentativeFace> all =
-                await repository.ResolveAllAsync();
-            Assert.True(all[alice].IsExplicit);
-
-            await repository.ClearFeaturedFaceAsync(alice);
-            CataloguePersonRepresentativeFace? cleared =
-                await repository.ResolveAsync(alice);
-            Assert.NotNull(cleared);
-            Assert.False(cleared.IsExplicit);
-
-            await repository.SetFavoriteAsync(alice, false, DateTimeOffset.UtcNow);
-            await repository.SetHiddenAsync(bob, false, DateTimeOffset.UtcNow);
-            Assert.DoesNotContain(alice, await repository.GetFavoritePersonIdsAsync());
-            Assert.DoesNotContain(bob, await repository.GetHiddenPersonIdsAsync());
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        await repository.SetFavoriteAsync(alice, false, DateTimeOffset.UtcNow);
+        await repository.SetHiddenAsync(bob, false, DateTimeOffset.UtcNow);
+        Assert.DoesNotContain(alice, await repository.GetFavoritePersonIdsAsync());
+        Assert.DoesNotContain(bob, await repository.GetHiddenPersonIdsAsync());
     }
 
     private static async Task SeedPeopleAndEvidenceAsync(
@@ -201,7 +166,4 @@ public sealed class PostgresPersonPresentationRepositoryTests
         actions.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, now);
         await actions.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

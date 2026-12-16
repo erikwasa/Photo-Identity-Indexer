@@ -2,43 +2,23 @@ using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresSourceCopyPurgeRepositoryTests
 {
     [Fact]
     public async Task Purge_removes_revision_state_and_keeps_exclusion_tombstone()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
-
-        string databaseName = $"photoidentity_purge_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString) { Pooling = false };
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand create = adminConnection.CreateCommand())
-        {
-            create.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await create.ExecuteNonQueryAsync();
-        }
-
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
         string tempRoot = Path.Combine(Path.GetTempPath(), $"photoidentity-pg-purge-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
         try
         {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
+            await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
             await database.InitializeAsync();
 
             SourceId sourceId = SourceId.New();
@@ -47,7 +27,7 @@ public sealed class PostgresSourceCopyPurgeRepositoryTests
             PersonId personId = PersonId.New();
             DateTimeOffset now = new(2026, 9, 26, 0, 0, 0, TimeSpan.Zero);
 
-            await using (NpgsqlConnection connection = new(testBuilder.ConnectionString))
+            await using (NpgsqlConnection connection = new(lease.ConnectionString))
             {
                 await connection.OpenAsync();
                 await using NpgsqlCommand seed = connection.CreateCommand();
@@ -96,7 +76,7 @@ public sealed class PostgresSourceCopyPurgeRepositoryTests
                 null,
                 now.AddMinutes(3));
 
-            await using (NpgsqlConnection connection = new(testBuilder.ConnectionString))
+            await using (NpgsqlConnection connection = new(lease.ConnectionString))
             {
                 await connection.OpenAsync();
                 Assert.Equal(0L, await CountAsync(connection, "assets"));
@@ -117,9 +97,6 @@ public sealed class PostgresSourceCopyPurgeRepositoryTests
             {
                 Directory.Delete(tempRoot, recursive: true);
             }
-            await using NpgsqlCommand drop = adminConnection.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await drop.ExecuteNonQueryAsync();
         }
     }
 
@@ -129,7 +106,4 @@ public sealed class PostgresSourceCopyPurgeRepositoryTests
         command.CommandText = $"SELECT COUNT(*) FROM {table};";
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
-
-    private static string QuoteIdentifier(string value) =>
-        '"' + value.Replace("\"", "\"\"") + '"';
 }

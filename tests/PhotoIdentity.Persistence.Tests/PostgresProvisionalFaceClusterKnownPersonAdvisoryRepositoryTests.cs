@@ -4,164 +4,122 @@ using PhotoIdentity.Core.Clustering;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresProvisionalFaceClusterKnownPersonAdvisoryRepositoryTests
 {
     [Fact]
     public async Task Current_advisory_is_exact_model_policy_scoped_and_does_not_resurrect_rejected_pairs_when_live_postgres_is_configured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
+
+        DateTimeOffset now = new(2026, 9, 15, 9, 0, 0, TimeSpan.Zero);
+        const string modelIdValue = "cluster-advisory-sface";
+        string modelHashValue = new('a', 64);
+        string otherModelHashValue = new('b', 64);
+        ModelId modelId = new(modelIdValue);
+        Sha256Digest modelHash = new(modelHashValue);
+        Guid[] revisionIds = new Guid[4];
+        for (int index = 0; index < revisionIds.Length; index++)
         {
-            return;
+            revisionIds[index] = await SeedRevisionAsync(lease.ConnectionString, now, index);
         }
 
-        string databaseName = $"photoidentity_cluster_advisory_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString) { Pooling = false };
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
+        FaceOccurrenceId[] faces = Enumerable.Range(1, 4)
+            .Select(index => FaceOccurrenceId.From(Guid.Parse($"00000000-0000-0000-0000-{index:D12}")))
+            .ToArray();
+
+        for (int index = 0; index < faces.Length; index++)
         {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
-
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
-
-            DateTimeOffset now = new(2026, 9, 15, 9, 0, 0, TimeSpan.Zero);
-            const string modelIdValue = "cluster-advisory-sface";
-            string modelHashValue = new('a', 64);
-            string otherModelHashValue = new('b', 64);
-            ModelId modelId = new(modelIdValue);
-            Sha256Digest modelHash = new(modelHashValue);
-            Guid[] revisionIds = new Guid[4];
-            for (int index = 0; index < revisionIds.Length; index++)
-            {
-                revisionIds[index] = await SeedRevisionAsync(testBuilder.ConnectionString, now, index);
-            }
-
-            FaceOccurrenceId[] faces = Enumerable.Range(1, 4)
-                .Select(index => FaceOccurrenceId.From(Guid.Parse($"00000000-0000-0000-0000-{index:D12}")))
-                .ToArray();
-
-            for (int index = 0; index < faces.Length; index++)
-            {
-                await SeedFaceAsync(
-                    testBuilder.ConnectionString,
-                    revisionIds[index],
-                    faces[index],
-                    index,
-                    [1f, 0f],
-                    modelIdValue,
-                    modelHashValue,
-                    now.AddSeconds(index));
-            }
-
-            PostgresProvisionalFaceClusterRepository clusterRepository = new(database);
-            ProvisionalFaceClusterPolicy clusterPolicy = ProvisionalFaceClusterPolicies.InitialDbscan;
-            ProvisionalFaceClusterRun run = await clusterRepository.StartAsync(
-                modelId,
-                modelHash,
-                clusterPolicy,
-                includeUnknown: false,
-                requestedBy: "cluster-advisory:test",
-                requestedAtUtc: now.AddMinutes(1));
-            IReadOnlyList<ProvisionalFaceClusterInputFace> snapshot =
-                await clusterRepository.ReadInputSnapshotAsync(run);
-            ProvisionalFaceClusterComputation computation = await new ProvisionalFaceDbscanClusterer()
-                .ComputeAsync(snapshot, clusterPolicy);
-            Assert.True(await clusterRepository.CompleteAsync(run, computation, now.AddMinutes(2)));
-            string clusterKey = Assert.Single(
-                await clusterRepository.ListCurrentGroupsAsync(
-                    modelId,
-                    modelHash,
-                    clusterPolicy.Version,
-                    includeUnknown: false,
-                    maximumGroups: 10)).DerivedClusterKey;
-
-            Guid alice = Guid.Parse("00000000-0000-0000-0000-000000000101");
-            Guid bob = Guid.Parse("00000000-0000-0000-0000-000000000102");
-            await SeedSuggestionsAsync(
-                testBuilder.ConnectionString,
-                faces,
-                alice,
-                bob,
+            await SeedFaceAsync(
+                lease.ConnectionString,
+                revisionIds[index],
+                faces[index],
+                index,
+                [1f, 0f],
                 modelIdValue,
                 modelHashValue,
-                otherModelHashValue,
-                now.AddMinutes(3));
+                now.AddSeconds(index));
+        }
 
-            PostgresIdentitySuggestionPolicyRepository identityPolicies = new(database);
-            PostgresProvisionalFaceClusterKnownPersonAdvisoryRepository repository = new(
-                database,
-                identityPolicies,
-                new FixedTimeProvider(now.AddMinutes(4)));
-
-            ProvisionalFaceClusterKnownPersonAdvisory advisory = Assert.IsType<ProvisionalFaceClusterKnownPersonAdvisory>(
-                await repository.GetCurrentAsync(
-                    modelId,
-                    modelHash,
-                    clusterPolicy.Version,
-                    includeUnknown: false,
-                    clusterKey));
-
-            Assert.Equal(ProvisionalFaceClusterKnownPersonAdvisoryStatuses.Strong, advisory.Status);
-            Assert.Equal(PersonId.From(alice), advisory.Candidate!.PersonId);
-            Assert.Equal(3, advisory.Candidate.SupportCount);
-            Assert.Equal(4, advisory.IndependentMemberCount);
-            Assert.Equal(4, advisory.RankedEvidenceCount);
-            Assert.Equal(3, advisory.QualifyingEvidenceCount);
-            Assert.Equal(clusterPolicy.Version, advisory.ClusterPolicyVersion);
-            Assert.Equal(modelHash, advisory.ModelHash);
-            Assert.Equal(ProvisionalFaceClusterKnownPersonAdvisoryPolicy.Initial.Version, advisory.AdvisoryPolicyVersion);
-            Assert.False(advisory.CanonicalAssignmentAllowed);
-
-            Assert.Null(await repository.GetCurrentAsync(
+        PostgresProvisionalFaceClusterRepository clusterRepository = new(database);
+        ProvisionalFaceClusterPolicy clusterPolicy = ProvisionalFaceClusterPolicies.InitialDbscan;
+        ProvisionalFaceClusterRun run = await clusterRepository.StartAsync(
+            modelId,
+            modelHash,
+            clusterPolicy,
+            includeUnknown: false,
+            requestedBy: "cluster-advisory:test",
+            requestedAtUtc: now.AddMinutes(1));
+        IReadOnlyList<ProvisionalFaceClusterInputFace> snapshot =
+            await clusterRepository.ReadInputSnapshotAsync(run);
+        ProvisionalFaceClusterComputation computation = await new ProvisionalFaceDbscanClusterer()
+            .ComputeAsync(snapshot, clusterPolicy);
+        Assert.True(await clusterRepository.CompleteAsync(run, computation, now.AddMinutes(2)));
+        string clusterKey = Assert.Single(
+            await clusterRepository.ListCurrentGroupsAsync(
                 modelId,
                 modelHash,
-                "different-cluster-policy",
+                clusterPolicy.Version,
                 includeUnknown: false,
-                clusterKey));
-            Assert.Null(await repository.GetCurrentAsync(
+                maximumGroups: 10)).DerivedClusterKey;
+
+        Guid alice = Guid.Parse("00000000-0000-0000-0000-000000000101");
+        Guid bob = Guid.Parse("00000000-0000-0000-0000-000000000102");
+        await SeedSuggestionsAsync(
+            lease.ConnectionString,
+            faces,
+            alice,
+            bob,
+            modelIdValue,
+            modelHashValue,
+            otherModelHashValue,
+            now.AddMinutes(3));
+
+        PostgresIdentitySuggestionPolicyRepository identityPolicies = new(database);
+        PostgresProvisionalFaceClusterKnownPersonAdvisoryRepository repository = new(
+            database,
+            identityPolicies,
+            new FixedTimeProvider(now.AddMinutes(4)));
+
+        ProvisionalFaceClusterKnownPersonAdvisory advisory = Assert.IsType<ProvisionalFaceClusterKnownPersonAdvisory>(
+            await repository.GetCurrentAsync(
                 modelId,
-                new Sha256Digest(otherModelHashValue),
+                modelHash,
                 clusterPolicy.Version,
                 includeUnknown: false,
                 clusterKey));
-        }
-        finally
-        {
-            await using (NpgsqlCommand terminateConnections = adminConnection.CreateCommand())
-            {
-                terminateConnections.CommandText =
-                    """
-                    SELECT pg_terminate_backend(pid)
-                    FROM pg_stat_activity
-                    WHERE datname = @database_name
-                      AND pid <> pg_backend_pid();
-                    """;
-                terminateConnections.Parameters.AddWithValue("database_name", databaseName);
-                await terminateConnections.ExecuteNonQueryAsync();
-            }
 
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText = $"DROP DATABASE IF EXISTS {quotedDatabaseName};";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        Assert.Equal(ProvisionalFaceClusterKnownPersonAdvisoryStatuses.Strong, advisory.Status);
+        Assert.Equal(PersonId.From(alice), advisory.Candidate!.PersonId);
+        Assert.Equal(3, advisory.Candidate.SupportCount);
+        Assert.Equal(4, advisory.IndependentMemberCount);
+        Assert.Equal(4, advisory.RankedEvidenceCount);
+        Assert.Equal(3, advisory.QualifyingEvidenceCount);
+        Assert.Equal(clusterPolicy.Version, advisory.ClusterPolicyVersion);
+        Assert.Equal(modelHash, advisory.ModelHash);
+        Assert.Equal(ProvisionalFaceClusterKnownPersonAdvisoryPolicy.Initial.Version, advisory.AdvisoryPolicyVersion);
+        Assert.False(advisory.CanonicalAssignmentAllowed);
+
+        Assert.Null(await repository.GetCurrentAsync(
+            modelId,
+            modelHash,
+            "different-cluster-policy",
+            includeUnknown: false,
+            clusterKey));
+        Assert.Null(await repository.GetCurrentAsync(
+            modelId,
+            new Sha256Digest(otherModelHashValue),
+            clusterPolicy.Version,
+            includeUnknown: false,
+            clusterKey));
     }
 
     private static async Task<Guid> SeedRevisionAsync(
@@ -316,13 +274,6 @@ public sealed class PostgresProvisionalFaceClusterKnownPersonAdvisoryRepositoryT
         await command.ExecuteNonQueryAsync();
     }
 
-    private static string QuoteIdentifier(string identifier)
-    {
-        const char quote = (char)34;
-        string quoteString = quote.ToString();
-        string escaped = identifier.Replace(quoteString, quoteString + quoteString, StringComparison.Ordinal);
-        return quoteString + escaped + quoteString;
-    }
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
