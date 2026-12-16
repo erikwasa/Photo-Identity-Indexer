@@ -121,9 +121,10 @@ public sealed class PostgresTestDatabaseLease : IDisposable, IAsyncDisposable
 
     public string ConnectionString { get; }
 
-    public static PostgresTestDatabaseLease Create()
+    public static PostgresTestDatabaseLease Create() => Create(GetRequiredAdminConnectionString());
+
+    internal static PostgresTestDatabaseLease Create(string adminConnectionString)
     {
-        string adminConnectionString = GetRequiredAdminConnectionString();
         string databaseName = $"photoidentity_test_{Guid.NewGuid():N}";
         CreateDatabase(adminConnectionString, databaseName);
 
