@@ -81,16 +81,22 @@ public sealed class VideoDerivativeRecoveryJanitor(PostgresCatalogueDatabase dat
         // Discover the entire bounded top-level candidate set BEFORE any
         // filesystem mutation. Exceeding an operator limit must not cause
         // a partial apply, where earlier files have already been removed.
-        int examinedEntries = 0;
+        // Registered proxies and their job folders are exempt from both limits,
+        // so cache size alone never blocks recovery. They are still inspected below.
+        Dictionary<Guid, string> registeredPaths =
+            await LoadRegisteredPathsAsync(connection, transaction, token);
+        int examinedEntries = 0, unregisteredFiles = 0;
         List<(string File, Guid JobId)> candidates = [];
         foreach (string jobDir in Directory.EnumerateFileSystemEntries(derivativeRoot))
         {
             token.ThrowIfCancellationRequested();
-            if (++examinedEntries > 256)
-                throw new InvalidOperationException("Too many private derivative entries.");
-            if (!Directory.Exists(jobDir) ||
-                (File.GetAttributes(jobDir) & FileAttributes.ReparsePoint) != 0 ||
-                !TryOpaqueGuid(Path.GetFileName(jobDir), out Guid jobId))
+            bool opaqueName = TryOpaqueGuid(Path.GetFileName(jobDir), out Guid jobId);
+            string? registeredPath = opaqueName ? registeredPaths.GetValueOrDefault(jobId) : null;
+            if (registeredPath is null && ++examinedEntries > 256)
+                throw new InvalidOperationException(
+                    "Too many unregistered derivative entries; nothing was deleted.");
+            if (!opaqueName || !Directory.Exists(jobDir) ||
+                (File.GetAttributes(jobDir) & FileAttributes.ReparsePoint) != 0)
             {
                 refused++;
                 continue;
@@ -99,7 +105,11 @@ public sealed class VideoDerivativeRecoveryJanitor(PostgresCatalogueDatabase dat
             foreach (string file in Directory.EnumerateFileSystemEntries(jobDir))
             {
                 token.ThrowIfCancellationRequested();
-                if (++examinedEntries > 256 || ++considered > maximumFiles)
+                considered++;
+                bool isRegistered = registeredPath is not null &&
+                    registeredPath == RelativePath(jobId, Path.GetFileName(file));
+                if (!isRegistered &&
+                    (++examinedEntries > 256 || ++unregisteredFiles > maximumFiles))
                     throw new InvalidOperationException(
                         "Derivative scan budget exceeded; nothing was deleted.");
                 candidates.Add((file, jobId));
@@ -120,8 +130,7 @@ public sealed class VideoDerivativeRecoveryJanitor(PostgresCatalogueDatabase dat
                 continue;
             }
 
-            string relative = "video-derivatives/" +
-                jobId.ToString("N") + "/" + filename;
+            string relative = RelativePath(jobId, filename);
             if (!VideoDerivativeArtifactPath.IsCanonical(relative, jobId, leaseToken) ||
                 File.GetLastWriteTimeUtc(file) > cutoff)
             {
@@ -153,6 +162,23 @@ public sealed class VideoDerivativeRecoveryJanitor(PostgresCatalogueDatabase dat
         await transaction.CommitAsync(token);
         return new(considered, eligible, deleted, protectedCount, refused,
             invalidatedRegistered, !apply);
+    }
+
+    private static string RelativePath(Guid jobId, string filename) =>
+        "video-derivatives/" + jobId.ToString("N") + "/" + filename;
+
+    private static async Task<Dictionary<Guid, string>> LoadRegisteredPathsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken token)
+    {
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText =
+            "SELECT job_id, artifact_relative_path FROM video_published_derivatives;";
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
+        Dictionary<Guid, string> paths = [];
+        while (await reader.ReadAsync(token))
+            paths.Add(reader.GetGuid(0), reader.GetString(1));
+        return paths;
     }
 
     private static async Task<(bool Known, string Status, bool Registered, bool Current)>

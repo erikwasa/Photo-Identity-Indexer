@@ -119,8 +119,9 @@ It keeps every registered proxy and refuses files it doesn't recognise.
 Invoke-PhotoCli video derivatives recover --cache-root $cache @db
 ```
 
-The limit is 64 files (`--max-files`, default 32) and it counts every proxy in the cache, registered ones too. A cache
-with more files than that makes the command stop without deleting anything.
+One run handles at most 64 unregistered files (`--max-files`, default 32). Registered proxies don't count, so the cache can
+hold any number of them. Every other file counts, also recent ones and files it refuses. If there are more than the limit,
+or more than 256 unregistered files and folders in total, the command stops without deleting anything.
 
 ## Temporary files
 

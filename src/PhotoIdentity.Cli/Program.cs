@@ -350,7 +350,10 @@ public static class Program
                                         (dry-run default; requires v36, disabled+paused
                                          video lane, zero running jobs; deletes only aged,
                                          unregistered opaque private output files;
-                                         preserves every registered derivative)
+                                         preserves every registered derivative;
+                                         registered files don't count toward
+                                         --max-files; more unregistered files than
+                                         that stops the run and deletes nothing)
 
               video frames scratch-recover --scratch-root ABS_OWNED_OS_TEMP_DIRECTORY
                                            [--minimum-age-hours 6..720]
