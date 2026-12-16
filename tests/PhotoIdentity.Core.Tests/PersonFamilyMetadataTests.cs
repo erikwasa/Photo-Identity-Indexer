@@ -56,15 +56,15 @@ public sealed class PersonFamilyMetadataTests
     public void Smart_collection_family_criteria_validate_requested_ranges_and_kinds()
     {
         PersonId person = PersonId.New();
-        _ = new PhotoIdentity.Core.Collections.SmartCollectionAgeCriterion(person, 2, 6);
-        PhotoIdentity.Core.Collections.SmartCollectionRelationshipCriterion relationships = new(
+        _ = new PhotoIdentity.Collections.SmartCollectionAgeCriterion(person, 2, 6);
+        PhotoIdentity.Collections.SmartCollectionRelationshipCriterion relationships = new(
             person,
             ["child", "spouse", "cousin"]);
 
         Assert.Contains("cousin", relationships.Kinds);
         Assert.Throws<ArgumentException>(() =>
-            new PhotoIdentity.Core.Collections.SmartCollectionAgeCriterion(person, 7, 6));
+            new PhotoIdentity.Collections.SmartCollectionAgeCriterion(person, 7, 6));
         Assert.Throws<ArgumentException>(() =>
-            new PhotoIdentity.Core.Collections.SmartCollectionRelationshipCriterion(person, []));
+            new PhotoIdentity.Collections.SmartCollectionRelationshipCriterion(person, []));
     }
 }

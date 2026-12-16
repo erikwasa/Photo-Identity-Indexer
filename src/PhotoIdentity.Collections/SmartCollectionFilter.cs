@@ -4,7 +4,7 @@ using PhotoIdentity.Core.People;
 using PhotoIdentity.Core.Places;
 using PhotoIdentity.Core.Tags;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 public static class SmartCollectionMatchModes
 {

@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
+    <ProjectReference Include="../../src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
   </ItemGroup>
 </Project>

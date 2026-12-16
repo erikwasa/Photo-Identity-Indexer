@@ -1,6 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
 using Xunit;

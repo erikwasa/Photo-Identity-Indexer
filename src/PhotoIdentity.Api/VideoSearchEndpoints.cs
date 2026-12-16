@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
 

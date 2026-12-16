@@ -1,6 +1,6 @@
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Collections;
 
 public sealed record PhotoListCollectionCaptureTime(
     AssetRevisionId RevisionId,

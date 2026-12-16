@@ -47,9 +47,9 @@ public sealed class ReviewProxyTests
         byte[] increasing = EncodeGradient(reverse: false);
         byte[] decreasing = EncodeGradient(reverse: true);
 
-        PhotoIdentity.Core.Collections.PhotoPerceptualHash64 first = calculator.Compute(increasing);
-        PhotoIdentity.Core.Collections.PhotoPerceptualHash64 replay = calculator.Compute(increasing);
-        PhotoIdentity.Core.Collections.PhotoPerceptualHash64 opposite = calculator.Compute(decreasing);
+        PhotoIdentity.Collections.PhotoPerceptualHash64 first = calculator.Compute(increasing);
+        PhotoIdentity.Collections.PhotoPerceptualHash64 replay = calculator.Compute(increasing);
+        PhotoIdentity.Collections.PhotoPerceptualHash64 opposite = calculator.Compute(decreasing);
 
         Assert.Equal(first, replay);
         Assert.True(first.HammingDistance(opposite) >= 60);
