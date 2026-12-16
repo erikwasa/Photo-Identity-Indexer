@@ -5,10 +5,12 @@ using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresPhotoSearchRepositoryTests
 {
     private const string ProfileId = "jpeg-1600-q78";
@@ -20,246 +22,208 @@ public sealed class PostgresPhotoSearchRepositoryTests
     [Fact]
     public async Task Semantic_evidence_and_latest_displayable_captions_remain_versioned_and_searchable()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_search_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        AssetRevisionId first = AssetRevisionId.New();
+        AssetRevisionId second = AssetRevisionId.New();
+        DateTimeOffset now = new(2026, 9, 25, 12, 0, 0, TimeSpan.Zero);
+        AssetRevisionId videoRevision = await SeedAsync(database, first, second, now);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        PostgresPhotoCaptionRepository captions = new(database);
+        await captions.SaveAsync(Caption(
+            first,
+            "sv",
+            "safe-v1",
+            "Barn leker i en park.",
+            [],
+            now));
+        await captions.SaveAsync(Caption(
+            first,
+            "sv",
+            "blocked-v2",
+            "Barn leker i en park.",
+            ["unsafe-claim"],
+            now.AddMinutes(1)));
+        await captions.SaveAsync(Caption(
+            second,
+            "sv",
+            "safe-v1",
+            "En bil står på vägen.",
+            [],
+            now));
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+        PostgresPhotoSearchRepository search = new(database);
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        IReadOnlyList<AssetRevisionId> candidates = await search.GetEmbeddingCandidatesAsync(
+            ProfileId,
+            ModelId,
+            ModelSha,
+            PreprocessingVersion,
+            Encoding,
+            10);
+        Assert.Equal(2, candidates.Count);
+        Assert.Contains(first, candidates);
+        Assert.Contains(second, candidates);
 
-            AssetRevisionId first = AssetRevisionId.New();
-            AssetRevisionId second = AssetRevisionId.New();
-            DateTimeOffset now = new(2026, 9, 25, 12, 0, 0, TimeSpan.Zero);
-            AssetRevisionId videoRevision = await SeedAsync(database, first, second, now);
+        PhotoEmbeddingEvidence evidence = new(
+            first,
+            ModelId,
+            ModelSha,
+            PreprocessingVersion,
+            [1f, 0f]);
+        await search.SaveEmbeddingAsync(evidence, 12.5, now);
 
-            PostgresPhotoCaptionRepository captions = new(database);
-            await captions.SaveAsync(Caption(
-                first,
-                "sv",
-                "safe-v1",
-                "Barn leker i en park.",
-                [],
-                now));
-            await captions.SaveAsync(Caption(
-                first,
-                "sv",
-                "blocked-v2",
-                "Barn leker i en park.",
-                ["unsafe-claim"],
-                now.AddMinutes(1)));
-            await captions.SaveAsync(Caption(
-                second,
-                "sv",
-                "safe-v1",
-                "En bil står på vägen.",
-                [],
-                now));
-
-            PostgresPhotoSearchRepository search = new(database);
-
-            IReadOnlyList<AssetRevisionId> candidates = await search.GetEmbeddingCandidatesAsync(
-                ProfileId,
-                ModelId,
-                ModelSha,
-                PreprocessingVersion,
-                Encoding,
-                10);
-            Assert.Equal(2, candidates.Count);
-            Assert.Contains(first, candidates);
-            Assert.Contains(second, candidates);
-
-            PhotoEmbeddingEvidence evidence = new(
-                first,
-                ModelId,
-                ModelSha,
-                PreprocessingVersion,
-                [1f, 0f]);
-            await search.SaveEmbeddingAsync(evidence, 12.5, now);
-
-            IReadOnlyList<PhotoSearchEmbeddingRecord> persisted =
-                await search.GetCurrentEmbeddingsAsync(
-                    ModelId,
-                    ModelSha,
-                    PreprocessingVersion,
-                    Encoding);
-            PhotoSearchEmbeddingRecord stored = Assert.Single(persisted);
-            Assert.Equal(first, stored.Evidence.RevisionId);
-            Assert.Equal([1f, 0f], stored.Evidence.Values);
-            Assert.Equal(12.5, stored.GenerationMilliseconds);
-
-            IReadOnlyList<AssetRevisionId> remaining = await search.GetEmbeddingCandidatesAsync(
-                ProfileId,
-                ModelId,
-                ModelSha,
-                PreprocessingVersion,
-                Encoding,
-                10);
-            Assert.Equal([second], remaining);
-
-            Assert.Empty(await search.SearchCaptionsAsync("barn", 10));
-            PhotoSearchCaptionHit car = Assert.Single(await search.SearchCaptionsAsync("bil", 10));
-            Assert.Equal(second, car.RevisionId);
-            Assert.Equal("sv", car.Language);
-
-            Assert.Empty(await search.SearchCaptionsAsync(
-                "bil",
-                10,
-                new HashSet<AssetRevisionId> { first }));
-            PhotoSearchCaptionHit scopedCar = Assert.Single(await search.SearchCaptionsAsync(
-                "bil",
-                10,
-                new HashSet<AssetRevisionId> { second }));
-            Assert.Equal(second, scopedCar.RevisionId);
-            Assert.Empty(await search.SearchCaptionsAsync(
-                "bil",
-                10,
-                new HashSet<AssetRevisionId>()));
-
-            PhotoSearchCatalogueStatistics catalogue = await search.GetCatalogueStatisticsAsync();
-            Assert.Equal(2, catalogue.CurrentPhotoCount);
-            Assert.Equal(1, catalogue.DisplayableCaptionCount);
-
-            PhotoSearchStorageStatistics statistics = await search.GetStatisticsAsync(
+        IReadOnlyList<PhotoSearchEmbeddingRecord> persisted =
+            await search.GetCurrentEmbeddingsAsync(
                 ModelId,
                 ModelSha,
                 PreprocessingVersion,
                 Encoding);
-            Assert.Equal(2, statistics.CurrentPhotoCount);
-            Assert.Equal(1, statistics.EmbeddingCount);
-            Assert.Equal(1, statistics.DisplayableCaptionCount);
-            Assert.Equal(2, statistics.EmbeddingDimensions);
-            Assert.Equal(8, statistics.RawEmbeddingBytes);
-            Assert.Equal(12.5, statistics.AverageEmbeddingGenerationMilliseconds);
+        PhotoSearchEmbeddingRecord stored = Assert.Single(persisted);
+        Assert.Equal(first, stored.Evidence.RevisionId);
+        Assert.Equal([1f, 0f], stored.Evidence.Values);
+        Assert.Equal(12.5, stored.GenerationMilliseconds);
 
-            // WI-0191: coexistence regression. Snapshot real photo search
-            // ranks, counts and saved photo collection ordering, publish
-            // independent video FrameEvidence, and compare exactly again.
-            var photoCollections = new PostgresPhotoListCollectionRepository(
-                database, TimeProvider.System);
-            PhotoListCollectionDefinition photoCollection =
-                await photoCollections.CreateAsync(
-                    "Stable photo selection", [second, first]);
-            PhotoListCollectionSlideshowSnapshot photoSnapshotBefore =
-                Assert.IsType<PhotoListCollectionSlideshowSnapshot>(
-                    await photoCollections.CreateSlideshowSnapshotAsync(photoCollection.Id));
+        IReadOnlyList<AssetRevisionId> remaining = await search.GetEmbeddingCandidatesAsync(
+            ProfileId,
+            ModelId,
+            ModelSha,
+            PreprocessingVersion,
+            Encoding,
+            10);
+        Assert.Equal([second], remaining);
 
-            async Task<PhotoSearchRankedHit[]> PhotoResultsAsync()
-            {
-                IReadOnlyList<PhotoSearchEmbeddingRecord> records =
-                    await search.GetCurrentEmbeddingsAsync(
-                        ModelId, ModelSha, PreprocessingVersion, Encoding);
-                IReadOnlyList<PhotoSearchSemanticHit> semantic = PhotoSearchSemanticRanker.Find(
-                    records.ToDictionary(item => item.Evidence.RevisionId,
-                        item => item.Evidence),
-                    [1f, 0f], 10);
-                IReadOnlyList<PhotoSearchCaptionHit> caption =
-                    await search.SearchCaptionsAsync("bil", 10);
-                return PhotoSearchRanker.Fuse(semantic, caption, "combined", 10).ToArray();
-            }
+        Assert.Empty(await search.SearchCaptionsAsync("barn", 10));
+        PhotoSearchCaptionHit car = Assert.Single(await search.SearchCaptionsAsync("bil", 10));
+        Assert.Equal(second, car.RevisionId);
+        Assert.Equal("sv", car.Language);
 
-            PhotoSearchRankedHit[] before = await PhotoResultsAsync();
-            PhotoSearchCatalogueStatistics photoCountsBefore =
-                await search.GetCatalogueStatisticsAsync();
-            PhotoSearchStorageStatistics photoStatsBefore =
-                await search.GetStatisticsAsync(
-                    ModelId, ModelSha, PreprocessingVersion, Encoding);
+        Assert.Empty(await search.SearchCaptionsAsync(
+            "bil",
+            10,
+            new HashSet<AssetRevisionId> { first }));
+        PhotoSearchCaptionHit scopedCar = Assert.Single(await search.SearchCaptionsAsync(
+            "bil",
+            10,
+            new HashSet<AssetRevisionId> { second }));
+        Assert.Equal(second, scopedCar.RevisionId);
+        Assert.Empty(await search.SearchCaptionsAsync(
+            "bil",
+            10,
+            new HashSet<AssetRevisionId>()));
 
-            VideoFrameSamplingPlan videoPlan = VideoFrameSamplingPlanner.Plan(
-                new VideoFrameSamplingRequest(8m, MaximumFrames: 2));
-            var videoBudget = new VideoProcessingBudget(
-                Enabled: true, Paused: false, MaximumConcurrentJobs: 1,
-                MaximumSourceBytes: 5000, MaximumTemporaryBytes: 30000,
-                MaximumExtractedFrames: 4);
-            var videoCandidate = new VideoProcessingCandidate(
-                true, false, true, true, 4000, 16000, 2);
-            var jobs = new PostgresVideoProcessingJobRepository(database);
-            Guid job = await jobs.EnqueueAsync(
-                new VideoDerivativeJobIdentity(
-                    videoRevision, VideoDerivativeKind.FrameEvidence,
-                    videoPlan.PolicyVersion, "wi0190-sdr-frame-jpeg-v1",
-                    new string('c', 64)),
-                videoBudget, videoCandidate);
-            VideoProcessingJobLease lease = Assert.IsType<VideoProcessingJobLease>(
-                await jobs.TryClaimNextAsync(videoBudget));
-            var provenance = new VideoFrameEvidenceProvenance(
-                videoRevision, videoPlan.PolicyVersion, "wi0190-sdr-frame-jpeg-v1",
-                ModelId, ModelSha, PreprocessingVersion)
-            {
-                CaptionModelId = "synthetic-caption-model",
-                CaptionModelSha256 = new string('d', 64),
-                CaptionPromptVersion = "synthetic-caption-prompt-v1"
-            };
-            var videoEvidence = new VideoFrameEvidenceBatch(
-                provenance,
-                videoPlan.Samples.Select((frame, index) => new VideoFrameEvidenceItem(
-                    frame.TimestampMilliseconds, frame.SceneIndex,
-                    index == 0 ? "A car parked in the street." : "Children playing near a car.",
-                    [0.2f, 0.8f])).ToArray());
-            Assert.True(await new PostgresVideoFrameEvidenceRepository(database)
-                .TryPublishAsync(lease, videoPlan, videoEvidence));
-            Assert.Equal("succeeded", (await jobs.GetAsync(job))?.Status);
-            Assert.Equal(videoRevision.Value,
-                Assert.Single(await new PostgresVideoSearchRepository(database)
-                    .ReadCurrentAsync()).RevisionId);
+        PhotoSearchCatalogueStatistics catalogue = await search.GetCatalogueStatisticsAsync();
+        Assert.Equal(2, catalogue.CurrentPhotoCount);
+        Assert.Equal(1, catalogue.DisplayableCaptionCount);
 
-            PhotoSearchRankedHit[] after = await PhotoResultsAsync();
-            Assert.Equal(
-                before.Select(item => (item.RevisionId, item.CombinedScore,
-                    item.SemanticScore, item.CaptionScore, item.CaptionLanguage,
-                    item.Caption)).ToArray(),
-                after.Select(item => (item.RevisionId, item.CombinedScore,
-                    item.SemanticScore, item.CaptionScore, item.CaptionLanguage,
-                    item.Caption)).ToArray());
-            Assert.DoesNotContain(after, item => item.RevisionId == videoRevision);
-            Assert.Equal(photoCountsBefore, await search.GetCatalogueStatisticsAsync());
-            Assert.Equal(photoStatsBefore, await search.GetStatisticsAsync(
-                ModelId, ModelSha, PreprocessingVersion, Encoding));
-            PhotoListCollectionSlideshowSnapshot photoSnapshotAfter =
-                Assert.IsType<PhotoListCollectionSlideshowSnapshot>(
-                    await photoCollections.CreateSlideshowSnapshotAsync(photoCollection.Id));
-            Assert.Equal(photoSnapshotBefore.RevisionIds, photoSnapshotAfter.RevisionIds);
-            await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(() =>
-                photoCollections.UpdateAsync(
-                    photoCollection.Id, photoCollection.Name, [first, videoRevision]));
-            Assert.Equal([second, first],
-                (await photoCollections.CreateSlideshowSnapshotAsync(photoCollection.Id))!
-                    .RevisionIds);
+        PhotoSearchStorageStatistics statistics = await search.GetStatisticsAsync(
+            ModelId,
+            ModelSha,
+            PreprocessingVersion,
+            Encoding);
+        Assert.Equal(2, statistics.CurrentPhotoCount);
+        Assert.Equal(1, statistics.EmbeddingCount);
+        Assert.Equal(1, statistics.DisplayableCaptionCount);
+        Assert.Equal(2, statistics.EmbeddingDimensions);
+        Assert.Equal(8, statistics.RawEmbeddingBytes);
+        Assert.Equal(12.5, statistics.AverageEmbeddingGenerationMilliseconds);
 
-        }
-        finally
+        // WI-0191: coexistence regression. Snapshot real photo search
+        // ranks, counts and saved photo collection ordering, publish
+        // independent video FrameEvidence, and compare exactly again.
+        var photoCollections = new PostgresPhotoListCollectionRepository(
+            database, TimeProvider.System);
+        PhotoListCollectionDefinition photoCollection =
+            await photoCollections.CreateAsync(
+                "Stable photo selection", [second, first]);
+        PhotoListCollectionSlideshowSnapshot photoSnapshotBefore =
+            Assert.IsType<PhotoListCollectionSlideshowSnapshot>(
+                await photoCollections.CreateSlideshowSnapshotAsync(photoCollection.Id));
+
+        async Task<PhotoSearchRankedHit[]> PhotoResultsAsync()
         {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
+            IReadOnlyList<PhotoSearchEmbeddingRecord> records =
+                await search.GetCurrentEmbeddingsAsync(
+                    ModelId, ModelSha, PreprocessingVersion, Encoding);
+            IReadOnlyList<PhotoSearchSemanticHit> semantic = PhotoSearchSemanticRanker.Find(
+                records.ToDictionary(item => item.Evidence.RevisionId,
+                    item => item.Evidence),
+                [1f, 0f], 10);
+            IReadOnlyList<PhotoSearchCaptionHit> caption =
+                await search.SearchCaptionsAsync("bil", 10);
+            return PhotoSearchRanker.Fuse(semantic, caption, "combined", 10).ToArray();
         }
+
+        PhotoSearchRankedHit[] before = await PhotoResultsAsync();
+        PhotoSearchCatalogueStatistics photoCountsBefore =
+            await search.GetCatalogueStatisticsAsync();
+        PhotoSearchStorageStatistics photoStatsBefore =
+            await search.GetStatisticsAsync(
+                ModelId, ModelSha, PreprocessingVersion, Encoding);
+
+        VideoFrameSamplingPlan videoPlan = VideoFrameSamplingPlanner.Plan(
+            new VideoFrameSamplingRequest(8m, MaximumFrames: 2));
+        var videoBudget = new VideoProcessingBudget(
+            Enabled: true, Paused: false, MaximumConcurrentJobs: 1,
+            MaximumSourceBytes: 5000, MaximumTemporaryBytes: 30000,
+            MaximumExtractedFrames: 4);
+        var videoCandidate = new VideoProcessingCandidate(
+            true, false, true, true, 4000, 16000, 2);
+        var jobs = new PostgresVideoProcessingJobRepository(database);
+        Guid job = await jobs.EnqueueAsync(
+            new VideoDerivativeJobIdentity(
+                videoRevision, VideoDerivativeKind.FrameEvidence,
+                videoPlan.PolicyVersion, "wi0190-sdr-frame-jpeg-v1",
+                new string('c', 64)),
+            videoBudget, videoCandidate);
+        VideoProcessingJobLease lease = Assert.IsType<VideoProcessingJobLease>(
+            await jobs.TryClaimNextAsync(videoBudget));
+        var provenance = new VideoFrameEvidenceProvenance(
+            videoRevision, videoPlan.PolicyVersion, "wi0190-sdr-frame-jpeg-v1",
+            ModelId, ModelSha, PreprocessingVersion)
+        {
+            CaptionModelId = "synthetic-caption-model",
+            CaptionModelSha256 = new string('d', 64),
+            CaptionPromptVersion = "synthetic-caption-prompt-v1"
+        };
+        var videoEvidence = new VideoFrameEvidenceBatch(
+            provenance,
+            videoPlan.Samples.Select((frame, index) => new VideoFrameEvidenceItem(
+                frame.TimestampMilliseconds, frame.SceneIndex,
+                index == 0 ? "A car parked in the street." : "Children playing near a car.",
+                [0.2f, 0.8f])).ToArray());
+        Assert.True(await new PostgresVideoFrameEvidenceRepository(database)
+            .TryPublishAsync(lease, videoPlan, videoEvidence));
+        Assert.Equal("succeeded", (await jobs.GetAsync(job))?.Status);
+        Assert.Equal(videoRevision.Value,
+            Assert.Single(await new PostgresVideoSearchRepository(database)
+                .ReadCurrentAsync()).RevisionId);
+
+        PhotoSearchRankedHit[] after = await PhotoResultsAsync();
+        Assert.Equal(
+            before.Select(item => (item.RevisionId, item.CombinedScore,
+                item.SemanticScore, item.CaptionScore, item.CaptionLanguage,
+                item.Caption)).ToArray(),
+            after.Select(item => (item.RevisionId, item.CombinedScore,
+                item.SemanticScore, item.CaptionScore, item.CaptionLanguage,
+                item.Caption)).ToArray());
+        Assert.DoesNotContain(after, item => item.RevisionId == videoRevision);
+        Assert.Equal(photoCountsBefore, await search.GetCatalogueStatisticsAsync());
+        Assert.Equal(photoStatsBefore, await search.GetStatisticsAsync(
+            ModelId, ModelSha, PreprocessingVersion, Encoding));
+        PhotoListCollectionSlideshowSnapshot photoSnapshotAfter =
+            Assert.IsType<PhotoListCollectionSlideshowSnapshot>(
+                await photoCollections.CreateSlideshowSnapshotAsync(photoCollection.Id));
+        Assert.Equal(photoSnapshotBefore.RevisionIds, photoSnapshotAfter.RevisionIds);
+        await Assert.ThrowsAsync<PhotoListCollectionRevisionUnavailableException>(() =>
+            photoCollections.UpdateAsync(
+                photoCollection.Id, photoCollection.Name, [first, videoRevision]));
+        Assert.Equal([second, first],
+            (await photoCollections.CreateSlideshowSnapshotAsync(photoCollection.Id))!
+                .RevisionIds);
     }
 
     private static PhotoGeneratedCaption Caption(
@@ -378,7 +342,4 @@ public sealed class PostgresPhotoSearchRepositoryTests
         await command.ExecuteNonQueryAsync();
         return AssetRevisionId.From(videoRevision);
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

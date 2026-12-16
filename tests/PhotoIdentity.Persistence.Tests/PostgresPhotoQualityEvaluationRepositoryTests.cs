@@ -2,10 +2,12 @@ using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresPhotoQualityEvaluationRepositoryTests
 {
     private const string ProfileId = "jpeg-1600-q78";
@@ -13,79 +15,43 @@ public sealed class PostgresPhotoQualityEvaluationRepositoryTests
     [Fact]
     public async Task Benchmark_population_reads_current_photo_metadata_and_excludes_video_rows()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_quality_benchmark_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        AssetRevisionId first = AssetRevisionId.New();
+        AssetRevisionId second = AssetRevisionId.New();
+        AssetRevisionId video = AssetRevisionId.New();
+        await SeedAsync(database, first, second, video);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        PostgresPhotoQualityEvaluationRepository repository = new(database);
+        IReadOnlyList<PhotoQualityBenchmarkPopulationRow> population =
+            await repository.ReadCurrentProxyPopulationAsync(ProfileId);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        Assert.Equal(2, population.Count);
+        PhotoQualityBenchmarkPopulationRow enriched =
+            Assert.Single(population, row => row.AssetRevisionId == first);
+        Assert.Equal("2020/01/first.jpg", enriched.SourceKey);
+        Assert.Equal("image/jpeg", enriched.MediaType);
+        Assert.Equal(4000, enriched.Width);
+        Assert.Equal(3000, enriched.Height);
+        Assert.Equal(new DateTime(2020, 1, 2, 12, 30, 0), enriched.TakenAtLocal);
+        Assert.Equal("Example", enriched.CameraMake);
+        Assert.Equal("Camera 1", enriched.CameraModel);
+        Assert.Equal(1, enriched.FaceCount);
+        Assert.Equal("review-proxies/first.jpg", enriched.Proxy.RelativePath);
 
-            AssetRevisionId first = AssetRevisionId.New();
-            AssetRevisionId second = AssetRevisionId.New();
-            AssetRevisionId video = AssetRevisionId.New();
-            await SeedAsync(database, first, second, video);
+        PhotoQualityBenchmarkPopulationRow plain =
+            Assert.Single(population, row => row.AssetRevisionId == second);
+        Assert.Null(plain.TakenAtLocal);
+        Assert.Null(plain.CameraModel);
+        Assert.Equal(0, plain.FaceCount);
 
-            PostgresPhotoQualityEvaluationRepository repository = new(database);
-            IReadOnlyList<PhotoQualityBenchmarkPopulationRow> population =
-                await repository.ReadCurrentProxyPopulationAsync(ProfileId);
-
-            Assert.Equal(2, population.Count);
-            PhotoQualityBenchmarkPopulationRow enriched =
-                Assert.Single(population, row => row.AssetRevisionId == first);
-            Assert.Equal("2020/01/first.jpg", enriched.SourceKey);
-            Assert.Equal("image/jpeg", enriched.MediaType);
-            Assert.Equal(4000, enriched.Width);
-            Assert.Equal(3000, enriched.Height);
-            Assert.Equal(new DateTime(2020, 1, 2, 12, 30, 0), enriched.TakenAtLocal);
-            Assert.Equal("Example", enriched.CameraMake);
-            Assert.Equal("Camera 1", enriched.CameraModel);
-            Assert.Equal(1, enriched.FaceCount);
-            Assert.Equal("review-proxies/first.jpg", enriched.Proxy.RelativePath);
-
-            PhotoQualityBenchmarkPopulationRow plain =
-                Assert.Single(population, row => row.AssetRevisionId == second);
-            Assert.Null(plain.TakenAtLocal);
-            Assert.Null(plain.CameraModel);
-            Assert.Equal(0, plain.FaceCount);
-
-            IReadOnlyList<PhotoQualityEvaluationCandidate> legacySample =
-                await repository.ReadCurrentProxySampleAsync(ProfileId, 10);
-            Assert.Equal(2, legacySample.Count);
-            Assert.DoesNotContain(legacySample, row => row.AssetRevisionId == video);
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        IReadOnlyList<PhotoQualityEvaluationCandidate> legacySample =
+            await repository.ReadCurrentProxySampleAsync(ProfileId, 10);
+        Assert.Equal(2, legacySample.Count);
+        Assert.DoesNotContain(legacySample, row => row.AssetRevisionId == video);
     }
 
     private static async Task SeedAsync(
@@ -173,7 +139,4 @@ public sealed class PostgresPhotoQualityEvaluationRepositoryTests
         command.Parameters.AddWithValue("face_id", NpgsqlDbType.Uuid, Guid.NewGuid());
         await command.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

@@ -4,10 +4,12 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.People;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresCollectionQueryRepositoryTests
 {
     private static readonly ModelId SuggestionModelId = new("collection-model");
@@ -16,86 +18,49 @@ public sealed class PostgresCollectionQueryRepositoryTests
     [Fact]
     public async Task QueryPhotosAsync_ReturnsConfirmedAndSuggestionBackedCollections_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_collection_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        PersonId confirmedPersonId = PersonId.From(Guid.NewGuid());
+        PersonId suggestedPersonId = PersonId.From(Guid.NewGuid());
+        AssetRevisionId confirmedRevisionId = AssetRevisionId.From(Guid.NewGuid());
+        AssetRevisionId suggestedRevisionId = AssetRevisionId.From(Guid.NewGuid());
+        await SeedCollectionAsync(
+            lease.ConnectionString,
+            Guid.Parse(confirmedPersonId.ToString()),
+            Guid.Parse(suggestedPersonId.ToString()),
+            Guid.Parse(confirmedRevisionId.ToString()),
+            Guid.Parse(suggestedRevisionId.ToString()));
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        PostgresCollectionQueryRepository repository = new(database);
+        CollectionPhotoPage confirmed = await repository.QueryPhotosAsync(
+            [confirmedPersonId],
+            CollectionMatchModes.All);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
+        CollectionPhoto confirmedPhoto = Assert.Single(confirmed.Items);
+        Assert.Equal(confirmedRevisionId, confirmedPhoto.RevisionId);
+        Assert.Equal(CollectionReviewStates.Assigned, confirmed.ReviewState);
+        CollectionPersonMatch confirmedMatch = Assert.Single(confirmedPhoto.People);
+        Assert.Equal(confirmedPersonId, confirmedMatch.PersonId);
+        Assert.Equal(1, confirmedMatch.ConfirmedFaceCount);
+        Assert.Equal(0, confirmedMatch.SuggestedFaceCount);
 
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
+        CollectionPhotoPage suggested = await repository.QueryPhotosAsync(
+            [suggestedPersonId],
+            CollectionMatchModes.All,
+            new CollectionSuggestionPolicy(SuggestionModelId, SuggestionModelHash, 0.5),
+            CollectionReviewStates.Unreviewed);
 
-            PersonId confirmedPersonId = PersonId.From(Guid.NewGuid());
-            PersonId suggestedPersonId = PersonId.From(Guid.NewGuid());
-            AssetRevisionId confirmedRevisionId = AssetRevisionId.From(Guid.NewGuid());
-            AssetRevisionId suggestedRevisionId = AssetRevisionId.From(Guid.NewGuid());
-            await SeedCollectionAsync(
-                testBuilder.ConnectionString,
-                Guid.Parse(confirmedPersonId.ToString()),
-                Guid.Parse(suggestedPersonId.ToString()),
-                Guid.Parse(confirmedRevisionId.ToString()),
-                Guid.Parse(suggestedRevisionId.ToString()));
-
-            PostgresCollectionQueryRepository repository = new(database);
-            CollectionPhotoPage confirmed = await repository.QueryPhotosAsync(
-                [confirmedPersonId],
-                CollectionMatchModes.All);
-
-            CollectionPhoto confirmedPhoto = Assert.Single(confirmed.Items);
-            Assert.Equal(confirmedRevisionId, confirmedPhoto.RevisionId);
-            Assert.Equal(CollectionReviewStates.Assigned, confirmed.ReviewState);
-            CollectionPersonMatch confirmedMatch = Assert.Single(confirmedPhoto.People);
-            Assert.Equal(confirmedPersonId, confirmedMatch.PersonId);
-            Assert.Equal(1, confirmedMatch.ConfirmedFaceCount);
-            Assert.Equal(0, confirmedMatch.SuggestedFaceCount);
-
-            CollectionPhotoPage suggested = await repository.QueryPhotosAsync(
-                [suggestedPersonId],
-                CollectionMatchModes.All,
-                new CollectionSuggestionPolicy(SuggestionModelId, SuggestionModelHash, 0.5),
-                CollectionReviewStates.Unreviewed);
-
-            CollectionPhoto suggestedPhoto = Assert.Single(suggested.Items);
-            Assert.Equal(suggestedRevisionId, suggestedPhoto.RevisionId);
-            Assert.Equal(CollectionReviewStates.Unreviewed, suggested.ReviewState);
-            CollectionPersonMatch suggestedMatch = Assert.Single(suggestedPhoto.People);
-            Assert.Equal(suggestedPersonId, suggestedMatch.PersonId);
-            Assert.Equal(0, suggestedMatch.ConfirmedFaceCount);
-            Assert.Equal(1, suggestedMatch.SuggestedFaceCount);
-            Assert.Equal(0.91, suggestedMatch.MaximumSuggestionScore);
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        CollectionPhoto suggestedPhoto = Assert.Single(suggested.Items);
+        Assert.Equal(suggestedRevisionId, suggestedPhoto.RevisionId);
+        Assert.Equal(CollectionReviewStates.Unreviewed, suggested.ReviewState);
+        CollectionPersonMatch suggestedMatch = Assert.Single(suggestedPhoto.People);
+        Assert.Equal(suggestedPersonId, suggestedMatch.PersonId);
+        Assert.Equal(0, suggestedMatch.ConfirmedFaceCount);
+        Assert.Equal(1, suggestedMatch.SuggestedFaceCount);
+        Assert.Equal(0.91, suggestedMatch.MaximumSuggestionScore);
     }
 
     private static async Task SeedCollectionAsync(
@@ -263,7 +228,4 @@ public sealed class PostgresCollectionQueryRepositoryTests
         seed.Parameters.AddWithValue("later", now.AddMinutes(1));
         await seed.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

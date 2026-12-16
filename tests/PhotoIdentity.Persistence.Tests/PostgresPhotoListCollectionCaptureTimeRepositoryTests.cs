@@ -3,74 +3,39 @@ using NpgsqlTypes;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 
+[Trait("Category", PostgresTestContainer.Category)]
 public sealed class PostgresPhotoListCollectionCaptureTimeRepositoryTests
 {
     [Fact]
     public async Task Repository_resolves_effective_capture_times_in_one_ordered_batch()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
 
-        string databaseName = $"photoidentity_manual_sort_{Guid.NewGuid():N}";
-        string quotedDatabaseName = QuoteIdentifier(databaseName);
-        NpgsqlConnectionStringBuilder adminBuilder = new(adminConnectionString)
-        {
-            Pooling = false,
-        };
+        AssetRevisionId extractedOnly = AssetRevisionId.New();
+        AssetRevisionId manualOverride = AssetRevisionId.New();
+        AssetRevisionId undated = AssetRevisionId.New();
+        await SeedAsync(database, extractedOnly, manualOverride, undated);
 
-        await using NpgsqlConnection adminConnection = new(adminBuilder.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand createDatabase = adminConnection.CreateCommand())
-        {
-            createDatabase.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
-            await createDatabase.ExecuteNonQueryAsync();
-        }
+        PostgresPhotoListCollectionCaptureTimeRepository repository = new(database);
+        IReadOnlyList<PhotoListCollectionCaptureTime> values =
+            await repository.GetCaptureTimesAsync([undated, extractedOnly, manualOverride]);
 
-        try
-        {
-            NpgsqlConnectionStringBuilder testBuilder = new(adminConnectionString)
-            {
-                Database = databaseName,
-                Pooling = false,
-            };
-
-            await using PostgresCatalogueDatabase database = new(testBuilder.ConnectionString);
-            PostgresInitializationResult initialization = await database.TryInitializeAsync();
-            Assert.Null(initialization.Error);
-
-            AssetRevisionId extractedOnly = AssetRevisionId.New();
-            AssetRevisionId manualOverride = AssetRevisionId.New();
-            AssetRevisionId undated = AssetRevisionId.New();
-            await SeedAsync(database, extractedOnly, manualOverride, undated);
-
-            PostgresPhotoListCollectionCaptureTimeRepository repository = new(database);
-            IReadOnlyList<PhotoListCollectionCaptureTime> values =
-                await repository.GetCaptureTimesAsync([undated, extractedOnly, manualOverride]);
-
-            Assert.Equal([undated, extractedOnly, manualOverride], values.Select(item => item.RevisionId).ToArray());
-            Assert.Null(values[0].EffectiveTakenAtLocal);
-            Assert.Equal(
-                new DateTime(2020, 6, 15, 14, 30, 0, DateTimeKind.Unspecified),
-                values[1].EffectiveTakenAtLocal);
-            Assert.Equal(
-                new DateTime(2018, 5, 1, 0, 0, 0, DateTimeKind.Unspecified),
-                values[2].EffectiveTakenAtLocal);
-        }
-        finally
-        {
-            await using NpgsqlCommand dropDatabase = adminConnection.CreateCommand();
-            dropDatabase.CommandText =
-                $"DROP DATABASE IF EXISTS {quotedDatabaseName} WITH (FORCE);";
-            await dropDatabase.ExecuteNonQueryAsync();
-        }
+        Assert.Equal([undated, extractedOnly, manualOverride], values.Select(item => item.RevisionId).ToArray());
+        Assert.Null(values[0].EffectiveTakenAtLocal);
+        Assert.Equal(
+            new DateTime(2020, 6, 15, 14, 30, 0, DateTimeKind.Unspecified),
+            values[1].EffectiveTakenAtLocal);
+        Assert.Equal(
+            new DateTime(2018, 5, 1, 0, 0, 0, DateTimeKind.Unspecified),
+            values[2].EffectiveTakenAtLocal);
     }
 
     private static async Task SeedAsync(
@@ -159,7 +124,4 @@ public sealed class PostgresPhotoListCollectionCaptureTimeRepositoryTests
             new DateTime(2024, 2, 1, 8, 0, 0, DateTimeKind.Unspecified));
         await command.ExecuteNonQueryAsync();
     }
-
-    private static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 }

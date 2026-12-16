@@ -47,7 +47,7 @@ The solution-level fast pass must exclude both integration namespaces currently 
 
 Tests marked `[Trait("Category", PostgresTestContainer.Category)]` get their database from `PostgresTestContainer` in `tests/PhotoIdentity.TestSupport.Postgres`. It uses Testcontainers to start one disposable `postgres:18` container per test process and creates a separate database per test. No environment variable is needed, and connection-string variables are ignored on purpose, so these tests cannot reach the production catalogue. Locally they need a running Podman machine (`podman machine start`); without one they fail instead of passing without running.
 
-GitHub's Windows runners cannot run Linux containers. CI therefore runs this category in the `postgres-container-tests` job on `ubuntu-latest`, and the Windows jobs exclude it. Use this fixture for new PostgreSQL tests. Older classes still use `PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING`, and many of them pass without running when it is missing.
+GitHub's Windows runners cannot run Linux containers. CI therefore runs this category in the `postgres-container-tests` job on `ubuntu-latest`, and the Windows jobs exclude it. All PostgreSQL tests in `PhotoIdentity.Persistence.Tests` use this fixture; use it for new PostgreSQL tests too. In a class that also has tests without a database, set the category on the database tests only, so the others stay in the Windows fast job.
 
 ### API integration tests
 
