@@ -483,6 +483,9 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Test against a disposable PostgreSQL container
+        env:
+          # Public images: ignore the runner's preset Docker Hub credential, which can be rejected.
+          DOCKER_CONFIG: ${{ runner.temp }}/empty-docker-config
         run: >-
           dotnet test tests/PhotoIdentity.Persistence.Tests/PhotoIdentity.Persistence.Tests.csproj
           --configuration Release
