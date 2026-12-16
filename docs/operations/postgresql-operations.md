@@ -5,7 +5,7 @@ PostgreSQL is the accepted single writable production catalogue for the maintain
 ## Normal startup order
 
 1. Start Podman Desktop / the Podman WSL machine if it is not already available.
-2. From the repository checkout run `./scripts/db/verify-postgres.ps1`. This starts the repository Compose service unless `-SkipContainerStart` is supplied, verifies container authentication, Windows localhost forwarding, PostgreSQL protocol access and the live PostgreSQL acceptance tests.
+2. From `deploy/postgres` run `podman compose up -d`, then `podman compose exec postgres pg_isready` until it reports `accepting connections`.
 3. Validate the private launcher configuration when it has changed:
 
    ```powershell
@@ -18,7 +18,7 @@ PostgreSQL is the accepted single writable production catalogue for the maintain
 4. Start Photo Identity normally through the launcher.
 5. Require `/health` to report `status: ok`, `catalogueProvider: postgresql`, PostgreSQL `status: ready` and the current schema version before normal archive writes continue.
 
-If Photo Identity exits during startup or fails to become healthy, inspect `%LOCALAPPDATA%\PhotoIdentity\launcher-logs\api.stderr.log` and run `./scripts/db/verify-postgres.ps1`. Do not change catalogue provider or point the application at a dynamic Podman-machine address merely to bypass a PostgreSQL/WSL failure.
+If Photo Identity exits during startup or fails to become healthy, inspect `%LOCALAPPDATA%\PhotoIdentity\launcher-logs\api.stderr.log` and check the service as described under [Failure recovery](#failure-recovery). Do not change catalogue provider or point the application at a dynamic Podman-machine address merely to bypass a PostgreSQL/WSL failure.
 
 ## Persistent data and controlled shutdown
 
@@ -51,14 +51,13 @@ With Photo Identity stopped:
 Push-Location .\deploy\postgres
 podman compose stop
 podman compose up -d
+podman compose exec postgres pg_isready
 Pop-Location
-
-.\scripts\db\verify-postgres.ps1 -SkipContainerStart
 ```
 
 Then start Photo Identity through the production launcher and verify `/health`, Archive status, a known Smart Collection and representative Review state. A PC restart can be accepted with the same sequence after Windows/Podman are back up.
 
-The maintainer accepted the container/service restart half of this check on 2026-09-12: the service was stopped and started, `verify-postgres.ps1 -SkipContainerStart` passed, and normal Photo Identity use remained healthy afterward. Keep the combined work-item criterion open until an actual PC restart has also been observed.
+The maintainer accepted the container/service restart half of this check on 2026-09-12: the service was stopped and started, the `verify-postgres.ps1 -SkipContainerStart` of that time passed, and normal Photo Identity use remained healthy afterward. Keep the combined work-item criterion open until an actual PC restart has also been observed.
 
 ## Routine logical backup
 
@@ -446,9 +445,8 @@ For an update that remains within PostgreSQL 18:
 Push-Location .\deploy\postgres
 podman compose pull postgres
 podman compose up -d
+podman compose exec postgres pg_isready
 Pop-Location
-
-.\scripts\db\verify-postgres.ps1 -SkipContainerStart
 ```
 
 Then start Photo Identity and verify `/health` and representative catalogue state.
@@ -457,7 +455,9 @@ Do **not** point a new PostgreSQL major version at the existing PostgreSQL 18 da
 
 ## Failure recovery
 
-Use `/health` and `./scripts/db/verify-postgres.ps1` to classify failures before changing configuration:
+Use `/health` to classify failures before changing configuration. To check PostgreSQL without the application, run `podman compose exec postgres pg_isready` in `deploy/postgres` (the server inside the container) and `Test-NetConnection 127.0.0.1 -Port 5432` (Windows localhost forwarding). `scripts/db/verify-postgres.ps1` tests a disposable container and says nothing about this service.
+
+`/health` statuses:
 
 - `unavailable`: verify Podman/WSL service state and localhost forwarding;
 - `authentication_failed`: the persisted cluster credentials and private configuration disagree;
@@ -488,7 +488,7 @@ podman machine list
 wsl --list --verbose
 ```
 
-Then start the existing Podman machine rather than initializing a new one. Once Podman is reachable again, run `./scripts/db/verify-postgres.ps1` from the repository root; it will bring up the existing Compose service as needed and verify the persisted catalogue path. Only after the machine is reachable can container state, restart count and PostgreSQL logs distinguish whether the database container itself also restarted. The Compose `restart: unless-stopped` policy cannot recover anything while the Podman machine/runtime itself is unavailable.
+Then start the existing Podman machine rather than initializing a new one. Once Podman is reachable again, run `podman compose up -d` from `deploy/postgres` to bring up the existing Compose service, then check `pg_isready` and `/health`. Only after the machine is reachable can container state, restart count and PostgreSQL logs distinguish whether the database container itself also restarted. The Compose `restart: unless-stopped` policy cannot recover anything while the Podman machine/runtime itself is unavailable.
 
 The Compose service is configured with `restart: unless-stopped`, so a database/container failure may already have recovered by the time the application crash is noticed. Container state, restart count and PostgreSQL logs distinguish a server restart from an application-only fault and can expose shutdown/recovery/fatal-server messages. If the container did not restart and the PostgreSQL log has no interruption, investigate Podman/WSL localhost forwarding next.
 

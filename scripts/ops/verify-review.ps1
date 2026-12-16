@@ -5,9 +5,10 @@ Prepares and verifies the local review application with synthetic data.
 .DESCRIPTION
 Builds the solution, creates a disposable PostgreSQL catalogue with synthetic coloured
 face crops, publishes and starts the review application, and performs privacy and
-mutation smoke checks. Interactive mode prints local and LAN URLs for optional
-browser inspection. The script never changes a real catalogue and never creates
-firewall rules.
+mutation smoke checks. It needs an admin connection to a throwaway PostgreSQL server, from
+-PostgresAdminConnectionString or PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING.
+Interactive mode prints local and LAN URLs for optional browser inspection. The script
+never creates firewall rules.
 
 .EXAMPLE
 ./scripts/ops/verify-review.ps1
@@ -89,9 +90,6 @@ function Resolve-PostgresAdminConnection {
     if (-not [string]::IsNullOrWhiteSpace($env:PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING)) {
         return $env:PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING
     }
-    if (-not [string]::IsNullOrWhiteSpace($env:PhotoIdentity__Postgres__ConnectionString)) {
-        return $env:PhotoIdentity__Postgres__ConnectionString
-    }
 
     if ($env:GITHUB_ACTIONS -eq "true" -and $env:OS -eq "Windows_NT") {
         $service = Get-Service -Name 'postgresql-x64-*' | Sort-Object Name -Descending | Select-Object -First 1
@@ -106,7 +104,7 @@ function Resolve-PostgresAdminConnection {
         return "Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=root;Pooling=false"
     }
 
-    throw "PostgreSQL review verification requires -PostgresAdminConnectionString, PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING, or PhotoIdentity__Postgres__ConnectionString."
+    throw "PostgreSQL review verification requires -PostgresAdminConnectionString or PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING. Point it at a throwaway server, never the production one."
 }
 
 if (-not $SkipBuild) {
