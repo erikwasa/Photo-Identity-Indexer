@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Npgsql;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Core.Processing;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
@@ -9,10 +10,9 @@ namespace PhotoIdentity.Persistence.Tests;
 public sealed class VideoRegisteredDerivativeMaintenanceTests
 {
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Invalid_excluded_missing_corrupt_receipts_are_revoked_before_private_unlink()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
         await using Fixture f = await Fixture.CreateAsync();
         var lifecycle = new VideoRegisteredDerivativeMaintenance(f.Db);
         Guid excluded = await f.RegisterAsync('a', "excluded.mp4", [1, 2, 3, 4]);
@@ -81,10 +81,9 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Quota_reclaims_oldest_current_receipt_without_deleting_other_private_files()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
         await using Fixture f = await Fixture.CreateAsync();
         var lifecycle = new VideoRegisteredDerivativeMaintenance(f.Db);
 
@@ -118,10 +117,9 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Confirmed_retention_requires_exact_current_preview_and_rechecks_sha()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
 
         await using Fixture f = await Fixture.CreateAsync();
         var maintenance = new VideoRegisteredDerivativeMaintenance(f.Db);
@@ -188,10 +186,9 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Retention_preview_with_no_victims_cannot_be_confirmed()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
         await using Fixture f = await Fixture.CreateAsync();
         var maintenance = new VideoRegisteredDerivativeMaintenance(f.Db);
         Guid recent = await f.RegisterAsync('a', "recent.mp4", [1, 2, 3, 4],
@@ -209,10 +206,9 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task User_selected_minimum_retention_age_protects_recent_current_proxies()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
         await using Fixture f = await Fixture.CreateAsync();
         Guid threeDaysOld = await f.RegisterAsync(
             'a', "three-days.mp4", new byte[4],
@@ -247,10 +243,9 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Disabled_paused_control_and_zero_running_lease_are_strict_preconditions()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
         await using Fixture f = await Fixture.CreateAsync();
         var lifecycle = new VideoRegisteredDerivativeMaintenance(f.Db);
         Guid id = await f.RegisterAsync('a', "video.mp4", [1, 2, 3, 4]);
@@ -297,10 +292,9 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Read_only_proxy_retention_preview_uses_current_registered_inventory()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
         await using Fixture f = await Fixture.CreateAsync();
         Guid old = await f.RegisterAsync('a', "old.mp4", new byte[40], ageHours: 120);
         Guid newer = await f.RegisterAsync('b', "newer.mp4", new byte[40], ageHours: 96);
@@ -327,10 +321,9 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Retention_preview_fails_closed_on_stale_or_missing_receipts()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
         await using Fixture f = await Fixture.CreateAsync();
         Guid stale = await f.RegisterAsync('a', "stale.mp4", [1, 2, 3, 4]);
         Guid missing = await f.RegisterAsync('b', "missing.mp4", [5, 6, 7, 8]);
@@ -352,10 +345,9 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Retention_preview_requires_stopped_lane_and_complete_inventory()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
         await using Fixture f = await Fixture.CreateAsync();
         Guid first = await f.RegisterAsync('a', "first.mp4", [1, 2, 3, 4]);
         await f.RegisterAsync('b', "second.mp4", [5, 6, 7, 8]);
@@ -379,46 +371,31 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
 
     private sealed class Fixture : IAsyncDisposable
     {
-        private readonly NpgsqlConnection _admin;
+        private readonly PostgresTestDatabaseLease _testDatabase;
         private readonly Guid _source = Guid.NewGuid();
         private readonly Dictionary<Guid, (string Relative, long Bytes)> _files = [];
-        private Fixture(NpgsqlConnection admin, PostgresCatalogueDatabase db,
-            string dbName, string root)
+        private Fixture(PostgresTestDatabaseLease testDatabase, PostgresCatalogueDatabase db,
+            string root)
         {
-            _admin = admin; Db = db; Name = dbName; Root = root;
+            _testDatabase = testDatabase; Db = db; Root = root;
         }
         public PostgresCatalogueDatabase Db { get; }
         public string Root { get; }
-        public string Name { get; }
 
         public static async Task<Fixture> CreateAsync()
         {
-            string adminString = Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING")!;
-            var adminBuilder = new NpgsqlConnectionStringBuilder(adminString) { Pooling = false };
-            NpgsqlConnection admin = new(adminBuilder.ConnectionString);
-            await admin.OpenAsync();
-            string dbName = "photoidentity_video_retain_" + Guid.NewGuid().ToString("N");
-            await using (NpgsqlCommand create = admin.CreateCommand())
-            {
-                create.CommandText = $"CREATE DATABASE \"{dbName}\";";
-                await create.ExecuteNonQueryAsync();
-            }
+            PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
             string root = Path.Combine(Path.GetTempPath(),
                 "photoidentity-video-retain-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             File.WriteAllText(Path.Combine(root, VideoDerivativeFilePublisher.CacheMarker),
                 VideoDerivativeFilePublisher.CacheMarkerContents);
-            var dbConfig = new NpgsqlConnectionStringBuilder(adminString)
-            {
-                Database = dbName, Pooling = false
-            };
-            PostgresCatalogueDatabase db = new(dbConfig.ConnectionString);
+            PostgresCatalogueDatabase db = new(testDatabase.ConnectionString);
             await db.InitializeAsync();
             // The exclusion/tombstone table is initialized by its own repository,
             // not by the core catalogue schema initializer.
             await new PostgresSourceCopyExclusionRepository(db).EnsureReadyAsync();
-            var f = new Fixture(admin, db, dbName, root);
+            var f = new Fixture(testDatabase, db, root);
             await f.SqlAsync("""
                 INSERT INTO sources(id,kind,root_locator,created_at_utc)
                 VALUES (@source,'local-folder','synthetic-video-source',now());
@@ -524,10 +501,7 @@ public sealed class VideoRegisteredDerivativeMaintenanceTests
         public async ValueTask DisposeAsync()
         {
             await Db.DisposeAsync();
-            await using NpgsqlCommand drop = _admin.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS \"{Name}\" WITH (FORCE);";
-            await drop.ExecuteNonQueryAsync();
-            await _admin.DisposeAsync();
+            await _testDatabase.DisposeAsync();
             Directory.Delete(Root, recursive: true);
         }
     }

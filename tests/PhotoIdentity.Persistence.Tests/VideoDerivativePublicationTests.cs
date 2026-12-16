@@ -2,6 +2,7 @@ using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
@@ -48,33 +49,18 @@ public sealed class VideoDerivativePublicationTests
     }
 
     [Fact]
+    [Trait("Category", PostgresTestContainer.Category)]
     public async Task Synthetic_publication_is_atomic_with_job_success_and_denies_revoked_lease()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
-
-        string dbName = "photoidentity_video_pub_" + Guid.NewGuid().ToString("N");
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
         string root = Path.Combine(Path.GetTempPath(),
             "photoidentity-video-publication-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         await File.WriteAllTextAsync(Path.Combine(root, VideoDerivativeFilePublisher.CacheMarker),
             VideoDerivativeFilePublisher.CacheMarkerContents);
-
-        await using NpgsqlConnection adminConnection = new(
-            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
-        await adminConnection.OpenAsync();
-        await using (NpgsqlCommand create = adminConnection.CreateCommand())
-        {
-            create.CommandText = $"CREATE DATABASE \"{dbName}\";";
-            await create.ExecuteNonQueryAsync();
-        }
-
         try
         {
-            var config = new NpgsqlConnectionStringBuilder(admin)
-                { Database = dbName, Pooling = false };
-            await using PostgresCatalogueDatabase database = new(config.ConnectionString);
+            await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
             await database.InitializeAsync();
             await database.InitializeAsync();
             var queue = new PostgresVideoProcessingJobRepository(database);
@@ -222,11 +208,6 @@ public sealed class VideoDerivativePublicationTests
         }
         finally
         {
-            await using (NpgsqlCommand drop = adminConnection.CreateCommand())
-            {
-                drop.CommandText = $"DROP DATABASE IF EXISTS \"{dbName}\" WITH (FORCE);";
-                await drop.ExecuteNonQueryAsync();
-            }
             Directory.Delete(root, recursive: true);
         }
     }
