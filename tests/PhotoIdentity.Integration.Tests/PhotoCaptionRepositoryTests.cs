@@ -1,5 +1,4 @@
-using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Collections;
+using PhotoIdentity.Captioning;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Core.Recognition;

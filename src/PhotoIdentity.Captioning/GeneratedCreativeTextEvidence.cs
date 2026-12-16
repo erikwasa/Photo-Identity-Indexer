@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Collections;
+namespace PhotoIdentity.Captioning;
 
 public static class CreativeCollectionGeneratedTextPolicies
 {
@@ -185,35 +185,4 @@ public static partial class GeneratedCreativeTextGuard
         @"\b[A-ZÅÄÖ][a-zåäö]{2,}\b",
         RegexOptions.CultureInvariant)]
     private static partial Regex PossibleProperNameRegex();
-}
-
-public static class CreativeCollectionDeterministicCaption
-{
-    public static string Build(
-        CreativeCollectionCandidate candidate,
-        IReadOnlyCollection<string>? peopleKeys)
-    {
-        ArgumentNullException.ThrowIfNull(candidate);
-
-        string provenance = candidate.Kind == CreativeCollectionCandidateKinds.DirectAnchor
-            ? "Direct collection match"
-            : "Context photo from the same inferred moment";
-
-        string date = candidate.TakenAtLocal is DateTime taken
-            ? $"captured {taken:yyyy-MM-dd}"
-            : "capture date unavailable";
-
-        int identifiedPeople = peopleKeys?
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.Ordinal)
-            .Count() ?? 0;
-        string people = identifiedPeople switch
-        {
-            0 => "no identified people recorded",
-            1 => "1 identified person recorded",
-            _ => $"{identifiedPeople} identified people recorded",
-        };
-
-        return $"{provenance} · {date} · {people}.";
-    }
 }

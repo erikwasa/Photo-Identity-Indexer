@@ -1,3 +1,4 @@
+using PhotoIdentity.Captioning;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Collections;
 using PhotoIdentity.Core.People;

@@ -37,7 +37,11 @@ flowchart TD
     Imaging["Imaging.OpenCv"]
     Onnx["Recognition.Onnx"]
   end
-  PG --> Core["Core"]
+  PG --> Captioning["Captioning"]
+  Api --> Captioning
+  Cli --> Captioning
+  Captioning --> Core["Core"]
+  PG --> Core
   Bundles --> Core
   Media --> Core
   Api --> Core
@@ -48,6 +52,7 @@ flowchart TD
 | Project | Responsibility |
 |---|---|
 | `Core` | Identifiers, domain records and adapter interfaces |
+| `Captioning` | Feature module: caption records, prompt, output rules and repository interface |
 | `Persistence.Postgres` | Catalogue schema, queries and writes |
 | `Source.*` | File discovery, metadata, OneDrive availability and staging |
 | `Imaging.OpenCv` | Decoding, face alignment, crops, thumbnails and proxies |
@@ -60,9 +65,10 @@ flowchart TD
 
 ## Rules
 
-Project references enforce the first; the rest are conventions.
+Project references enforce the first two; the rest are conventions.
 
-- `Core` and `Web` reference no other project. Adapters reference only `Core`.
+- `Core` and `Web` reference no other project. Adapters reference only `Core` and feature modules.
+- Feature modules are being split out of `Core` one at a time ([ADR-0014](../decisions/ADR-0014-target-module-layout.md)).
 - OpenCV and ONNX types stay inside their adapters. Browser contracts use opaque IDs, never source paths.
 - `Worker` reaches the catalogue only through `Core` interfaces; its bundle path uses no catalogue or people data.
 - Long batch work belongs in background services, not HTTP requests. C# is the default.
