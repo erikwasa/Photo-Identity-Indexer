@@ -52,5 +52,5 @@ public static class PhotoCaptionOutputNormalizer
     }
 
     private static int WordCount(string content) =>
-        Regex.Matches(content, @"\S+").Count;
+        Regex.Count(content, @"\S+");
 }
