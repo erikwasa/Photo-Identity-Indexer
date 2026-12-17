@@ -352,7 +352,7 @@ internal sealed class InspectPipeline
         await File.WriteAllBytesAsync(normalisedPath, normalisedPng, cancellationToken);
 
         InspectDetectionStage detection = await _detector.DetectAsync(image, cancellationToken);
-        IReadOnlyList<DetectedFaceCandidate> faces = detection.Faces
+        DetectedFaceCandidate[] faces = detection.Faces
             .OrderByDescending(face => face.Confidence)
             .ThenBy(face => face.BoundingBox.Y)
             .ThenBy(face => face.BoundingBox.X)
@@ -366,7 +366,7 @@ internal sealed class InspectPipeline
         AlignmentProtocolId protocol = _embedder.Descriptor.AlignmentProtocol ??
             throw new InvalidOperationException("The embedding model does not declare an alignment protocol.");
 
-        for (int index = 0; index < faces.Count; index++)
+        for (int index = 0; index < faces.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             int faceNumber = index + 1;
@@ -474,7 +474,7 @@ internal sealed class InspectPipeline
                 InputUnchanged: inputUnchanged),
             Detector: _detector.Model,
             Embedder: _embedder.Model,
-            FaceCount: faces.Count,
+            FaceCount: faces.Length,
             Faces: faceManifests,
             Outputs: new InspectRunOutputs(
                 NormalisedImage: "normalised.png",
@@ -491,7 +491,7 @@ internal sealed class InspectPipeline
             image.Size.Width,
             image.Size.Height,
             image.Format.ToString(),
-            faces.Count,
+            faces.Length,
             outputDirectory,
             manifestPath,
             inputUnchanged,

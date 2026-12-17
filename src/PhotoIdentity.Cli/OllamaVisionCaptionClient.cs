@@ -195,7 +195,7 @@ internal sealed class OllamaVisionCaptionClient
     }
 
     private static Uri EnsureTrailingSlash(Uri value) =>
-        value.AbsoluteUri.EndsWith("/", StringComparison.Ordinal)
+        value.AbsoluteUri.EndsWith('/')
             ? value
             : new Uri(value.AbsoluteUri + "/", UriKind.Absolute);
 

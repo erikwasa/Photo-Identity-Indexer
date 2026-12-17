@@ -216,7 +216,7 @@ internal static class DetectorRolloutCommandRunner
                 await WriteStatusAsync(persistence, options.RunId.Value, output, cancellationToken);
                 return 0;
             default:
-                throw new ArgumentOutOfRangeException(nameof(options.Action));
+                throw new ArgumentOutOfRangeException(nameof(options));
         }
     }
 

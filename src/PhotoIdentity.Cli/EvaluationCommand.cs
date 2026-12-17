@@ -130,7 +130,7 @@ internal static class EvaluationCommandRunner
             projection);
     }
 
-    private static IReadOnlyDictionary<string, IReadOnlyList<EmbeddingVector>> BuildGallery(
+    private static Dictionary<string, IReadOnlyList<EmbeddingVector>> BuildGallery(
         EvaluationDataset dataset)
     {
         return dataset.Gallery
@@ -364,10 +364,10 @@ internal static class EvaluationCommandRunner
 
     private static void ValidateSplit(
         string split,
-        IReadOnlyList<EvaluationSample> samples,
+        List<EvaluationSample> samples,
         int dimensions,
-        IReadOnlySet<string> galleryPeople,
-        ISet<string> sampleIds)
+        HashSet<string> galleryPeople,
+        HashSet<string> sampleIds)
     {
         if (samples.Count == 0)
         {

@@ -151,11 +151,7 @@ internal static class DecodeCommandRunner
         await JsonSerializer.SerializeAsync(
             stream,
             report,
-            new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                WriteIndented = true,
-            },
+            CliJsonOptions.CamelCaseIndented,
             cancellationToken);
     }
 

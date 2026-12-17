@@ -169,7 +169,7 @@ public static class VideoPosterCommandRunner
                 string relativePath = RelativePosterPath(revision, ffmpegHash);
                 string destination = Path.Combine(derivativeRoot,
                     relativePath.Replace('/', Path.DirectorySeparatorChar));
-                VideoStillPoster? stored = await evidence.GetPosterAsync(revision, Profile, ffmpegHash);
+                VideoStillPoster? stored = await evidence.GetPosterAsync(revision, Profile, ffmpegHash, CancellationToken.None);
                 if (stored is not null)
                 {
                     if (stored.PosterRelativePath != relativePath ||
