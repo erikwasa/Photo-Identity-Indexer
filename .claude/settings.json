@@ -48,7 +48,7 @@
       "Read(**/*.3gp)",
       "Read(**/*.mts)",
       "Read(**/*.m2ts)",
-      "Read(**/*.onnx)",
+      "Read(**/models/files/**)",
       "Read(**/*.dump)",
       "Read(**/*.backup)",
       "Read(**/.env*)"
