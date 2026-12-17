@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Text.Json;
 using Npgsql;
 using PhotoIdentity.Core.Sources;
@@ -81,7 +82,7 @@ public static class VideoOnlineOnlyPreflightCommandRunner
                 version.Transaction = transaction;
                 version.CommandText =
                     "SELECT COALESCE(MAX(version),0) FROM photo_identity_schema_migrations;";
-                if (Convert.ToInt32(await version.ExecuteScalarAsync(token)) !=
+                if (Convert.ToInt32(await version.ExecuteScalarAsync(token), CultureInfo.InvariantCulture) !=
                     PostgresCatalogueDatabase.CurrentSchemaVersion)
                     throw new InvalidOperationException(
                         "OneDrive preflight requires the already-migrated catalogue.");
@@ -230,10 +231,7 @@ public static class VideoOnlineOnlyPreflightCommandRunner
             availability = counts.OrderBy(x => x.Key, StringComparer.Ordinal)
                 .Select(x => new { status = x.Key, count = x.Value }).ToArray(),
             caveat = "Metadata and attributes are not proof of actual local bytes, ongoing source eligibility, cross-job hydration ownership or processing success."
-        }, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        }));
+        }, CliJsonOptions.CamelCase));
     }
 
     /// <summary>

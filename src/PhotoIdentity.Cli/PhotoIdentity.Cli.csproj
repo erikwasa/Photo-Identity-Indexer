@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <WarningsNotAsErrors>CA1305;CA1310;CA1859;CA1862;CA1865;CA1869;CA2016;CA2208;CA2219</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="OpenCvSharp4.runtime.win" />

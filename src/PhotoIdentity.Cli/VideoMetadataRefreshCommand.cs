@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Npgsql;
@@ -113,7 +114,7 @@ public static class VideoMetadataRefreshCommandRunner
                 SELECT COALESCE(MAX(version), 0)
                 FROM photo_identity_schema_migrations;
                 """;
-            if (Convert.ToInt32(await version.ExecuteScalarAsync(token)) !=
+            if (Convert.ToInt32(await version.ExecuteScalarAsync(token), CultureInfo.InvariantCulture) !=
                 PostgresCatalogueDatabase.CurrentSchemaVersion)
                 throw new InvalidOperationException(
                     "Catalogue schema is not the approved metadata-refresh version; do not start or migrate it here.");

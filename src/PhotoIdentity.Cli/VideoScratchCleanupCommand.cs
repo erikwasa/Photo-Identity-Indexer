@@ -19,7 +19,7 @@ public sealed record VideoScratchCleanupOptions(
             if (args[i] == "--apply" && !apply) { apply = true; continue; }
             if (args[i] is not ("--scratch-root" or "--min-age-hours" or
                                 "--max-directories") ||
-                i + 1 >= args.Length || args[i + 1].StartsWith("--") ||
+                i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal) ||
                 !values.TryAdd(args[i], args[++i]))
                 throw new ArgumentException("Invalid, repeated or incomplete video scratch cleanup option.");
         }
@@ -58,7 +58,7 @@ public static class VideoScratchCleanupCommandRunner
             protocol = "wi0188-video-scratch-cleanup-v1",
             dryRun = report.DryRun,
             report.Considered, report.Eligible, report.Deleted, report.Refused
-        }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        }, CliJsonOptions.CamelCase));
         return 0;
     }
 }

@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Npgsql;
@@ -114,7 +115,7 @@ public static class VideoFrameEvidenceAuditCommandRunner
             schema.Transaction = transaction;
             schema.CommandText =
                 "SELECT COALESCE(MAX(version),0) FROM photo_identity_schema_migrations;";
-            if (Convert.ToInt32(await schema.ExecuteScalarAsync(token)) !=
+            if (Convert.ToInt32(await schema.ExecuteScalarAsync(token), CultureInfo.InvariantCulture) !=
                 PostgresCatalogueDatabase.CurrentSchemaVersion)
                 throw new InvalidOperationException(
                     "Frame audit requires an already-rehearsed current PostgreSQL schema.");

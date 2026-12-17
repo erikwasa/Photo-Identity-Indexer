@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Text.Json;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
@@ -103,7 +104,7 @@ public static class VideoCompatibilityLocalCheckCommandRunner
                 version.Transaction = transaction;
                 version.CommandText =
                     "SELECT COALESCE(MAX(version),0) FROM photo_identity_schema_migrations;";
-                if (Convert.ToInt32(await version.ExecuteScalarAsync(token)) !=
+                if (Convert.ToInt32(await version.ExecuteScalarAsync(token), CultureInfo.InvariantCulture) !=
                     PostgresCatalogueDatabase.CurrentSchemaVersion)
                     throw new InvalidOperationException(
                         "Local availability audit requires current schema; never migrates.");
@@ -213,10 +214,7 @@ public static class VideoCompatibilityLocalCheckCommandRunner
                 candidates = matched.OrderBy(x => x.DurationSeconds)
                     .ThenBy(x => x.SourceBytes)
                     .ThenBy(x => x.RevisionId).ToArray()
-            }, new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-            }));
+            }, CliJsonOptions.CamelCase));
             return 0;
         }
 

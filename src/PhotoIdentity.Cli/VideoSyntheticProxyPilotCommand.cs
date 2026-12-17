@@ -431,6 +431,6 @@ public static class VideoSyntheticProxyPilotCommandRunner
             videoWorkersActivated = false, derivativesRetained = false,
             failureStage, failureOrientation, failureClass,
             toolExitCode, nativeErrorCode, failureCheckpoint, results
-        }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        }, CliJsonOptions.CamelCase));
     }
 }

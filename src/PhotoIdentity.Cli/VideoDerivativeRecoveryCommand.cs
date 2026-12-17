@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Npgsql;
@@ -81,7 +82,7 @@ public static class VideoDerivativeRecoveryCommandRunner
             check.CommandText = """
                 SELECT COALESCE(MAX(version),0) FROM photo_identity_schema_migrations;
                 """;
-            if (Convert.ToInt32(await check.ExecuteScalarAsync(token)) !=
+            if (Convert.ToInt32(await check.ExecuteScalarAsync(token), CultureInfo.InvariantCulture) !=
                 PostgresCatalogueDatabase.CurrentSchemaVersion)
                 throw new InvalidOperationException(
                     "Video derivative recovery requires an already-upgraded catalogue; no migration attempted.");
@@ -101,7 +102,7 @@ public static class VideoDerivativeRecoveryCommandRunner
             report.Protected,
             report.Refused,
             report.InvalidatedRegistered
-        }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        }, CliJsonOptions.CamelCase));
         return 0;
     }
 }
