@@ -50,15 +50,8 @@ public sealed record CreativeCollectionSelectionPolicy
         TimeSpan nearConsecutiveWindow)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
-        if (temporalBucketCount < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(temporalBucketCount));
-        }
-
-        if (nearConsecutiveWindow <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(nearConsecutiveWindow));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(temporalBucketCount, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(nearConsecutiveWindow, TimeSpan.Zero);
 
         Version = version.Trim();
         TemporalBucketCount = temporalBucketCount;
@@ -453,7 +446,7 @@ public static class CreativeCollectionSelector
         IReadOnlyDictionary<string, int> peopleCombinationCounts,
         IReadOnlyDictionary<string, int> visualGroupCounts,
         IReadOnlyDictionary<string, int> semanticConceptCounts,
-        IReadOnlyList<IReadOnlyList<float>> selectedEmbeddings,
+        List<IReadOnlyList<float>> selectedEmbeddings,
         bool noveltyEnabled,
         DateTimeOffset noveltyEvaluatedAtUtc,
         bool semanticDiversityEnabled,
@@ -665,7 +658,7 @@ public static class CreativeCollectionSelector
         return new ScoredCandidate(candidate, metadata, score, reasons);
     }
 
-    private static IReadOnlyList<string> NormalizeSemanticConcepts(
+    private static string[] NormalizeSemanticConcepts(
         IReadOnlyList<string>? concepts) =>
         concepts is null
             ? []
@@ -676,7 +669,7 @@ public static class CreativeCollectionSelector
                 .OrderBy(concept => concept, StringComparer.Ordinal)
                 .ToArray();
 
-    private static IReadOnlyList<float>? NormalizeEmbedding(
+    private static float[]? NormalizeEmbedding(
         IReadOnlyList<float>? embedding)
     {
         if (embedding is null)
@@ -730,13 +723,13 @@ public static class CreativeCollectionSelector
     }
 
     private static void AddReason(
-        ICollection<CreativeCollectionSelectionReason> reasons,
+        List<CreativeCollectionSelectionReason> reasons,
         string code,
         int scoreDelta,
         string detail) =>
         reasons.Add(new CreativeCollectionSelectionReason(code, scoreDelta, detail));
 
-    private static void Increment(IDictionary<string, int> counts, string? key)
+    private static void Increment(Dictionary<string, int> counts, string? key)
     {
         if (key is null)
         {

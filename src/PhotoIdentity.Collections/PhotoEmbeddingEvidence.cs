@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using PhotoIdentity.Core.Identifiers;
 
 namespace PhotoIdentity.Collections;
@@ -72,6 +73,10 @@ public sealed record PhotoEmbeddingEvidence
     public string ModelId { get; }
     public string ModelSha256 { get; }
     public string PreprocessingVersion { get; }
+    [SuppressMessage(
+        "Performance",
+        "CA1822:Mark members as static",
+        Justification = "Public instance property read by persistence and search callers; making it static would change the public API.")]
     public string VectorEncoding => Float32L2NormalizedEncoding;
     public IReadOnlyList<float> Values { get; }
     public int Dimensions => Values.Count;
