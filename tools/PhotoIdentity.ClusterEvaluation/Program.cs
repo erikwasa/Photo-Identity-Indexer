@@ -10,6 +10,12 @@ internal static class Program
 {
     private const string ConnectionStringEnvironmentVariable = "PhotoIdentity__Postgres__ConnectionString";
 
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
     public static async Task<int> Main(string[] args)
     {
         try
@@ -56,12 +62,7 @@ internal static class Program
 
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
             PrivateEvaluationExport export = BuildExport(sample, references, options, policy);
-            JsonSerializerOptions jsonOptions = new()
-            {
-                WriteIndented = true,
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            };
-            await File.WriteAllTextAsync(outputPath, JsonSerializer.Serialize(export, jsonOptions));
+            await File.WriteAllTextAsync(outputPath, JsonSerializer.Serialize(export, JsonOptions));
 
             Console.WriteLine($"Exported {sample.Count} reviewed targets and {references.Count} confirmed production references to {outputPath}");
             Console.WriteLine($"Target assigned labels: {export.AssignedLabelCount}; Unknown targets: {export.UnknownFaceCount}");
@@ -125,9 +126,9 @@ internal static class Program
             .Select((contentHash, index) => (contentHash, label: $"content-{index + 1:D6}"))
             .ToDictionary(pair => pair.contentHash, pair => pair.label, StringComparer.Ordinal);
 
-        IReadOnlyList<PrivateEvaluationFace> faces = ProjectRows(
+        PrivateEvaluationFace[] faces = ProjectRows(
             sample, labels, faceLabels, photoGroups, contentGroups);
-        IReadOnlyList<PrivateEvaluationFace> referenceFaces = ProjectRows(
+        PrivateEvaluationFace[] referenceFaces = ProjectRows(
             references, labels, faceLabels, photoGroups, contentGroups);
         int unknownCount = sample.Count(face => face.PersonId is null);
         int assignedLabelCount = sample
@@ -161,21 +162,21 @@ internal static class Program
                 options.MaximumReferences,
                 options.IncludeUnknown,
                 "face-occurrence-id-ascending"),
-            faces.Count,
+            faces.Length,
             assignedLabelCount,
             unknownCount,
-            referenceFaces.Count,
+            referenceFaces.Length,
             referenceLabelCount,
             faces,
             referenceFaces);
     }
 
-    private static IReadOnlyList<PrivateEvaluationFace> ProjectRows(
+    private static PrivateEvaluationFace[] ProjectRows(
         IReadOnlyList<ProvisionalClusterEvaluationFace> rows,
-        IReadOnlyDictionary<string, string> labels,
-        IReadOnlyDictionary<string, string> faceLabels,
-        IReadOnlyDictionary<string, string> photoGroups,
-        IReadOnlyDictionary<string, string> contentGroups)
+        Dictionary<string, string> labels,
+        Dictionary<string, string> faceLabels,
+        Dictionary<string, string> photoGroups,
+        Dictionary<string, string> contentGroups)
     {
         return rows.Select(face => new PrivateEvaluationFace(
             faceLabels[face.FaceOccurrenceId.ToString()],
@@ -264,14 +265,14 @@ internal static class Program
     }
 
     private static int ParseBound(
-        IReadOnlyDictionary<string, string?> values,
+        Dictionary<string, string?> values,
         string key,
         int defaultValue) =>
         values.TryGetValue(key, out string? text)
             ? int.Parse(text!, System.Globalization.CultureInfo.InvariantCulture)
             : defaultValue;
 
-    private static string Required(IReadOnlyDictionary<string, string?> values, string key) =>
+    private static string Required(Dictionary<string, string?> values, string key) =>
         values.TryGetValue(key, out string? value) && !string.IsNullOrWhiteSpace(value)
             ? value
             : throw new ArgumentException($"Missing required argument {key}.");
