@@ -184,7 +184,7 @@ public sealed class PortableBundleTests
                 new ModelId("portable-embedder"),
                 Digest("portable-embedder"u8),
                 new AlignmentProtocolId("portable-alignment"),
-                [new PortableProcessedFace(0, 0.95, Box, Landmarks, cropPath, 112, 112, new float[] { 1f, 0f })],
+                [new PortableProcessedFace(0, 0.95, Box, Landmarks, cropPath, 112, 112, [1f, 0f])],
                 new DateTimeOffset(2026, 7, 26, 14, 0, 0, TimeSpan.Zero));
         }
     }
