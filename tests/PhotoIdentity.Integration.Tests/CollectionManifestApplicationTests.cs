@@ -31,19 +31,19 @@ public sealed class CollectionManifestApplicationTests
             List<FaceOccurrenceId> faceIds = [];
             List<AssetRevisionId> revisionIds = [];
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             using (NpgsqlTransaction transaction = connection.BeginTransaction())
             {
-                using (PostgresCompatibilityCommand sourceCommand = connection.CreateCommand())
+                using (NpgsqlCommand sourceCommand = connection.CreateCommand())
                 {
                     sourceCommand.Transaction = transaction;
                     sourceCommand.CommandText = """
                         INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                        VALUES ($id, 'local-folder', $root, $created_at_utc);
+                        VALUES (@id, 'local-folder', @root, @created_at_utc);
                         """;
-                    sourceCommand.Parameters.AddWithValue("$id", sourceId.ToString());
-                    sourceCommand.Parameters.AddWithValue("$root", sourceRoot);
-                    sourceCommand.Parameters.AddWithValue("$created_at_utc", now.ToString("O"));
+                    sourceCommand.Parameters.AddWithValue("id", sourceId.Value);
+                    sourceCommand.Parameters.AddWithValue("root", sourceRoot);
+                    sourceCommand.Parameters.AddWithValue("created_at_utc", now);
                     await sourceCommand.ExecuteNonQueryAsync();
                 }
 
@@ -56,7 +56,7 @@ public sealed class CollectionManifestApplicationTests
                     faceIds.Add(faceId);
                     DateTimeOffset observedAt = now.AddMinutes(index + 1);
 
-                    using PostgresCompatibilityCommand command = connection.CreateCommand();
+                    using NpgsqlCommand command = connection.CreateCommand();
                     command.Transaction = transaction;
                     command.CommandText = """
                         INSERT INTO assets (
@@ -67,11 +67,11 @@ public sealed class CollectionManifestApplicationTests
                             last_seen_at_utc,
                             deleted_at_utc)
                         VALUES (
-                            $asset_id,
-                            $source_id,
-                            $source_key,
-                            $observed_at_utc,
-                            $observed_at_utc,
+                            @asset_id,
+                            @source_id,
+                            @source_key,
+                            @observed_at_utc,
+                            @observed_at_utc,
                             NULL);
 
                         INSERT INTO asset_revisions (
@@ -84,11 +84,11 @@ public sealed class CollectionManifestApplicationTests
                             width,
                             height)
                         VALUES (
-                            $revision_id,
-                            $asset_id,
-                            $content_hash,
+                            @revision_id,
+                            @asset_id,
+                            @content_hash,
                             1,
-                            $observed_at_utc,
+                            @observed_at_utc,
                             'image/jpeg',
                             1600,
                             1200);
@@ -99,10 +99,10 @@ public sealed class CollectionManifestApplicationTests
                             ordinal,
                             created_at_utc)
                         VALUES (
-                            $face_id,
-                            $revision_id,
+                            @face_id,
+                            @revision_id,
                             0,
-                            $observed_at_utc);
+                            @observed_at_utc);
 
                         INSERT INTO face_observations (
                             face_occurrence_id,
@@ -113,22 +113,22 @@ public sealed class CollectionManifestApplicationTests
                             landmarks_json,
                             observed_at_utc)
                         VALUES (
-                            $face_id,
+                            @face_id,
                             'test-detector',
-                            $detector_hash,
+                            @detector_hash,
                             0.99,
                             '{"x":10,"y":10,"width":80,"height":80}',
                             '[]',
-                            $observed_at_utc);
+                            @observed_at_utc);
                         """;
-                    command.Parameters.AddWithValue("$asset_id", assetId.ToString());
-                    command.Parameters.AddWithValue("$source_id", sourceId.ToString());
-                    command.Parameters.AddWithValue("$source_key", $"family/private-photo-{index:D3}.jpg");
-                    command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-                    command.Parameters.AddWithValue("$face_id", faceId.ToString());
-                    command.Parameters.AddWithValue("$content_hash", new string('a', 64));
-                    command.Parameters.AddWithValue("$detector_hash", new string('b', 64));
-                    command.Parameters.AddWithValue("$observed_at_utc", observedAt.ToString("O"));
+                    command.Parameters.AddWithValue("asset_id", assetId.Value);
+                    command.Parameters.AddWithValue("source_id", sourceId.Value);
+                    command.Parameters.AddWithValue("source_key", $"family/private-photo-{index:D3}.jpg");
+                    command.Parameters.AddWithValue("revision_id", revisionId.Value);
+                    command.Parameters.AddWithValue("face_id", faceId.Value);
+                    command.Parameters.AddWithValue("content_hash", new string('a', 64));
+                    command.Parameters.AddWithValue("detector_hash", new string('b', 64));
+                    command.Parameters.AddWithValue("observed_at_utc", observedAt);
                     await command.ExecuteNonQueryAsync();
                 }
 

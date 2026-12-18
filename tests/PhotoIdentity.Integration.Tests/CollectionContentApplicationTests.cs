@@ -39,12 +39,12 @@ public sealed class CollectionContentApplicationTests
             AssetRevisionId escapeRevisionId = AssetRevisionId.New();
             string contentHash = Convert.ToHexString(SHA256.HashData(image)).ToLowerInvariant();
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
-            using (PostgresCompatibilityCommand command = connection.CreateCommand())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
+            using (NpgsqlCommand command = connection.CreateCommand())
             {
                 command.CommandText = """
                     INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                    VALUES ($source_id, 'local-folder', $root_locator, $created_at_utc);
+                    VALUES (@source_id, 'local-folder', @root_locator, @created_at_utc);
 
                     INSERT INTO assets (
                         id,
@@ -54,11 +54,11 @@ public sealed class CollectionContentApplicationTests
                         last_seen_at_utc,
                         deleted_at_utc)
                     VALUES (
-                        $asset_id,
-                        $source_id,
+                        @asset_id,
+                        @source_id,
                         'family/photo.png',
-                        $created_at_utc,
-                        $created_at_utc,
+                        @created_at_utc,
+                        @created_at_utc,
                         NULL);
 
                     INSERT INTO asset_revisions (
@@ -71,11 +71,11 @@ public sealed class CollectionContentApplicationTests
                         width,
                         height)
                     VALUES (
-                        $revision_id,
-                        $asset_id,
-                        $content_hash,
-                        $size_bytes,
-                        $created_at_utc,
+                        @revision_id,
+                        @asset_id,
+                        @content_hash,
+                        @size_bytes,
+                        @created_at_utc,
                         'image/png',
                         1,
                         1);
@@ -88,11 +88,11 @@ public sealed class CollectionContentApplicationTests
                         last_seen_at_utc,
                         deleted_at_utc)
                     VALUES (
-                        $escape_asset_id,
-                        $source_id,
+                        @escape_asset_id,
+                        @source_id,
                         '../outside.png',
-                        $created_at_utc,
-                        $created_at_utc,
+                        @created_at_utc,
+                        @created_at_utc,
                         NULL);
 
                     INSERT INTO asset_revisions (
@@ -105,24 +105,24 @@ public sealed class CollectionContentApplicationTests
                         width,
                         height)
                     VALUES (
-                        $escape_revision_id,
-                        $escape_asset_id,
-                        $content_hash,
-                        $size_bytes,
-                        $created_at_utc,
+                        @escape_revision_id,
+                        @escape_asset_id,
+                        @content_hash,
+                        @size_bytes,
+                        @created_at_utc,
                         'image/png',
                         1,
                         1);
                     """;
-                command.Parameters.AddWithValue("$source_id", sourceId.ToString());
-                command.Parameters.AddWithValue("$root_locator", sourceRoot);
-                command.Parameters.AddWithValue("$created_at_utc", now.ToString("O"));
-                command.Parameters.AddWithValue("$asset_id", assetId.ToString());
-                command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-                command.Parameters.AddWithValue("$escape_asset_id", escapeAssetId.ToString());
-                command.Parameters.AddWithValue("$escape_revision_id", escapeRevisionId.ToString());
-                command.Parameters.AddWithValue("$content_hash", contentHash);
-                command.Parameters.AddWithValue("$size_bytes", image.LongLength);
+                command.Parameters.AddWithValue("source_id", sourceId.Value);
+                command.Parameters.AddWithValue("root_locator", sourceRoot);
+                command.Parameters.AddWithValue("created_at_utc", now);
+                command.Parameters.AddWithValue("asset_id", assetId.Value);
+                command.Parameters.AddWithValue("revision_id", revisionId.Value);
+                command.Parameters.AddWithValue("escape_asset_id", escapeAssetId.Value);
+                command.Parameters.AddWithValue("escape_revision_id", escapeRevisionId.Value);
+                command.Parameters.AddWithValue("content_hash", contentHash);
+                command.Parameters.AddWithValue("size_bytes", image.LongLength);
                 await command.ExecuteNonQueryAsync();
             }
 

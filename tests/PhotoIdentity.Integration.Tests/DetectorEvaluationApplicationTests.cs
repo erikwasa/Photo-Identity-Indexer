@@ -246,8 +246,8 @@ public sealed class DetectorEvaluationApplicationTests
 
         ProcessingRunId runId = ProcessingRunId.New();
         FaceOccurrenceId faceId = FaceOccurrenceId.New();
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO processing_runs (
                 id,
@@ -256,11 +256,11 @@ public sealed class DetectorEvaluationApplicationTests
                 started_at_utc,
                 completed_at_utc)
             VALUES (
-                $run_id,
+                @run_id,
                 'completed',
                 '{}',
-                $created_at_utc,
-                $created_at_utc);
+                @created_at_utc,
+                @created_at_utc);
 
             INSERT INTO processing_jobs (
                 id,
@@ -273,11 +273,11 @@ public sealed class DetectorEvaluationApplicationTests
                 completed_at_utc,
                 idempotency_key)
             VALUES
-                ($first_job_id, $run_id, $first_revision_id, 'succeeded', 1, $created_at_utc, $created_at_utc, $created_at_utc, $first_key),
-                ($second_job_id, $run_id, $second_revision_id, 'succeeded', 1, $created_at_utc, $created_at_utc, $created_at_utc, $second_key);
+                (@first_job_id, @run_id, @first_revision_id, 'succeeded', 1, @created_at_utc, @created_at_utc, @created_at_utc, @first_key),
+                (@second_job_id, @run_id, @second_revision_id, 'succeeded', 1, @created_at_utc, @created_at_utc, @created_at_utc, @second_key);
 
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-            VALUES ($face_id, $first_revision_id, 0, $created_at_utc);
+            VALUES (@face_id, @first_revision_id, 0, @created_at_utc);
 
             INSERT INTO face_observations (
                 face_occurrence_id,
@@ -288,24 +288,24 @@ public sealed class DetectorEvaluationApplicationTests
                 landmarks_json,
                 observed_at_utc)
             VALUES (
-                $face_id,
+                @face_id,
                 'test-detector',
-                $model_hash,
+                @model_hash,
                 0.97,
                 '[0.1,0.2,0.3,0.4]',
                 '[]',
-                $created_at_utc);
+                @created_at_utc);
             """;
-        command.Parameters.AddWithValue("$run_id", runId.ToString());
-        command.Parameters.AddWithValue("$created_at_utc", now.ToString("O"));
-        command.Parameters.AddWithValue("$first_job_id", Guid.NewGuid().ToString());
-        command.Parameters.AddWithValue("$second_job_id", Guid.NewGuid().ToString());
-        command.Parameters.AddWithValue("$first_revision_id", detectedRevision.Id.ToString());
-        command.Parameters.AddWithValue("$second_revision_id", emptyRevision.Id.ToString());
-        command.Parameters.AddWithValue("$first_key", $"evaluation:{runId}:{detectedRevision.Id}");
-        command.Parameters.AddWithValue("$second_key", $"evaluation:{runId}:{emptyRevision.Id}");
-        command.Parameters.AddWithValue("$face_id", faceId.ToString());
-        command.Parameters.AddWithValue("$model_hash", new string('b', 64));
+        command.Parameters.AddWithValue("run_id", runId.Value);
+        command.Parameters.AddWithValue("created_at_utc", now);
+        command.Parameters.AddWithValue("first_job_id", Guid.NewGuid());
+        command.Parameters.AddWithValue("second_job_id", Guid.NewGuid());
+        command.Parameters.AddWithValue("first_revision_id", detectedRevision.Id.Value);
+        command.Parameters.AddWithValue("second_revision_id", emptyRevision.Id.Value);
+        command.Parameters.AddWithValue("first_key", $"evaluation:{runId}:{detectedRevision.Id}");
+        command.Parameters.AddWithValue("second_key", $"evaluation:{runId}:{emptyRevision.Id}");
+        command.Parameters.AddWithValue("face_id", faceId.Value);
+        command.Parameters.AddWithValue("model_hash", new string('b', 64));
         await command.ExecuteNonQueryAsync();
 
         return new SeededEvaluation(runId, sourceRoot, detectedPhotoBytes);

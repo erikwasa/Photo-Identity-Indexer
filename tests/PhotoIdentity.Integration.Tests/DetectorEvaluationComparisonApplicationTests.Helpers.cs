@@ -38,31 +38,31 @@ public sealed partial class DetectorEvaluationComparisonApplicationTests
             Revision(smallAssetId, smallBytes));
 
         ProcessingRunId runId = ProcessingRunId.New();
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using (PostgresCompatibilityCommand command = connection.CreateCommand())
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using (NpgsqlCommand command = connection.CreateCommand())
         {
             command.CommandText = """
                 INSERT INTO processing_runs (
                     id, status, configuration_json, started_at_utc, completed_at_utc)
-                VALUES ($run_id, 'completed', '{}', $created_at_utc, $created_at_utc);
+                VALUES (@run_id, 'completed', '{}', @created_at_utc, @created_at_utc);
 
                 INSERT INTO processing_jobs (
                     id, processing_run_id, asset_revision_id, status, attempt_count,
                     available_at_utc, started_at_utc, completed_at_utc, idempotency_key)
                 VALUES
-                    ($first_job_id, $run_id, $first_revision_id, 'succeeded', 1,
-                     $created_at_utc, $created_at_utc, $created_at_utc, $first_key),
-                    ($second_job_id, $run_id, $second_revision_id, 'succeeded', 1,
-                     $created_at_utc, $created_at_utc, $created_at_utc, $second_key);
+                    (@first_job_id, @run_id, @first_revision_id, 'succeeded', 1,
+                     @created_at_utc, @created_at_utc, @created_at_utc, @first_key),
+                    (@second_job_id, @run_id, @second_revision_id, 'succeeded', 1,
+                     @created_at_utc, @created_at_utc, @created_at_utc, @second_key);
                 """;
-            command.Parameters.AddWithValue("$run_id", runId.ToString());
-            command.Parameters.AddWithValue("$created_at_utc", now.ToString("O"));
-            command.Parameters.AddWithValue("$first_job_id", Guid.NewGuid().ToString());
-            command.Parameters.AddWithValue("$second_job_id", Guid.NewGuid().ToString());
-            command.Parameters.AddWithValue("$first_revision_id", groupRevision.Id.ToString());
-            command.Parameters.AddWithValue("$second_revision_id", smallRevision.Id.ToString());
-            command.Parameters.AddWithValue("$first_key", $"evaluation:{runId}:{groupRevision.Id}");
-            command.Parameters.AddWithValue("$second_key", $"evaluation:{runId}:{smallRevision.Id}");
+            command.Parameters.AddWithValue("run_id", runId.Value);
+            command.Parameters.AddWithValue("created_at_utc", now);
+            command.Parameters.AddWithValue("first_job_id", Guid.NewGuid());
+            command.Parameters.AddWithValue("second_job_id", Guid.NewGuid());
+            command.Parameters.AddWithValue("first_revision_id", groupRevision.Id.Value);
+            command.Parameters.AddWithValue("second_revision_id", smallRevision.Id.Value);
+            command.Parameters.AddWithValue("first_key", $"evaluation:{runId}:{groupRevision.Id}");
+            command.Parameters.AddWithValue("second_key", $"evaluation:{runId}:{smallRevision.Id}");
             await command.ExecuteNonQueryAsync();
         }
 
@@ -86,7 +86,7 @@ public sealed partial class DetectorEvaluationComparisonApplicationTests
     }
 
     private static async Task InsertDetectionsAsync(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         AssetRevisionId revisionId,
         IReadOnlyList<DetectionSeed> detections,
         DateTimeOffset observedAtUtc)
@@ -95,26 +95,26 @@ public sealed partial class DetectorEvaluationComparisonApplicationTests
         {
             DetectionSeed detection = detections[ordinal];
             string faceId = FaceOccurrenceId.New().ToString();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($face_id, $revision_id, $ordinal, $observed_at_utc);
+                VALUES (@face_id::uuid, @revision_id, @ordinal, @observed_at_utc);
 
                 INSERT INTO face_observations (
                     face_occurrence_id, detector_model_id, detector_model_hash,
                     confidence, bounding_box_json, landmarks_json, observed_at_utc)
                 VALUES (
-                    $face_id, 'candidate-detector', $model_hash,
-                    $confidence, $bounding_box_json, '[]', $observed_at_utc);
+                    @face_id::uuid, 'candidate-detector', @model_hash,
+                    @confidence, @bounding_box_json::jsonb, '[]', @observed_at_utc);
                 """;
-            command.Parameters.AddWithValue("$face_id", faceId);
-            command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-            command.Parameters.AddWithValue("$ordinal", ordinal);
-            command.Parameters.AddWithValue("$observed_at_utc", observedAtUtc.ToString("O"));
-            command.Parameters.AddWithValue("$model_hash", new string('c', 64));
-            command.Parameters.AddWithValue("$confidence", detection.Confidence);
+            command.Parameters.AddWithValue("face_id", faceId);
+            command.Parameters.AddWithValue("revision_id", revisionId.Value);
+            command.Parameters.AddWithValue("ordinal", ordinal);
+            command.Parameters.AddWithValue("observed_at_utc", observedAtUtc);
+            command.Parameters.AddWithValue("model_hash", new string('c', 64));
+            command.Parameters.AddWithValue("confidence", detection.Confidence);
             command.Parameters.AddWithValue(
-                "$bounding_box_json",
+                "bounding_box_json",
                 $"[{detection.X.ToString(System.Globalization.CultureInfo.InvariantCulture)},{detection.Y.ToString(System.Globalization.CultureInfo.InvariantCulture)},{detection.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)},{detection.Height.ToString(System.Globalization.CultureInfo.InvariantCulture)}]");
             await command.ExecuteNonQueryAsync();
         }

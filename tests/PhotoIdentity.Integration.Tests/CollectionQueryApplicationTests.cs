@@ -418,15 +418,15 @@ public sealed class CollectionQueryApplicationTests
             .SaveRevisionAsync(source, asset, revision);
 
         List<FaceOccurrenceId> faces = [];
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
         for (int ordinal = 0; ordinal < confidences.Length; ordinal++)
         {
             FaceOccurrenceId faceId = FaceOccurrenceId.New();
             faces.Add(faceId);
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($face_id, $revision_id, $ordinal, $created_at_utc);
+                VALUES (@face_id, @revision_id, @ordinal, @created_at_utc);
 
                 INSERT INTO face_observations (
                     face_occurrence_id,
@@ -437,20 +437,20 @@ public sealed class CollectionQueryApplicationTests
                     landmarks_json,
                     observed_at_utc)
                 VALUES (
-                    $face_id,
+                    @face_id,
                     'test-detector',
-                    $model_hash,
-                    $confidence,
+                    @model_hash,
+                    @confidence,
                     '{"x":10,"y":10,"width":80,"height":80}',
                     '[]',
-                    $created_at_utc);
+                    @created_at_utc);
                 """;
-            command.Parameters.AddWithValue("$face_id", faceId.ToString());
-            command.Parameters.AddWithValue("$revision_id", persistedRevision.Id.ToString());
-            command.Parameters.AddWithValue("$ordinal", ordinal);
-            command.Parameters.AddWithValue("$created_at_utc", observedAtUtc.ToString("O"));
-            command.Parameters.AddWithValue("$model_hash", new string('d', 64));
-            command.Parameters.AddWithValue("$confidence", confidences[ordinal]);
+            command.Parameters.AddWithValue("face_id", faceId.Value);
+            command.Parameters.AddWithValue("revision_id", persistedRevision.Id.Value);
+            command.Parameters.AddWithValue("ordinal", ordinal);
+            command.Parameters.AddWithValue("created_at_utc", observedAtUtc);
+            command.Parameters.AddWithValue("model_hash", new string('d', 64));
+            command.Parameters.AddWithValue("confidence", confidences[ordinal]);
             await command.ExecuteNonQueryAsync();
         }
 
@@ -467,8 +467,8 @@ public sealed class CollectionQueryApplicationTests
         double? scoreMargin,
         DateTimeOffset generatedAtUtc)
     {
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO identity_suggestions (
                 face_occurrence_id,
@@ -479,13 +479,13 @@ public sealed class CollectionQueryApplicationTests
                 status,
                 created_at_utc)
             VALUES (
-                $face_id,
-                $person_id,
-                $model_id,
-                $model_hash,
-                $score,
+                @face_id,
+                @person_id,
+                @model_id,
+                @model_hash,
+                @score,
                 'pending',
-                $generated_at_utc);
+                @generated_at_utc);
 
             INSERT INTO identity_suggestion_rankings (
                 face_occurrence_id,
@@ -496,28 +496,28 @@ public sealed class CollectionQueryApplicationTests
                 score_margin,
                 generated_at_utc)
             SELECT
-                $face_id,
-                $model_id,
-                $model_hash,
+                @face_id,
+                @model_id,
+                @model_hash,
                 1,
                 id,
-                $score_margin,
-                $generated_at_utc
+                @score_margin,
+                @generated_at_utc
             FROM identity_suggestions
-            WHERE face_occurrence_id = $face_id
-              AND suggested_person_id = $person_id
-              AND model_id = $model_id
-              AND model_hash = $model_hash;
+            WHERE face_occurrence_id = @face_id
+              AND suggested_person_id = @person_id
+              AND model_id = @model_id
+              AND model_hash = @model_hash;
             """;
-        command.Parameters.AddWithValue("$face_id", faceId.ToString());
-        command.Parameters.AddWithValue("$person_id", personId.ToString());
-        command.Parameters.AddWithValue("$model_id", modelId);
-        command.Parameters.AddWithValue("$model_hash", modelHash);
-        command.Parameters.AddWithValue("$score", score);
+        command.Parameters.AddWithValue("face_id", faceId.Value);
+        command.Parameters.AddWithValue("person_id", personId.Value);
+        command.Parameters.AddWithValue("model_id", modelId);
+        command.Parameters.AddWithValue("model_hash", modelHash);
+        command.Parameters.AddWithValue("score", score);
         command.Parameters.AddWithValue(
-            "$score_margin",
+            "score_margin",
             scoreMargin is null ? DBNull.Value : scoreMargin.Value);
-        command.Parameters.AddWithValue("$generated_at_utc", generatedAtUtc.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("generated_at_utc", generatedAtUtc.ToUniversalTime());
         await command.ExecuteNonQueryAsync();
     }
 
