@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Data;
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
@@ -397,7 +398,7 @@ public sealed class PostgresIdentityMatcherCompatibility
     private static IEnumerable<Candidate> ScoreCandidates(
         StoredEmbedding target,
         IReadOnlyList<Exemplar> exemplars,
-        IReadOnlySet<PersonId> rejectedPersonIds)
+        HashSet<PersonId> rejectedPersonIds)
     {
         Dictionary<PersonId, double> bestByPerson = [];
         foreach (Exemplar exemplar in exemplars)
@@ -533,7 +534,7 @@ public sealed class PostgresIdentityMatcherCompatibility
         command.Parameters.AddWithValue("status", PendingStatus);
         command.Parameters.AddWithValue("created_at_utc", generatedAtUtc);
         object? value = await command.ExecuteScalarAsync(cancellationToken);
-        return Convert.ToInt64(value);
+        return Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
     private static EmbeddingVector ReadVector(
