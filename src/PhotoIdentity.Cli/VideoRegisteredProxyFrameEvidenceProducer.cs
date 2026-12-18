@@ -194,7 +194,7 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
                     options.FfmpegPath, options.FfmpegSha256, workspace,
                     ffWorkspace => VideoFrameExtractionProfile.BuildArguments(
                         staged, ffWorkspace, frame, plan.DurationMilliseconds),
-                    FrameBudget, token,
+                    FrameBudget, cancellationToken: token,
                     afterSuccessfulExit: async (ffWorkspace, frameToken) =>
                     {
                         string output = Path.Combine(ffWorkspace,

@@ -59,9 +59,9 @@ public sealed class VideoToolProcessSupervisor
         string scratchRoot,
         Func<string, IReadOnlyList<string>> buildArguments,
         VideoToolExecutionBudget budget,
-        CancellationToken cancellationToken = default,
         Func<string, CancellationToken, Task>? afterSuccessfulExit = null,
-        WindowsVideoAppContainerProfile? syntheticAppContainer = null)
+        WindowsVideoAppContainerProfile? syntheticAppContainer = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(scratchRoot);
@@ -198,8 +198,8 @@ public sealed class VideoToolProcessSupervisor
                 processStopped = false;
                 // Streaming discard prevents unbounded private output,
                 // backpressure and inherited pipe lifetime on ordinary tools.
-                stdoutDrain = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
-                stderrDrain = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
+                stdoutDrain = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
+                stderrDrain = process.StandardError.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
             }
 
             checkpoint = "process-observation";

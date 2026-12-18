@@ -152,7 +152,7 @@ public sealed class VideoFaceNativeCropService(
                             new VideoFrameSample(entry.TimestampMs, null),
                             entry.DurationMilliseconds),
                         FrameBudget, InspectAsync,
-                        TimeSpan.FromMilliseconds(250), token,
+                        TimeSpan.FromMilliseconds(250), cancellationToken: token,
                         onValidatedSuccessfulExit: async (workspace, ct) =>
                         {
                             nativeFrame = await VideoFaceNativeFrameProfile.ReadValidatedFrameAsync(

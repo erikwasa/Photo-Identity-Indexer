@@ -111,6 +111,21 @@ public sealed class ProvisionalFaceClusterKnownPersonAdvisoryTests
         Assert.Contains("not-same", result.Explanation, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(0, 0, "memberCount")]
+    [InlineData(-1, 0, "memberCount")]
+    [InlineData(1, -1, "internalConflictCount")]
+    public void Count_guards_reject_out_of_range_values(int memberCount, int internalConflictCount, string paramName)
+    {
+        ArgumentOutOfRangeException error = Assert.Throws<ArgumentOutOfRangeException>(() => Evaluate(
+            memberCount,
+            independentMemberCount: 1,
+            coreCount: 0,
+            internalConflictCount));
+        Assert.Equal(paramName, error.ParamName);
+        _ = Evaluate(memberCount: 1, independentMemberCount: 1, coreCount: 0, internalConflictCount: 0);
+    }
+
     private static ProvisionalFaceClusterKnownPersonAdvisory Evaluate(
         int memberCount,
         int independentMemberCount,

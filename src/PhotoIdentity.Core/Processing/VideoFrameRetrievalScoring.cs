@@ -64,10 +64,10 @@ public static class VideoFrameRetrievalScoring
         return data.Select(x => x / norm).ToArray();
     }
 
-    private static double Dot(IReadOnlyList<double> a, IReadOnlyList<double> b)
+    private static double Dot(double[] a, double[] b)
     {
         double value = 0;
-        for (int i = 0; i < a.Count; i++) value += a[i] * b[i];
+        for (int i = 0; i < a.Length; i++) value += a[i] * b[i];
         return Math.Clamp(value, -1, 1);
     }
 }

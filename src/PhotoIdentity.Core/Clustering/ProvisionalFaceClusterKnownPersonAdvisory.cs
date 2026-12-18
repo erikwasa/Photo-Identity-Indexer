@@ -94,10 +94,7 @@ public sealed record ProvisionalFaceClusterKnownPersonAdvisoryPolicy(
         ArgumentNullException.ThrowIfNull(evidence);
         Validate();
         identitySuggestionPolicy.Validate();
-        if (memberCount < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(memberCount));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(memberCount, 1);
         if (independentMemberCount < 1 || independentMemberCount > memberCount)
         {
             throw new ArgumentOutOfRangeException(nameof(independentMemberCount));
@@ -106,10 +103,7 @@ public sealed record ProvisionalFaceClusterKnownPersonAdvisoryPolicy(
         {
             throw new ArgumentOutOfRangeException(nameof(coreCount));
         }
-        if (internalConflictCount < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(internalConflictCount));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(internalConflictCount);
 
         ProvisionalFaceClusterKnownPersonMemberEvidence[] ranked = evidence
             .GroupBy(item => item.FaceOccurrenceId)
@@ -246,7 +240,7 @@ public sealed record ProvisionalFaceClusterKnownPersonAdvisoryPolicy(
     private static ProvisionalFaceClusterKnownPersonCandidate BuildCandidate(
         PersonId personId,
         string displayName,
-        IReadOnlyList<ProvisionalFaceClusterKnownPersonMemberEvidence> support,
+        ProvisionalFaceClusterKnownPersonMemberEvidence[] support,
         int independentMemberCount,
         ReviewIdentitySuggestionPolicy identitySuggestionPolicy)
     {
@@ -263,20 +257,20 @@ public sealed record ProvisionalFaceClusterKnownPersonAdvisoryPolicy(
         return new(
             personId,
             displayName,
-            support.Count,
-            (double)support.Count / independentMemberCount,
+            support.Length,
+            (double)support.Length / independentMemberCount,
             highCount,
-            support.Count - highCount,
+            support.Length - highCount,
             scores[0],
             Median(scores),
             scores[^1],
             margins.Length == 0 ? null : Median(margins));
     }
 
-    private static double Median(IReadOnlyList<double> sorted) =>
-        sorted.Count % 2 == 1
-            ? sorted[sorted.Count / 2]
-            : (sorted[(sorted.Count / 2) - 1] + sorted[sorted.Count / 2]) / 2;
+    private static double Median(double[] sorted) =>
+        sorted.Length % 2 == 1
+            ? sorted[sorted.Length / 2]
+            : (sorted[(sorted.Length / 2) - 1] + sorted[sorted.Length / 2]) / 2;
 
     private static void ValidateShare(double value, string name)
     {

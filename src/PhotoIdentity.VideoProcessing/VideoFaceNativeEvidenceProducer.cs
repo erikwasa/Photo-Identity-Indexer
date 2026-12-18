@@ -230,10 +230,11 @@ public sealed class VideoFaceNativeEvidenceProducer(
                     ffmpegPath, ffmpegSha256, scratchRoot,
                     workspace => VideoFaceNativeFrameProfile.BuildArguments(
                         stagedFile, workspace, sample, durationMs),
-                    FrameBudget, frameWork.Token,
+                    FrameBudget,
                     afterSuccessfulExit: async (workspace, ct) =>
                         frame = await VideoFaceNativeFrameProfile.ReadValidatedFrameAsync(
-                            Path.Combine(workspace, VideoFaceNativeFrameProfile.OutputName), ct));
+                            Path.Combine(workspace, VideoFaceNativeFrameProfile.OutputName), ct),
+                    cancellationToken: frameWork.Token);
                 if (result.ExitCode != 0 || frame is null)
                 {
                     failed++;

@@ -62,10 +62,7 @@ public static class PhotoQualityBenchmarkSelector
         int targetCount)
     {
         ArgumentNullException.ThrowIfNull(candidates);
-        if (targetCount <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(targetCount));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(targetCount);
 
         PhotoQualityBenchmarkDescriptor[] population = candidates.ToArray();
         EnsureUniqueRevisions(population);
@@ -434,7 +431,7 @@ public static class PhotoQualityBenchmarkSelector
     }
 
     private static Dictionary<string, int> BuildTargets(
-        IReadOnlyList<PhotoQualityBenchmarkDescriptor> population,
+        PhotoQualityBenchmarkDescriptor[] population,
         int desired,
         Func<PhotoQualityBenchmarkDescriptor, string> groupSelector)
     {
@@ -443,7 +440,7 @@ public static class PhotoQualityBenchmarkSelector
             .Select(group => new GroupAllocation(
                 group.Key,
                 group.Count(),
-                desired * group.Count() / (double)population.Count))
+                desired * group.Count() / (double)population.Length))
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .ToArray();
 
@@ -493,8 +490,8 @@ public static class PhotoQualityBenchmarkSelector
     }
 
     private static double DeficitScore(
-        IReadOnlyDictionary<string, int> counts,
-        IReadOnlyDictionary<string, int> targets,
+        Dictionary<string, int> counts,
+        Dictionary<string, int> targets,
         string key)
     {
         if (!targets.TryGetValue(key, out int target) || target <= 0)

@@ -135,7 +135,7 @@ public static class VideoFrameSamplingPlanner
     }
 
     private static VideoFrameSample SceneSample(
-        IReadOnlyList<long> boundaries, int scene, int layer, int layers)
+        List<long> boundaries, int scene, int layer, int layers)
     {
         long start = boundaries[scene];
         long length = boundaries[scene + 1] - start;

@@ -36,8 +36,8 @@ public sealed class VideoGuardedToolExecutor(VideoToolProcessSupervisor supervis
         VideoToolExecutionBudget budget,
         Func<CancellationToken, Task<VideoExecutionPermit>> inspect,
         TimeSpan inspectionInterval,
-        CancellationToken cancellationToken = default,
-        Func<string, CancellationToken, Task>? onValidatedSuccessfulExit = null)
+        Func<string, CancellationToken, Task>? onValidatedSuccessfulExit = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(supervisor);
         ArgumentNullException.ThrowIfNull(inspect);
@@ -68,7 +68,7 @@ public sealed class VideoGuardedToolExecutor(VideoToolProcessSupervisor supervis
         }
         Task<VideoToolExecutionResult> execution = supervisor.RunAsync(
             executablePath, expectedSha256, scratchRoot, buildArguments,
-            budget, linked.Token, afterSuccessfulExit: guardedPublication);
+            budget, afterSuccessfulExit: guardedPublication, cancellationToken: linked.Token);
 
         try
         {
@@ -146,7 +146,7 @@ public sealed class VideoGuardedToolExecutor(VideoToolProcessSupervisor supervis
     {
         try
         {
-            await task.WaitAsync(ShutdownGrace);
+            await task.WaitAsync(ShutdownGrace, CancellationToken.None);
         }
         catch (OperationCanceledException) when (expectedCancellation.IsCancellationRequested)
         {

@@ -168,7 +168,7 @@ public static class VideoSyntheticProxyPilotCommandRunner
                     options.Ffmpeg, options.FfmpegSha256, root,
                     workspace => GenerateArguments(workspace, width, height, audio,
                         fullRangeEvaluation),
-                    EncodeBudget, token,
+                    EncodeBudget, cancellationToken: token,
                     afterSuccessfulExit: async (generatorWorkspace, generatedToken) =>
                     {
                         // This input was JUST GENERATED in an owned private
@@ -193,7 +193,7 @@ public static class VideoSyntheticProxyPilotCommandRunner
                                 ? VideoRec709FullRangeEvaluationProfile.BuildArguments(
                                     input, encodeWorkspace)
                                 : profile!.BuildArguments(input, encodeWorkspace),
-                            EncodeBudget, generatedToken,
+                            EncodeBudget, cancellationToken: generatedToken,
                             afterSuccessfulExit: async (encodeWorkspace, encodeToken) =>
                             {
                                 // The encoder has exited. Do not include the
@@ -383,7 +383,7 @@ public static class VideoSyntheticProxyPilotCommandRunner
                     "-of", "json", "-o", Path.Combine(workspace, "probe.json"),
                     "-i", input
                 ],
-                SyntheticSourceProbeBudget, token,
+                SyntheticSourceProbeBudget, cancellationToken: token,
                 afterSuccessfulExit: async (workspace, checkToken) =>
                 {
                     string path = Path.Combine(workspace, "probe.json");

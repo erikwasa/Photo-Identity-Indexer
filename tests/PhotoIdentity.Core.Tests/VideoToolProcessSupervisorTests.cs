@@ -107,7 +107,7 @@ public sealed class VideoToolProcessSupervisorTests
                 new VideoToolProcessSupervisor().RunAsync(
                     executable, hash, scratch,
                     _ => ["/d", "/c", "ping -n 15 127.0.0.1 >NUL"],
-                    SmallBudget, stop.Token));
+                    SmallBudget, cancellationToken: stop.Token));
             Assert.Empty(Directory.EnumerateFileSystemEntries(scratch));
         }
         finally { Directory.Delete(scratch, recursive: true); }
@@ -154,7 +154,7 @@ public sealed class VideoToolProcessSupervisorTests
                             MaximumProcesses: 2,
                             MaximumCpuPercent: 25)
                     },
-                    stop.Token));
+                    cancellationToken: stop.Token));
             Assert.Empty(Directory.EnumerateFileSystemEntries(scratch));
         }
         finally { Directory.Delete(scratch, recursive: true); }

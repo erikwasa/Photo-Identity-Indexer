@@ -45,6 +45,33 @@ dotnet_code_quality.CA1822.api_surface = private, internal
 [src/PhotoIdentity.Web/SlideshowLibrarySessionState.cs]
 dotnet_diagnostic.CA1001.severity = none
 
+# CA1716 guards against names that are keywords in other .NET languages (here
+# VB's `Error`). The solution is C# only and has no such consumers, so renaming
+# the `error` parameters on Core's repository interfaces would only churn every
+# implementation.
+[src/PhotoIdentity.Core/**.cs]
+dotnet_diagnostic.CA1716.severity = none
+
+# CanonicalAssignmentAllowed is a public instance property of the advisory
+# record that the API reads from each advisory; the supervisor is an instance
+# service that VideoGuardedToolExecutor takes in its constructor. Making either
+# static would change that public API.
+[src/PhotoIdentity.Core/{Clustering/ProvisionalFaceClusterKnownPersonAdvisory,Processing/VideoToolProcessSupervisor}.cs]
+dotnet_code_quality.CA1822.api_surface = private, internal
+
+# The supervisor throws from `finally` on purpose: when the process tree or its
+# pipes cannot be shown to have exited, that fail-closed error must replace any
+# exception from the run so scratch is preserved for controlled cleanup.
+[src/PhotoIdentity.Core/Processing/VideoToolProcessSupervisor.cs]
+dotnet_diagnostic.CA2219.severity = none
+
+# The scanner throws ArgumentOutOfRangeException for an availability or
+# verification state it does not know. Those values come from a source or
+# repository, not from a ScanAsync parameter; changing the exception type or
+# message would change behavior.
+[src/PhotoIdentity.Core/Sources/ArchiveSourceCatalogueScanner.cs]
+dotnet_diagnostic.CA2208.severity = none
+
 [*.{csproj,props,targets,slnx,xml}]
 indent_size = 2
 
