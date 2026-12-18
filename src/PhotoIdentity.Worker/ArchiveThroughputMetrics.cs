@@ -134,10 +134,7 @@ public sealed class ArchiveThroughputMetrics
     public void RecordStage(string name, TimeSpan elapsed)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (elapsed < TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(elapsed));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
 
         RecordStageCore(name, elapsed);
     }

@@ -195,13 +195,13 @@ public sealed class PortableRecognitionProcessor : IPortableBundleProcessor
         IFaceDetector detector = _detectorFactory(configuration.ConfidenceThreshold);
         try
         {
-            IReadOnlyList<DetectedFaceCandidate> detections = (await detector.DetectAsync(image, cancellationToken))
+            DetectedFaceCandidate[] detections = (await detector.DetectAsync(image, cancellationToken))
                 .OrderByDescending(face => face.Confidence)
                 .ThenBy(face => face.BoundingBox.Y)
                 .ThenBy(face => face.BoundingBox.X)
                 .ToArray();
             List<PortableProcessedFace> faces = [];
-            for (int index = 0; index < detections.Count; index++)
+            for (int index = 0; index < detections.Length; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 DetectedFaceCandidate detection = detections[index];

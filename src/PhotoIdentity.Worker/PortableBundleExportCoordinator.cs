@@ -108,7 +108,7 @@ public sealed class PortableBundleExportCoordinator
         }
     }
 
-    private async Task<IReadOnlyList<PortableJobInput>> CreateFullImageInputAsync(
+    private static async Task<IReadOnlyList<PortableJobInput>> CreateFullImageInputAsync(
         AssetRevisionLookup asset,
         CancellationToken cancellationToken)
     {

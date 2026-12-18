@@ -76,8 +76,8 @@ public sealed class LocalInspectionJobHandler : IProcessingJobHandler, IDisposab
         IAssetRevisionLookupRepository assetRepository,
         IFaceInspectionRepository faceRepository,
         LocalBatchConfiguration configuration,
-        CancellationToken cancellationToken = default,
-        ArchiveThroughputMetrics? metrics = null)
+        ArchiveThroughputMetrics? metrics = null,
+        CancellationToken cancellationToken = default)
     {
         using IDisposable? initialization = metrics?.Measure(
             ArchiveThroughputMetricNames.AnalysisSessionInitialization);
@@ -175,7 +175,7 @@ public sealed class LocalInspectionJobHandler : IProcessingJobHandler, IDisposab
                 image = await _decoder.DecodeAsync(stream, new DecodeOptions(), cancellationToken);
             }
 
-            IReadOnlyList<DetectedFaceCandidate> faces;
+            DetectedFaceCandidate[] faces;
             using (IDisposable? detectionTiming = _metrics?.Measure(ArchiveThroughputMetricNames.FaceDetection))
             {
                 faces = (await _detector.DetectAsync(image, cancellationToken))
@@ -184,9 +184,9 @@ public sealed class LocalInspectionJobHandler : IProcessingJobHandler, IDisposab
                     .ThenBy(face => face.BoundingBox.X)
                     .ToArray();
             }
-            _metrics?.RecordCounter(ArchiveThroughputMetricNames.FacesDetected, faces.Count);
+            _metrics?.RecordCounter(ArchiveThroughputMetricNames.FacesDetected, faces.Length);
             InspectionCheckpoint checkpoint = ParseCheckpoint(context.CheckpointJson);
-            if (checkpoint.CompletedFaceCount > faces.Count)
+            if (checkpoint.CompletedFaceCount > faces.Length)
             {
                 throw Permanent("The saved checkpoint contains more faces than the current deterministic detection result.");
             }
@@ -200,7 +200,7 @@ public sealed class LocalInspectionJobHandler : IProcessingJobHandler, IDisposab
                 "assets",
                 context.AssetRevisionId.ToString());
 
-            for (int index = checkpoint.CompletedFaceCount; index < faces.Count; index++)
+            for (int index = checkpoint.CompletedFaceCount; index < faces.Length; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 DetectedFaceCandidate face = faces[index];
@@ -261,7 +261,7 @@ public sealed class LocalInspectionJobHandler : IProcessingJobHandler, IDisposab
 
                     await checkpointWriter.WriteAsync(
                         JsonSerializer.Serialize(
-                            new InspectionCheckpoint(1, index + 1, faces.Count),
+                            new InspectionCheckpoint(1, index + 1, faces.Length),
                             JsonOptions),
                         cancellationToken);
                 }
@@ -275,7 +275,7 @@ public sealed class LocalInspectionJobHandler : IProcessingJobHandler, IDisposab
                         1,
                         context.AssetRevisionId.ToString(),
                         sourceHash.ToString(),
-                        faces.Count,
+                        faces.Length,
                         _detector.Descriptor.Id.ToString(),
                         _detector.Descriptor.ModelHash.ToString(),
                         _embedder.Descriptor.Id.ToString(),
@@ -287,10 +287,10 @@ public sealed class LocalInspectionJobHandler : IProcessingJobHandler, IDisposab
                     resultJson,
                     cancellationToken);
 
-                if (faces.Count == 0 || checkpoint.CompletedFaceCount == faces.Count)
+                if (faces.Length == 0 || checkpoint.CompletedFaceCount == faces.Length)
                 {
                     await checkpointWriter.WriteAsync(
-                        JsonSerializer.Serialize(new InspectionCheckpoint(1, faces.Count, faces.Count), JsonOptions),
+                        JsonSerializer.Serialize(new InspectionCheckpoint(1, faces.Length, faces.Length), JsonOptions),
                         cancellationToken);
                 }
             }
@@ -463,7 +463,7 @@ public sealed class LocalInspectionJobHandler : IProcessingJobHandler, IDisposab
         };
     }
 
-    private static IFaceDetector CreateCenterFaceDetector(
+    private static CenterFaceFaceDetector CreateCenterFaceDetector(
         ModelManifest manifest,
         string modelPath,
         LocalBatchConfiguration configuration)
