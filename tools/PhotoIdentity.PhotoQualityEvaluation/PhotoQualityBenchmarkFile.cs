@@ -186,7 +186,7 @@ internal static class PhotoQualityBenchmarkFile
         };
     }
 
-    private static IReadOnlyDictionary<string, int> CountBy(IEnumerable<string> values) =>
+    private static Dictionary<string, int> CountBy(IEnumerable<string> values) =>
         values
             .GroupBy(value => value, StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal)

@@ -1,6 +1,6 @@
 namespace PhotoIdentity.PhotoQualityEvaluation;
 
-internal sealed class PhotoQualityBenchmarkReviewStore
+internal sealed class PhotoQualityBenchmarkReviewStore : IDisposable
 {
     private static readonly HashSet<string> AllowedLevels =
     [
@@ -149,6 +149,8 @@ internal sealed class PhotoQualityBenchmarkReviewStore
 
         return GetState(IndexOf(revisionId));
     }
+
+    public void Dispose() => _gate.Dispose();
 
     public async Task<byte[]> ReadProxyAsync(string revisionId)
     {
