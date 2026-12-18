@@ -1,4 +1,6 @@
-namespace PhotoIdentity.Core.Processing;
+using PhotoIdentity.Core;
+
+namespace PhotoIdentity.Video;
 
 /// <summary>Published, already-authorized frame evidence; never a source-file or processing request.</summary>
 public sealed record VideoSearchFrame(long TimestampMilliseconds, string Caption, float[] Embedding);

@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Npgsql;
-using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;

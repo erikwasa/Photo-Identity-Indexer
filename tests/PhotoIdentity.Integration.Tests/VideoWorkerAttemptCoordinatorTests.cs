@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 

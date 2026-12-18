@@ -1,6 +1,6 @@
 using System.Data;
 using Npgsql;
-using PhotoIdentity.Core.Processing;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

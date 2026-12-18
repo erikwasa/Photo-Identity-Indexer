@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

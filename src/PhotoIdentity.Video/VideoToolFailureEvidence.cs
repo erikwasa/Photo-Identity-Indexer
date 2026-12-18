@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Strongly allowlisted diagnostic markers attached only by our process

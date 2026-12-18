@@ -1,4 +1,4 @@
-using PhotoIdentity.Core.Processing;
+using PhotoIdentity.Video;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

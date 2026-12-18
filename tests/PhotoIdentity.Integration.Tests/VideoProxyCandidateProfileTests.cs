@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
-using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 
@@ -193,7 +193,7 @@ public sealed class VideoProxyCandidateProfileTests
                     {
                         Interlocked.Increment(ref observed);
                         return Task.FromResult(
-                            PhotoIdentity.Core.Processing.VideoExecutionPermit.Deny("photo-priority"));
+                            PhotoIdentity.Video.VideoExecutionPermit.Deny("photo-priority"));
                     }));
             Assert.Equal("probe-not-started", failure.ReasonCode);
             Assert.Null(failure.ToolExitCode);

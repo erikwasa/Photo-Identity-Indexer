@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Strictly allowlisted temporary directories for video tooling and input

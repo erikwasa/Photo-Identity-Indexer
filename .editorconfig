@@ -69,13 +69,13 @@ dotnet_diagnostic.CA1716.severity = none
 # record that the API reads from each advisory; the supervisor is an instance
 # service that VideoGuardedToolExecutor takes in its constructor. Making either
 # static would change that public API.
-[src/PhotoIdentity.Core/{Clustering/ProvisionalFaceClusterKnownPersonAdvisory,Processing/VideoToolProcessSupervisor}.cs]
+[{src/PhotoIdentity.Core/Clustering/ProvisionalFaceClusterKnownPersonAdvisory,src/PhotoIdentity.Video/VideoToolProcessSupervisor}.cs]
 dotnet_code_quality.CA1822.api_surface = private, internal
 
 # The supervisor throws from `finally` on purpose: when the process tree or its
 # pipes cannot be shown to have exited, that fail-closed error must replace any
 # exception from the run so scratch is preserved for controlled cleanup.
-[src/PhotoIdentity.Core/Processing/VideoToolProcessSupervisor.cs]
+[src/PhotoIdentity.Video/VideoToolProcessSupervisor.cs]
 dotnet_diagnostic.CA2219.severity = none
 
 # The scanner throws ArgumentOutOfRangeException for an availability or

@@ -1,6 +1,5 @@
-using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.VideoProcessing;
 

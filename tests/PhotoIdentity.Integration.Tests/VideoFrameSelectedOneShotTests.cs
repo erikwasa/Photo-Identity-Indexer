@@ -2,8 +2,8 @@ using System.Security.Cryptography;
 using Npgsql;
 using PhotoIdentity.Cli;
 using PhotoIdentity.VideoProcessing;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Video;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

@@ -1,5 +1,5 @@
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;

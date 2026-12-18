@@ -1,6 +1,6 @@
 using System.Text;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 

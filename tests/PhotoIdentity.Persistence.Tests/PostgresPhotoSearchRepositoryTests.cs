@@ -3,9 +3,9 @@ using NpgsqlTypes;
 using PhotoIdentity.Captioning;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
+using PhotoIdentity.Video;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
