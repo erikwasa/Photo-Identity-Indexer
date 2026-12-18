@@ -18,6 +18,13 @@ public sealed record CatalogueArchiveFolderStatus(
     int UnverifiedSourceImages,
     int MissingImages);
 
+/// <summary>
+/// Archive status for the whole source plus each requested folder, in request order.
+/// </summary>
+public sealed record CatalogueArchiveStatus(
+    CatalogueArchiveFolderStatus Total,
+    IReadOnlyList<CatalogueArchiveFolderStatus> Folders);
+
 public sealed record CatalogueArchiveItemStatus(
     string RelativePath,
     AssetRevisionId? RevisionId,
@@ -49,9 +56,9 @@ public sealed record CatalogueArchiveRunStatus(
 /// </summary>
 public interface IArchiveStatusRepository
 {
-    Task<CatalogueArchiveFolderStatus> GetStatusAsync(
+    Task<CatalogueArchiveStatus> GetStatusAsync(
         SourceId sourceId,
-        string relativeFolder,
+        IReadOnlyList<string> relativeFolders,
         Sha256Digest? profileHash,
         CancellationToken cancellationToken = default);
 

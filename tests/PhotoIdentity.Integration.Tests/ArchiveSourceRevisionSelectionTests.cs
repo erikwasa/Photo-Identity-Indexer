@@ -94,10 +94,10 @@ public sealed class ArchiveSourceRevisionSelectionTests
 
             Sha256Digest profileHash = new(new string('b', 64));
             PostgresArchiveStatusRepository statusRepository = new(database);
-            CatalogueArchiveFolderStatus status = await statusRepository.GetStatusAsync(
+            CatalogueArchiveFolderStatus status = (await statusRepository.GetStatusAsync(
                 catalogueSource.Id,
-                "1970",
-                profileHash);
+                ["1970"],
+                profileHash)).Folders[0];
             Assert.Equal(1, status.OnlineOnlyImages);
             Assert.Equal(1, status.NeedsSourceVerificationImages);
             Assert.Equal(0, status.PendingImages);

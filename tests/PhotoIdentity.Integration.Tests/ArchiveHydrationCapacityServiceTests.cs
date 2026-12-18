@@ -381,8 +381,8 @@ public sealed class ArchiveHydrationCapacityServiceTests
             ArchiveManagedHydrationRecord? ownership = await hydrations.GetAsync(revision.RevisionId);
             Assert.False(ownership?.IsActive);
 
-            CatalogueArchiveFolderStatus status = await new PostgresArchiveStatusRepository(database)
-                .GetStatusAsync(source.Id, string.Empty, profileHash: null);
+            CatalogueArchiveFolderStatus status = (await new PostgresArchiveStatusRepository(database)
+                .GetStatusAsync(source.Id, [], profileHash: null)).Total;
             Assert.Equal(1, status.CurrentImages);
             Assert.Equal(0, status.LocalImages);
             Assert.Equal(1, status.OnlineOnlyImages);

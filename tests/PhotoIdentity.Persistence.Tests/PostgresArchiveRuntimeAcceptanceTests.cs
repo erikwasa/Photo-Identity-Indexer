@@ -53,10 +53,10 @@ public sealed class PostgresArchiveRuntimeAcceptanceTests
         Assert.Equal(sourceId, configured.Source.SourceId);
         Assert.Equal<string>(["1970"], configured.IncludedFolders);
 
-        CatalogueArchiveFolderStatus initial = await status.GetStatusAsync(
+        CatalogueArchiveFolderStatus initial = (await status.GetStatusAsync(
             sourceId,
-            "1970",
-            profileHash);
+            ["1970"],
+            profileHash)).Folders[0];
         Assert.Equal(1, initial.CurrentImages);
         Assert.Equal(1, initial.LocalImages);
         Assert.Equal(1, initial.AnalysedImages);
@@ -94,10 +94,10 @@ public sealed class PostgresArchiveRuntimeAcceptanceTests
         Assert.Single(await sourceHydration.GetActiveLeasesAsync());
 
         await availability.RecordAsync(assetId, AssetAvailability.OnlineOnly, now.AddMinutes(3));
-        CatalogueArchiveFolderStatus transitioned = await status.GetStatusAsync(
+        CatalogueArchiveFolderStatus transitioned = (await status.GetStatusAsync(
             sourceId,
-            "1970",
-            profileHash);
+            ["1970"],
+            profileHash)).Folders[0];
         Assert.Equal(1, transitioned.OnlineOnlyImages);
         Assert.Equal(1, transitioned.NeedsSourceVerificationImages);
 
@@ -136,10 +136,10 @@ public sealed class PostgresArchiveRuntimeAcceptanceTests
             proxyProfileId));
         Assert.Equal(42, await storage.GetReviewProxyBytesAsync(proxyProfileId));
 
-        CatalogueArchiveFolderStatus final = await status.GetStatusAsync(
+        CatalogueArchiveFolderStatus final = (await status.GetStatusAsync(
             sourceId,
-            "1970",
-            profileHash);
+            ["1970"],
+            profileHash)).Folders[0];
         Assert.Equal(1, final.LocalImages);
         Assert.Equal(1, final.AnalysedImages);
         Assert.Equal(0, final.NeedsSourceVerificationImages);
