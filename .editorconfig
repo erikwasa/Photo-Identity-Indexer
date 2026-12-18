@@ -72,6 +72,27 @@ dotnet_diagnostic.CA2219.severity = none
 [src/PhotoIdentity.Core/Sources/ArchiveSourceCatalogueScanner.cs]
 dotnet_diagnostic.CA2208.severity = none
 
+# The API logs once per background cycle, failure, request phase or startup,
+# never in a per-item loop, and the arguments are counters and stopwatch
+# readings. Rewriting the 30 calls as LoggerMessage source-generated methods
+# would add a large diff for no measurable gain and risk changing log text.
+[src/PhotoIdentity.Api/**.cs]
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+
+# These types own SemaphoreSlim gates that never touch AvailableWaitHandle, so
+# there is no wait handle to release. Most are DI singletons; making them
+# IDisposable would let the container dispose a gate at shutdown while
+# in-flight work still calls Release().
+[src/PhotoIdentity.Api/{ArchiveHydrationCapacityService,CreativeCollectionMaterializationService,CreativeSimilarityReviewStore,DetectorEvaluationComparisonStore,DetectorEvaluationGroundTruthStore,DetectorEvaluationSessionStore,LauncherSettingsStore,PhotoPlaceEnrichmentService,PhotoSemanticSearchService,QualitySuggestionWorkspace,SlideshowOriginalPreparationService,VideoFaceNativeCropService,VideoProcessingPreferences}.cs]
+dotnet_diagnostic.CA1001.severity = none
+
+# ToResolution throws ArgumentOutOfRangeException naming `Kind` for a
+# resolution kind it does not know; the value comes from the repository, not a
+# caller. Changing the exception's parameter name would change behavior.
+[src/PhotoIdentity.Api/DetectorRolloutEndpoints.cs]
+dotnet_diagnostic.CA2208.severity = none
+
 [*.{csproj,props,targets,slnx,xml}]
 indent_size = 2
 

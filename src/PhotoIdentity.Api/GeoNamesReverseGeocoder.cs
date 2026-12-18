@@ -32,7 +32,7 @@ public sealed record GeoNamesReverseGeocodingConfiguration
             throw new InvalidOperationException("GeoNames base URL must be an absolute HTTPS URL without credentials, query parameters or fragments.");
         }
 
-        BaseUri = requestedBaseUrl.EndsWith("/", StringComparison.Ordinal)
+        BaseUri = requestedBaseUrl.EndsWith('/')
             ? parsedBaseUri
             : new Uri(requestedBaseUrl + "/", UriKind.Absolute);
         Language = string.IsNullOrWhiteSpace(language) ? "local" : language.Trim();
@@ -497,7 +497,7 @@ public sealed class GeoNamesReverseGeocoder : IReverseGeocoder, IDisposable
         };
     }
 
-    private static void AddDistinctSegment(ICollection<string> segments, string? value)
+    private static void AddDistinctSegment(List<string> segments, string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {

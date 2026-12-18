@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <PropertyGroup>
-    <WarningsNotAsErrors>CA1001;CA1068;CA1305;CA1512;CA1822;CA1836;CA1848;CA1859;CA1861;CA1865;CA1873;CA2208</WarningsNotAsErrors>
-  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" />
     <PackageReference Include="OpenCvSharp4.runtime.win" />

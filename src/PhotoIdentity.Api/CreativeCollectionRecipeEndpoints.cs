@@ -209,7 +209,7 @@ public static class CreativeCollectionRecipeEndpoints
             return await CreativeCollectionPreviewEndpoints.WithMaterializationDeadlineAsync(async token =>
             {
                 CreativeCollectionMaterialization? materialized =
-                    await materializer.MaterializeAsync(transient, token);
+                    await materializer.MaterializeAsync(transient, cancellationToken: token);
                 return materialized is null
                     ? Results.NotFound()
                     : Results.Ok(CreativeCollectionPreviewEndpoints.ToPreviewResponse(materialized));
@@ -395,7 +395,7 @@ public static class CreativeCollectionRecipeEndpoints
         return await CreativeCollectionPreviewEndpoints.WithMaterializationDeadlineAsync(async token =>
         {
             CreativeCollectionMaterialization? materialized =
-                await materializer.MaterializeAsync(recipe, token);
+                await materializer.MaterializeAsync(recipe, cancellationToken: token);
             if (materialized is null)
             {
                 return Results.NotFound();
@@ -540,7 +540,7 @@ public static class CreativeCollectionRecipeEndpoints
         return await CreativeCollectionPreviewEndpoints.WithMaterializationDeadlineAsync(async token =>
         {
             CreativeCollectionMaterialization? materialized =
-                await materializer.MaterializeAsync(collectionId, Settings(recipe), token);
+                await materializer.MaterializeAsync(collectionId, Settings(recipe), cancellationToken: token);
             return materialized is null
                 ? Results.NotFound()
                 : Results.Ok(CreativeCollectionPreviewEndpoints.ToPreviewResponse(materialized));
@@ -580,7 +580,7 @@ public static class CreativeCollectionRecipeEndpoints
         return await CreativeCollectionPreviewEndpoints.WithMaterializationDeadlineAsync(async token =>
         {
             CreativeCollectionMaterialization? materialized =
-                await materializer.MaterializeAsync(recipe, token);
+                await materializer.MaterializeAsync(recipe, cancellationToken: token);
             if (materialized is null)
             {
                 return Results.NotFound();

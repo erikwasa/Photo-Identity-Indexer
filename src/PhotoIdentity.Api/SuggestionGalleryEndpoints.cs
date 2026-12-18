@@ -37,8 +37,7 @@ public static class SuggestionGalleryEndpoints
             IIdentitySuggestionPolicyRepository policyRepository = services
                 .GetRequiredService<IIdentitySuggestionPolicyRepository>();
             PostgresCatalogueDatabase postgres = services.GetRequiredService<PostgresCatalogueDatabase>();
-            ISuggestedPersonGroupRepository repository =
-                new PostgresSuggestedPersonGroupRepository(postgres, policyRepository);
+            PostgresSuggestedPersonGroupRepository repository = new(postgres, policyRepository);
 
             ReviewSuggestedPersonGroupPage page = await repository.GetGroupsAsync(
                 parsedModelId,

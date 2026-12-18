@@ -31,10 +31,7 @@ public sealed class SlideshowOriginalLeaseRegistry
         TimeSpan leaseDuration)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
-        if (leaseDuration <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(leaseDuration));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(leaseDuration, TimeSpan.Zero);
 
         _timeProvider = timeProvider;
         _leaseDuration = leaseDuration;

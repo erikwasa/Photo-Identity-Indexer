@@ -179,7 +179,7 @@ public static class ArchiveItemFilterEndpoints
         {
             ArchiveCoverageState configured = await coverageRepository.GetAsync(cancellationToken)
                 ?? throw new InvalidOperationException("The permanent archive has not been configured yet.");
-            IExactDuplicateRepository repository = new PostgresExactDuplicateRepository(postgres);
+            PostgresExactDuplicateRepository repository = new(postgres);
             IReadOnlyList<ExactDuplicateGroup> groups = await repository.GetGroupsAsync(
                 configured.Source.SourceId,
                 cancellationToken);

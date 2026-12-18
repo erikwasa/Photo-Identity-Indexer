@@ -123,7 +123,7 @@ public static partial class DetectorEvaluationComparisonEndpoints
                 detection.Width,
                 detection.Height));
 
-    private static IReadOnlyList<DetectorEvaluationComparisonGroupSummaryResponse> GroupMetrics(
+    private static DetectorEvaluationComparisonGroupSummaryResponse[] GroupMetrics(
         IEnumerable<StoredDetectorEvaluationComparisonPhoto> photos,
         Func<StoredDetectorEvaluationComparisonPhoto, string> keySelector) =>
         photos.GroupBy(keySelector, StringComparer.OrdinalIgnoreCase)
