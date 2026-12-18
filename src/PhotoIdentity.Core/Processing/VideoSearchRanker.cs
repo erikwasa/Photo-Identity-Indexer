@@ -69,7 +69,7 @@ public static class VideoSearchRanker
 
                 if (selectedMode != PhotoSearchModes.Semantic)
                 {
-                    string[] words = Tokens(frame.Caption).ToArray();
+                    string[] words = Tokens(frame.Caption);
                     int matched = terms.Count(t => words.Contains(t, StringComparer.Ordinal));
                     if (matched > 0)
                     {
@@ -153,7 +153,7 @@ public static class VideoSearchRanker
             }).ToArray();
     }
 
-    private static IEnumerable<string> Tokens(string value) =>
+    private static string[] Tokens(string value) =>
         value.ToLowerInvariant().Split(
             value.Where(c => !char.IsLetterOrDigit(c)).Distinct().ToArray(),
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

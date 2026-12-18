@@ -246,7 +246,7 @@ public sealed class WindowsVideoJobObjectTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 supervisor.RunAsync(cmd, hash, scratch,
                     _ => ["/d", "/c", "ping -n 15 127.0.0.1 >NUL"],
-                    limit, stop.Token));
+                    limit, cancellationToken: stop.Token));
             Assert.Empty(Directory.EnumerateFileSystemEntries(scratch));
         }
         finally { Directory.Delete(scratch, recursive: true); }

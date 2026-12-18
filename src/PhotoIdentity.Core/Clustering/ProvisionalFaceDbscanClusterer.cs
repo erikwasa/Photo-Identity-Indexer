@@ -22,10 +22,7 @@ public sealed class ProvisionalFaceDbscanClusterer
         int maximumUndirectedNeighborEdges = DefaultMaximumUndirectedNeighborEdges,
         int? maximumDegreeOfParallelism = null)
     {
-        if (maximumUndirectedNeighborEdges < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maximumUndirectedNeighborEdges));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumUndirectedNeighborEdges, 1);
 
         int degree = maximumDegreeOfParallelism ?? Math.Max(1, Environment.ProcessorCount - 1);
         if (degree < 1)
@@ -290,7 +287,7 @@ public sealed class ProvisionalFaceDbscanClusterer
     }
 
     private static void ApplyNotSameConstraints(
-        IReadOnlyList<ProvisionalFaceClusterInputFace> ordered,
+        List<ProvisionalFaceClusterInputFace> ordered,
         int[] labels,
         IReadOnlyCollection<ProvisionalFaceNotSameConstraint> constraints,
         int minimumClusterSize)

@@ -31,10 +31,7 @@ public static class ReviewIdentityMatchEvidenceVersions
         int automaticallyAssignedCount)
     {
         ArgumentNullException.ThrowIfNull(before);
-        if (automaticallyAssignedCount < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(automaticallyAssignedCount));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(automaticallyAssignedCount);
 
         return before with
         {

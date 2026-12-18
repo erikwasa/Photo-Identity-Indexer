@@ -18,18 +18,9 @@ public sealed record FaceReviewDerivativeRecord
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
-        if (encodedByteLength <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(encodedByteLength));
-        }
-        if (width <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(width));
-        }
-        if (height <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(height));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(encodedByteLength);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
 
         string normalizedPath = relativePath.Trim().Replace('\\', '/');
         if (Path.IsPathRooted(normalizedPath) ||

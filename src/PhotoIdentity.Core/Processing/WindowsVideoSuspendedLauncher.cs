@@ -152,7 +152,7 @@ internal static class WindowsVideoSuspendedLauncher
                 },
                 AttributeList = attributes
             };
-            if (!CreateProcessW(executable, new StringBuilder(command),
+            if (!CreateProcessW(executable, (command + '\0').ToCharArray(),
                     IntPtr.Zero, IntPtr.Zero, true,
                     CreateSuspended | CreateNoWindow | CreateUnicodeEnvironment |
                     ExtendedStartupInfoPresent,
@@ -333,7 +333,7 @@ internal static class WindowsVideoSuspendedLauncher
         CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateProcessW(string applicationName,
-        StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes,
+        char[] commandLine, IntPtr processAttributes, IntPtr threadAttributes,
         [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint creationFlags,
         IntPtr environment, string currentDirectory, ref StartupInfoEx startupInfo,
         out ProcessInformation processInformation);
