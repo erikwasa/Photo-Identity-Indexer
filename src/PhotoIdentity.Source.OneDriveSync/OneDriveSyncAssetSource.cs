@@ -75,7 +75,7 @@ public sealed class OneDriveAvailabilityException : IOException
 /// </summary>
 public sealed class OneDriveSyncAssetSource : IAssetSource
 {
-    private static readonly IReadOnlyDictionary<string, string> SupportedMediaTypes =
+    private static readonly Dictionary<string, string> SupportedMediaTypes =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [".jpg"] = "image/jpeg",
