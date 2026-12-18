@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Clustering;
 using PhotoIdentity.Core.Identifiers;
@@ -168,7 +169,7 @@ public sealed class PostgresProvisionalFaceClusterReviewRepositoryTests
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = "SELECT to_regclass(@table_name) IS NOT NULL;";
         command.Parameters.AddWithValue("table_name", table);
-        return Convert.ToBoolean(await command.ExecuteScalarAsync());
+        return Convert.ToBoolean(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     private static async Task<long> CountReviewActionsAsync(string connectionString)
@@ -177,7 +178,7 @@ public sealed class PostgresProvisionalFaceClusterReviewRepositoryTests
         await connection.OpenAsync();
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM review_actions;";
-        return Convert.ToInt64(await command.ExecuteScalarAsync());
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     private static async Task<Guid> SeedRevisionAsync(string connectionString, DateTimeOffset now)
@@ -262,7 +263,7 @@ public sealed class PostgresProvisionalFaceClusterReviewRepositoryTests
         command.Parameters.AddWithValue("created_at", createdAtUtc);
         command.Parameters.AddWithValue("detector_hash", new string('c', 64));
         command.Parameters.AddWithValue("crop_id", cropId);
-        command.Parameters.AddWithValue("crop_hash", ordinal.ToString("x").PadLeft(64, 'd')[..64]);
+        command.Parameters.AddWithValue("crop_hash", ordinal.ToString("x", CultureInfo.InvariantCulture).PadLeft(64, 'd')[..64]);
         command.Parameters.AddWithValue("crop_path", $"crops/cluster-review-{ordinal}.jpg");
         command.Parameters.AddWithValue("model_id", modelId);
         command.Parameters.AddWithValue("model_hash", modelHash);

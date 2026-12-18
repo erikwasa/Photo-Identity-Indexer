@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Xunit;
 using Npgsql;
@@ -203,7 +204,7 @@ public sealed class PostgresCatalogueDatabaseTests
             PostgresCatalogueDatabase.CurrentSchemaVersion);
 
         object? count = await readMigration.ExecuteScalarAsync();
-        Assert.Equal(1L, Convert.ToInt64(count));
+        Assert.Equal(1L, Convert.ToInt64(count, CultureInfo.InvariantCulture));
 
         await using (NpgsqlCommand readFoundationalTables =
                      verificationConnection.CreateCommand())
@@ -227,7 +228,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? tableCount =
                 await readFoundationalTables.ExecuteScalarAsync();
-            Assert.Equal(9L, Convert.ToInt64(tableCount));
+            Assert.Equal(9L, Convert.ToInt64(tableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readArchiveAnalysisTables =
@@ -246,7 +247,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? archiveAnalysisTableCount =
                 await readArchiveAnalysisTables.ExecuteScalarAsync();
-            Assert.Equal(3L, Convert.ToInt64(archiveAnalysisTableCount));
+            Assert.Equal(3L, Convert.ToInt64(archiveAnalysisTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readArchiveAvailabilityTable =
@@ -262,7 +263,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? archiveAvailabilityTableCount =
                 await readArchiveAvailabilityTable.ExecuteScalarAsync();
-            Assert.Equal(1L, Convert.ToInt64(archiveAvailabilityTableCount));
+            Assert.Equal(1L, Convert.ToInt64(archiveAvailabilityTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readArchiveObservationTable =
@@ -278,7 +279,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? archiveObservationTableCount =
                 await readArchiveObservationTable.ExecuteScalarAsync();
-            Assert.Equal(1L, Convert.ToInt64(archiveObservationTableCount));
+            Assert.Equal(1L, Convert.ToInt64(archiveObservationTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readArchiveCoverageTables =
@@ -296,7 +297,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? archiveCoverageTableCount =
                 await readArchiveCoverageTables.ExecuteScalarAsync();
-            Assert.Equal(2L, Convert.ToInt64(archiveCoverageTableCount));
+            Assert.Equal(2L, Convert.ToInt64(archiveCoverageTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readArchiveAdvancementTable =
@@ -312,7 +313,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? archiveAdvancementTableCount =
                 await readArchiveAdvancementTable.ExecuteScalarAsync();
-            Assert.Equal(1L, Convert.ToInt64(archiveAdvancementTableCount));
+            Assert.Equal(1L, Convert.ToInt64(archiveAdvancementTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readArchiveProxyTables =
@@ -330,7 +331,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? archiveProxyTableCount =
                 await readArchiveProxyTables.ExecuteScalarAsync();
-            Assert.Equal(2L, Convert.ToInt64(archiveProxyTableCount));
+            Assert.Equal(2L, Convert.ToInt64(archiveProxyTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readHydrationOwnershipTables =
@@ -350,7 +351,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? hydrationOwnershipTableCount =
                 await readHydrationOwnershipTables.ExecuteScalarAsync();
-            Assert.Equal(4L, Convert.ToInt64(hydrationOwnershipTableCount));
+            Assert.Equal(4L, Convert.ToInt64(hydrationOwnershipTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readPlaceEnrichmentTables =
@@ -369,7 +370,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? placeEnrichmentTableCount =
                 await readPlaceEnrichmentTables.ExecuteScalarAsync();
-            Assert.Equal(3L, Convert.ToInt64(placeEnrichmentTableCount));
+            Assert.Equal(3L, Convert.ToInt64(placeEnrichmentTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readPlaceTables =
@@ -387,7 +388,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? placeTableCount =
                 await readPlaceTables.ExecuteScalarAsync();
-            Assert.Equal(2L, Convert.ToInt64(placeTableCount));
+            Assert.Equal(2L, Convert.ToInt64(placeTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readSmartCollectionTables =
@@ -403,7 +404,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? smartCollectionTableCount =
                 await readSmartCollectionTables.ExecuteScalarAsync();
-            Assert.Equal(1L, Convert.ToInt64(smartCollectionTableCount));
+            Assert.Equal(1L, Convert.ToInt64(smartCollectionTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readReviewTables =
@@ -425,7 +426,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? reviewTableCount =
                 await readReviewTables.ExecuteScalarAsync();
-            Assert.Equal(6L, Convert.ToInt64(reviewTableCount));
+            Assert.Equal(6L, Convert.ToInt64(reviewTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readPersonMaintenanceTables =
@@ -443,7 +444,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? maintenanceTableCount =
                 await readPersonMaintenanceTables.ExecuteScalarAsync();
-            Assert.Equal(2L, Convert.ToInt64(maintenanceTableCount));
+            Assert.Equal(2L, Convert.ToInt64(maintenanceTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readPersonPresentationTables =
@@ -461,7 +462,7 @@ public sealed class PostgresCatalogueDatabaseTests
 
             object? presentationTableCount =
                 await readPersonPresentationTables.ExecuteScalarAsync();
-            Assert.Equal(2L, Convert.ToInt64(presentationTableCount));
+            Assert.Equal(2L, Convert.ToInt64(presentationTableCount, CultureInfo.InvariantCulture));
         }
 
         await using (NpgsqlCommand readColumnTypes =
@@ -615,7 +616,8 @@ public sealed class PostgresCatalogueDatabaseTests
                 "created_at_utc",
                 reviewAt.AddMinutes(1));
             acceptedSuggestionId = Convert.ToInt64(
-                await seedAcceptedSuggestion.ExecuteScalarAsync());
+                await seedAcceptedSuggestion.ExecuteScalarAsync(),
+                CultureInfo.InvariantCulture);
         }
 
         await using (NpgsqlCommand linkAcceptedSuggestion =
@@ -1433,7 +1435,8 @@ public sealed class PostgresCatalogueDatabaseTests
                 "assigned_at_utc",
                 reviewAt.AddMinutes(18));
             targetDuplicateLabelId = Convert.ToInt64(
-                await seedTargetDuplicateLabel.ExecuteScalarAsync());
+                await seedTargetDuplicateLabel.ExecuteScalarAsync(),
+                CultureInfo.InvariantCulture);
         }
 
         long sourceMergeSuggestionId;
@@ -1783,28 +1786,28 @@ public sealed class PostgresCatalogueDatabaseTests
                 coverageSource,
                 "2026/03",
                 seededAt.AddMinutes(20));
-        Assert.Equal(new[] { "2026/03" }, configuredCoverage.IncludedFolders);
+        Assert.Equal<string>(["2026/03"], configuredCoverage.IncludedFolders);
 
         configuredCoverage = await archiveCoverage.ConfigureAndIncludeAsync(
             coverageSource,
             "2026/04",
             seededAt.AddMinutes(21));
-        Assert.Equal(
-            new[] { "2026/03", "2026/04" },
+        Assert.Equal<string>(
+            ["2026/03", "2026/04"],
             configuredCoverage.IncludedFolders);
 
         configuredCoverage = await archiveCoverage.ConfigureAndIncludeAsync(
             coverageSource,
             "2026",
             seededAt.AddMinutes(22));
-        Assert.Equal(new[] { "2026" }, configuredCoverage.IncludedFolders);
+        Assert.Equal<string>(["2026"], configuredCoverage.IncludedFolders);
 
         ArchiveCoverageState replacedCoverage =
             await archiveCoverage.ReplaceIncludedFoldersAsync(
-                new[] { "1970/01", "1970", "2026/08" },
+                ["1970/01", "1970", "2026/08"],
                 seededAt.AddMinutes(23));
-        Assert.Equal(
-            new[] { "1970", "2026/08" },
+        Assert.Equal<string>(
+            ["1970", "2026/08"],
             replacedCoverage.IncludedFolders);
 
         ArchiveCoverageState persistedCoverage =
