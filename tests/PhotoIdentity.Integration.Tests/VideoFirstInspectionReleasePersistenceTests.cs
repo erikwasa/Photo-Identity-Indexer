@@ -5,6 +5,7 @@ using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
 using PhotoIdentity.Testing.Postgres;
+using PhotoIdentity.Video;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -80,7 +81,7 @@ public sealed class VideoFirstInspectionReleasePersistenceTests
             Assert.True((await receipts.GetAsync(observed.AssetId))!.IsReleaseRequested);
 
             // The new revision cannot be registered while release is pending.
-            var verified = new PhotoIdentity.Core.Catalogue.VerifiedLocalVideo(
+            var verified = new PhotoIdentity.Video.VerifiedLocalVideo(
                 source,
                 new SourceAsset(asset.Reference, asset.RelativePath,
                     asset.MediaType, asset.SizeBytes, asset.LastWriteTimeUtc,

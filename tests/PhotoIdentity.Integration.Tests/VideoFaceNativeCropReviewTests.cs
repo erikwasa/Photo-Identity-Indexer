@@ -1,6 +1,7 @@
 using PhotoIdentity.Api;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 

@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.VideoProcessing;
 

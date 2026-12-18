@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// WI-0189: deterministic, side-effect-free quota planning for application-owned

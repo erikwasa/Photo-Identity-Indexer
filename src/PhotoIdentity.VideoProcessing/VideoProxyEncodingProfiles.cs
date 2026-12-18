@@ -1,3 +1,5 @@
+using PhotoIdentity.Video;
+
 namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
@@ -98,7 +100,7 @@ public static class VideoProxyEncodingProfiles
     };
 
     public static bool IsEligible(VideoProxyEncodingProfile profile,
-        PhotoIdentity.Core.Catalogue.VideoRevisionInspection? input) =>
+        PhotoIdentity.Video.VideoRevisionInspection? input) =>
         Equals(profile, Resolve(profile.Key)) &&
         (IsRec709FullRange(profile.Key)
             ? VideoRec709FullRangeEvaluationProfile.Eligible(input)

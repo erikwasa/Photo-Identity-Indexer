@@ -1,8 +1,8 @@
 using System.Globalization;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Imaging.OpenCv;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Cli;
 

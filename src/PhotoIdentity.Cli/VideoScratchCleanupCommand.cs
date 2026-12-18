@@ -1,5 +1,5 @@
 using System.Text.Json;
-using PhotoIdentity.Core.Processing;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Cli;
 

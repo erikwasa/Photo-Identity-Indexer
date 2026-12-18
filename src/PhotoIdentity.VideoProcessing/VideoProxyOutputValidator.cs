@@ -1,5 +1,4 @@
-using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Processing;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.VideoProcessing;
 

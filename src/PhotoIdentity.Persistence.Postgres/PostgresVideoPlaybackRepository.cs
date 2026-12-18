@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
-using PhotoIdentity.Core.Catalogue;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

@@ -1,8 +1,8 @@
 using System.Data;
 using Npgsql;
 using NpgsqlTypes;
-using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

@@ -48,8 +48,14 @@ flowchart TD
   Api --> Collections
   Cli --> Collections
   Imaging --> Collections
+  PG --> VideoModule["Video"]
+  Api --> VideoModule
+  Cli --> VideoModule
+  Video --> VideoModule
+  OneDrive --> VideoModule
   Captioning --> Core["Core"]
   Collections --> Core
+  VideoModule --> Core
   PG --> Core
   Bundles --> Core
   Media --> Core
@@ -64,6 +70,7 @@ flowchart TD
 | `Core` | Identifiers, domain records and adapter interfaces |
 | `Captioning` | Feature module: caption records, prompt, output rules and repository interface |
 | `Collections` | Feature module: smart, creative and manual collections, photo search ranking, slideshow exposure |
+| `Video` | Feature module: video catalogue records, frame sampling and evidence, search ranking, admission, retention and scratch rules, guarded tool execution |
 | `Persistence.Postgres` | Catalogue schema, queries and writes |
 | `Source.*` | File discovery, metadata, OneDrive availability and staging |
 | `Imaging.OpenCv` | Decoding, face alignment, crops, thumbnails and proxies |

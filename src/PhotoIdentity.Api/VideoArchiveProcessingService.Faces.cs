@@ -1,9 +1,9 @@
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Recognition.Onnx.Models;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Worker;
 
