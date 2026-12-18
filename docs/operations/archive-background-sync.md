@@ -55,7 +55,9 @@ Because the request is persisted, normal application restart/retry handling can 
 
 If the Archive page remains at `queued` for more than a normal worker-start interval, check that the API host is healthy and that `ArchiveAdvancementHostedService` is running. In production composition the hosted service is registered by the API host.
 
-If the state reaches `blocked`, inspect the durable status message and launcher/API logs. Do not diagnose a `blocked` state as the former browser timeout unless logs actually show request cancellation at the client lifetime boundary.
+A transient database error (for example a dropped PostgreSQL connection) does not block: the worker records `sync-waiting` (or `waiting` during full advancement) and retries on its next loop.
+
+If the state reaches `blocked`, inspect the durable status message and the API log. The log entry "Archive advancement blocked" lists the exception type chain and stack traces; it deliberately omits exception messages, which can contain private paths. Do not diagnose a `blocked` state as the former browser timeout unless logs actually show request cancellation at the client lifetime boundary.
 
 The historical failure that motivated this change had these characteristics:
 
