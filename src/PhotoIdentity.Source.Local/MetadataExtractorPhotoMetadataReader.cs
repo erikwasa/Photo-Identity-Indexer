@@ -156,7 +156,7 @@ public sealed class MetadataExtractorPhotoMetadataReader : IPhotoMetadataReader
             : Sanitize(value, MaximumTagValueLength);
     }
 
-    private static IReadOnlyDictionary<string, string> XmpProperties(XmpDirectory? directory)
+    private static Dictionary<string, string> XmpProperties(XmpDirectory? directory)
     {
         if (directory is null)
         {
@@ -174,7 +174,7 @@ public sealed class MetadataExtractorPhotoMetadataReader : IPhotoMetadataReader
     private static string? FirstNonEmpty(params string?[] values) =>
         values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
-    private static IReadOnlyList<PhotoMetadataTag> CaptureRawTags(
+    private static List<PhotoMetadataTag> CaptureRawTags(
         IReadOnlyList<MetadataExtractor.Directory> directories,
         IReadOnlyDictionary<string, string> xmpProperties,
         CancellationToken cancellationToken)
