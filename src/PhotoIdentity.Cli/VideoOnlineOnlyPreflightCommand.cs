@@ -2,7 +2,7 @@ using System.Data;
 using System.Globalization;
 using System.Text.Json;
 using Npgsql;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
 

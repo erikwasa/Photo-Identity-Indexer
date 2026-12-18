@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

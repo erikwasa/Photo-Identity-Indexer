@@ -23,7 +23,7 @@ public sealed class MetadataExtractorPhotoMetadataReaderTests
             """;
         await using MemoryStream stream = new(BuildXmpOnlyJpeg(xmp), writable: false);
 
-        PhotoIdentity.Core.Sources.PhotoCaptureMetadata metadata =
+        PhotoIdentity.Catalog.PhotoCaptureMetadata metadata =
             await new MetadataExtractorPhotoMetadataReader().ReadAsync(stream, "image/jpeg");
 
         Assert.Equal(
@@ -52,7 +52,7 @@ public sealed class MetadataExtractorPhotoMetadataReaderTests
             """;
         await using MemoryStream stream = new(BuildXmpOnlyJpeg(xmp), writable: false);
 
-        PhotoIdentity.Core.Sources.PhotoCaptureMetadata metadata =
+        PhotoIdentity.Catalog.PhotoCaptureMetadata metadata =
             await new MetadataExtractorPhotoMetadataReader().ReadAsync(stream, "image/jpeg");
 
         Assert.Equal(

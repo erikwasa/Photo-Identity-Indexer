@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using Npgsql;
 using NpgsqlTypes;
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
 
 namespace PhotoIdentity.Persistence.Postgres;

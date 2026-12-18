@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Source.OneDriveSync;
 

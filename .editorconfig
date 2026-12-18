@@ -70,9 +70,9 @@ dotnet_diagnostic.CA1848.severity = none
 
 # CA1716 guards against names that are keywords in other .NET languages (here
 # VB's `Error`). The solution is C# only and has no such consumers, so renaming
-# the `error` parameters on Core's and Faces' repository interfaces would only churn every
+# the `error` parameters on Catalog's and Faces' repository interfaces would only churn every
 # implementation.
-[src/{PhotoIdentity.Core,PhotoIdentity.Faces}/**.cs]
+[src/{PhotoIdentity.Catalog,PhotoIdentity.Faces}/**.cs]
 dotnet_diagnostic.CA1716.severity = none
 
 # CanonicalAssignmentAllowed is a public instance property of the advisory
@@ -92,7 +92,7 @@ dotnet_diagnostic.CA2219.severity = none
 # verification state it does not know. Those values come from a source or
 # repository, not from a ScanAsync parameter; changing the exception type or
 # message would change behavior.
-[src/PhotoIdentity.Core/Sources/ArchiveSourceCatalogueScanner.cs]
+[src/PhotoIdentity.Catalog/ArchiveSourceCatalogueScanner.cs]
 dotnet_diagnostic.CA2208.severity = none
 
 # The API logs once per background cycle, failure, request phase or startup,

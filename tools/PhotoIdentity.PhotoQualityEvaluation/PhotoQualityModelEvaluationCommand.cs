@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Imaging.OpenCv;
 
 namespace PhotoIdentity.PhotoQualityEvaluation;

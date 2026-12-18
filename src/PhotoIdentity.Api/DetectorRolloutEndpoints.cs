@@ -1,6 +1,6 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Web.Contracts;
 

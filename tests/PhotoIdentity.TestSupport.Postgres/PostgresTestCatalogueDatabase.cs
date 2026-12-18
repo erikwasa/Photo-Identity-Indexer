@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using Npgsql;
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Persistence.Postgres;
 
 namespace PhotoIdentity.Testing.Postgres;

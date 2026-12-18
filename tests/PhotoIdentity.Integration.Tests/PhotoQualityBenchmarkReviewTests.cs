@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.PhotoQualityEvaluation;
 using Xunit;
 

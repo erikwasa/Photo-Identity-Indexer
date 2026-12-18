@@ -1,6 +1,6 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Imaging;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

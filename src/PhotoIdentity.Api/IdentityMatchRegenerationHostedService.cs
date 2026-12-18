@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Worker;

@@ -6,6 +6,7 @@
     <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/PhotoIdentity.Catalog/PhotoIdentity.Catalog.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Faces/PhotoIdentity.Faces.csproj" />

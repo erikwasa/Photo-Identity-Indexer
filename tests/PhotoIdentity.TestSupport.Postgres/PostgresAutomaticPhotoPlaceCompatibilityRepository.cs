@@ -1,5 +1,5 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Places;
 using PhotoIdentity.Persistence.Postgres;
 
 namespace PhotoIdentity.Testing.Postgres;

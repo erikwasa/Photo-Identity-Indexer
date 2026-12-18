@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Security.Cryptography;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Source.OneDriveSync;

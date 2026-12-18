@@ -1,5 +1,5 @@
 using System.Globalization;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

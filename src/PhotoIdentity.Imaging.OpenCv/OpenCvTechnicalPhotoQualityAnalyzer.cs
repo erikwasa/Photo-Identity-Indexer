@@ -1,5 +1,5 @@
 using OpenCvSharp;
-using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Catalog;
 
 namespace PhotoIdentity.Imaging.OpenCv;
 

@@ -1,5 +1,5 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
-using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Web.Contracts;

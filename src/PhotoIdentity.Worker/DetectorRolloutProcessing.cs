@@ -1,13 +1,12 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
-using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Recognition.Onnx.CenterFace;
 using PhotoIdentity.Recognition.Onnx.Models;
 using PhotoIdentity.Recognition.Onnx.SFace;

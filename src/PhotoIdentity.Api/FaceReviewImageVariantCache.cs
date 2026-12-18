@@ -1,5 +1,5 @@
 using System.Globalization;
-using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Imaging.OpenCv;
 
 namespace PhotoIdentity.Api;
