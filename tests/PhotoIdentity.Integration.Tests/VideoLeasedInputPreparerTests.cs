@@ -3,6 +3,7 @@ using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 
@@ -13,9 +14,7 @@ public sealed class VideoLeasedInputPreparerTests
     [Fact]
     public async Task Current_lease_can_stage_but_source_change_cannot_leave_partial_copy()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string databaseName = "photoidentity_video_stage_" + Guid.NewGuid().ToString("N");
         string root = Path.Combine(Path.GetTempPath(),
             "photoidentity-video-stage-src-" + Guid.NewGuid().ToString("N"));
@@ -39,7 +38,8 @@ public sealed class VideoLeasedInputPreparerTests
             string hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
             var settings = new NpgsqlConnectionStringBuilder(admin)
             {
-                Database = databaseName, Pooling = false
+                Database = databaseName,
+                Pooling = false
             };
             await using PostgresCatalogueDatabase database = new(settings.ConnectionString);
             await database.InitializeAsync();
@@ -79,9 +79,9 @@ public sealed class VideoLeasedInputPreparerTests
             Guid job = await queue.EnqueueAsync(
                 new VideoDerivativeJobIdentity(AssetRevisionId.From(revision),
                     VideoDerivativeKind.PlayableProxy, "wi0188-v1", "unit-stage",
-                    new string('d',64)), budget,
-                new VideoProcessingCandidate(true,false,true,true,
-                    bytes.Length,20000,4));
+                    new string('d', 64)), budget,
+                new VideoProcessingCandidate(true, false, true, true,
+                    bytes.Length, 20000, 4));
             VideoProcessingJobLease lease = Assert.IsType<VideoProcessingJobLease>(
                 await queue.TryClaimNextAsync(budget));
             Assert.Equal(job, lease.Id);

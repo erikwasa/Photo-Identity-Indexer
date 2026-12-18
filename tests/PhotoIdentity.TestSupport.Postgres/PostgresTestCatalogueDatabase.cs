@@ -121,7 +121,7 @@ public sealed class PostgresTestDatabaseLease : IDisposable, IAsyncDisposable
 
     public string ConnectionString { get; }
 
-    public static PostgresTestDatabaseLease Create() => Create(GetRequiredAdminConnectionString());
+    public static PostgresTestDatabaseLease Create() => Create(AdminConnectionString);
 
     internal static PostgresTestDatabaseLease Create(string adminConnectionString)
     {
@@ -160,15 +160,24 @@ public sealed class PostgresTestDatabaseLease : IDisposable, IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
-    private static string GetRequiredAdminConnectionString()
+    /// <summary>
+    /// Admin connection string of the disposable test server. Locally this is the
+    /// <see cref="PostgresTestContainer"/>. On GitHub Actions the Windows integration shards
+    /// cannot run Linux containers, so there the runner's own PostgreSQL service is used through
+    /// PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING; that variable is ignored elsewhere.
+    /// </summary>
+    public static string AdminConnectionString
     {
-        string? value = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        return !string.IsNullOrWhiteSpace(value)
-            ? value
-            : throw new InvalidOperationException(
-                "PostgreSQL-backed tests require PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING. " +
-                "Run scripts/db/verify-postgres.ps1 or point the variable at a throwaway server, never the production one.");
+        get
+        {
+            string? ciServer = Environment.GetEnvironmentVariable(
+                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
+            bool onGitHubActions = string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase);
+            return onGitHubActions && !string.IsNullOrWhiteSpace(ciServer)
+                ? ciServer
+                : PostgresTestContainer.AdminConnectionString;
+        }
     }
 
     private static void CreateDatabase(string adminConnectionString, string databaseName)

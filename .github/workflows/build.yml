@@ -57,9 +57,8 @@ jobs:
             const package = sharedPublishSurface || launcher ||
               paths.some(path => path.startsWith('packaging/windows/')) ||
               paths.some(path => path.startsWith('models/')) ||
-              // WI-0155's synthetic leased FaceEvidence HTTP acceptance must
-              // execute against disposable PostgreSQL, not pass via the
-              // integration shards' no-admin early-return path.
+              // WI-0155's synthetic leased FaceEvidence HTTP acceptance also
+              // runs in package verification against disposable PostgreSQL.
               exact.has('tests/PhotoIdentity.Integration.Tests/VideoFaceLeasedPublicationTests.cs') ||
               exact.has('scripts/install/Package-PhotoIdentity.ps1') ||
               exact.has('scripts/install/verify-package.ps1');
@@ -634,7 +633,6 @@ jobs:
         env:
           PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=root
         run: |
-          # This test otherwise skips when no disposable admin URL is set.
           # It creates/drops a unique synthetic database and never reads real video.
           dotnet test tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj --configuration Release --filter "FullyQualifiedName~VideoFaceLeasedPublicationTests"
           exit $LASTEXITCODE
@@ -644,7 +642,6 @@ jobs:
         env:
           PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=root
         run: |
-          # Run this test against a disposable DB; otherwise it may skip.
           dotnet test tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj --configuration Release --filter "FullyQualifiedName~ArchiveCaseAliasPilotCommandTests"
           exit $LASTEXITCODE
 

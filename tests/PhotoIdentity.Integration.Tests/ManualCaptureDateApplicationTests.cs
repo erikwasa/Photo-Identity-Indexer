@@ -6,6 +6,7 @@ using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.Web.Contracts;
 using Xunit;
 
@@ -16,12 +17,7 @@ public sealed class ManualCaptureDateApplicationTests
     [Fact]
     public async Task Photo_details_can_set_replace_persist_and_clear_manual_capture_date_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        string adminConnectionString = PostgresTestDatabaseLease.AdminConnectionString;
 
         string databaseName = $"photoidentity_capture_date_api_{Guid.NewGuid():N}";
         string quotedDatabaseName = QuoteIdentifier(databaseName);

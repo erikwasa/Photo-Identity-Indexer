@@ -3,6 +3,7 @@ using System.Text.Json;
 using Npgsql;
 using PhotoIdentity.Cli;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 
@@ -151,10 +152,8 @@ public sealed class VideoFaceSelectedOneShotTests
     [Fact]
     public async Task Metadata_preview_never_enqueues_or_arms_and_unavailable_source_apply_fails_closed()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin) || !OperatingSystem.IsWindows())
-            return;
+        if (!OperatingSystem.IsWindows()) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
 
         string dbName = "photoidentity_face_selected_" + Guid.NewGuid().ToString("N");
         string scratch = Path.Combine(Path.GetTempPath(),

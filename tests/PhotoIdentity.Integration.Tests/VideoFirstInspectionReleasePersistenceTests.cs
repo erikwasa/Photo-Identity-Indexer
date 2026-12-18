@@ -4,6 +4,7 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -18,9 +19,7 @@ public sealed class VideoFirstInspectionReleasePersistenceTests
     [Fact]
     public async Task Only_owned_unpinned_provisional_video_can_release_and_reconcile()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
 
         string databaseName = "photoidentity_wi0207_src_" + Guid.NewGuid().ToString("N");
         string root = Path.Combine(Path.GetTempPath(), "wi0207-synthetic-" +
