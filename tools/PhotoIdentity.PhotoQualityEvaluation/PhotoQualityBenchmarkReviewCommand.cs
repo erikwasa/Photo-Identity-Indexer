@@ -27,7 +27,7 @@ internal static class PhotoQualityBenchmarkReviewCommand
                         $"Set {ProxyRootEnvironmentVariable} or pass --proxy-root <path>.")
                 : options.ProxyRoot;
 
-            PhotoQualityBenchmarkReviewStore store =
+            using PhotoQualityBenchmarkReviewStore store =
                 await PhotoQualityBenchmarkReviewStore.OpenAsync(
                     options.InputPath,
                     proxyRoot);
