@@ -1,5 +1,6 @@
 using Npgsql;
 using PhotoIdentity.Cli;
+using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;

@@ -7,9 +7,8 @@ using PhotoIdentity.Recognition.Onnx.SFace;
 using PhotoIdentity.Recognition.Onnx.YuNet;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Source.OneDriveSync;
-using PhotoIdentity.VideoProcessing;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Operator-authorized inputs only. Invoked only by the explicit selected

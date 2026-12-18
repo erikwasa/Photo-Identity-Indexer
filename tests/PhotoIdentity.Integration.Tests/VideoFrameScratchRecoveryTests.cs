@@ -1,4 +1,5 @@
 using PhotoIdentity.Cli;
+using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Core.Processing;
 using Xunit;
 

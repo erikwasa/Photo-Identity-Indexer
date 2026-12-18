@@ -1,8 +1,7 @@
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
-using PhotoIdentity.VideoProcessing;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// A testable, explicitly selected (not hosted) native face producer contract.

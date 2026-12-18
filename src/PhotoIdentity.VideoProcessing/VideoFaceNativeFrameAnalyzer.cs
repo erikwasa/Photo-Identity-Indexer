@@ -2,9 +2,8 @@ using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
-using PhotoIdentity.VideoProcessing;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Production-style, in-memory per-face native frame analysis with the
