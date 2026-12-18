@@ -23,7 +23,7 @@ public sealed class ArchiveReviewProxyWriterTests
             await WriteTestJpegAsync(sourcePath);
 
             DateTimeOffset now = new(2026, 8, 8, 21, 0, 0, TimeSpan.Zero);
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             CatalogueSource source = new(SourceId.New(), "local-folder", sourceRoot, now);
             CatalogueAsset asset = new(AssetId.New(), source.Id, "photo.jpg", now);
@@ -105,7 +105,7 @@ public sealed class ArchiveReviewProxyWriterTests
             await WriteTestJpegAsync(sourcePath);
 
             DateTimeOffset now = new(2026, 8, 8, 21, 0, 0, TimeSpan.Zero);
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             CatalogueSource source = new(SourceId.New(), "local-folder", sourceRoot, now);
             CatalogueAsset asset = new(AssetId.New(), source.Id, "photo.jpg", now);

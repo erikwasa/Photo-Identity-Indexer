@@ -15,7 +15,7 @@ public sealed class AssignmentAuditApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededAssignmentAudit seeded = await SeedAuditAsync(database);
@@ -277,7 +277,7 @@ public sealed class AssignmentAuditApplicationTests
         {
             builder.UseSetting(
                 "PhotoIdentity:Postgres:ConnectionString",
-                PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+                PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
         }
     }
 }

@@ -24,7 +24,7 @@ public sealed class ArchiveVerificationRevisionChangeTests
             await File.WriteAllBytesAsync(path, changedBytes);
             File.SetLastWriteTimeUtc(path, changedObserved.UtcDateTime);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             CatalogueSource source = new(SourceId.New(), "local-folder", directory, firstObserved);
             PostgresArchiveSourceObservationRepository observations = new(database);

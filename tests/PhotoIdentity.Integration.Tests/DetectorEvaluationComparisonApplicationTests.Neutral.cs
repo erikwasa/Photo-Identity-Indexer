@@ -30,7 +30,7 @@ public sealed partial class DetectorEvaluationComparisonApplicationTests
                 baselineGroupDetections,
                 manualMiss);
 
-            string candidateDatabasePath = Path.Combine(directory, "neutral-candidate.db");
+            string candidateDatabasePath = Path.Combine(directory, "neutral-candidate");
             var candidateDatabase = new PostgresTestCatalogueDatabase(candidateDatabasePath);
             await candidateDatabase.InitializeAsync();
             SeededRun candidate = await SeedRunAsync(

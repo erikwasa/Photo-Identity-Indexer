@@ -13,7 +13,7 @@ public sealed class FaceInspectionRepositoryContractTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
 
             DateTimeOffset now = new(2026, 9, 2, 20, 0, 0, TimeSpan.Zero);

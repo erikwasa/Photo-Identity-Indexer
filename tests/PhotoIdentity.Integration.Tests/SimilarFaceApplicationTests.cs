@@ -20,7 +20,7 @@ public sealed class SimilarFaceApplicationTests
         Directory.CreateDirectory(directory);
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             FaceOccurrenceId sourceFaceId = FaceOccurrenceId.New();
             FaceOccurrenceId firstFaceId = FaceOccurrenceId.New();
             FaceOccurrenceId unknownFaceId = FaceOccurrenceId.New();

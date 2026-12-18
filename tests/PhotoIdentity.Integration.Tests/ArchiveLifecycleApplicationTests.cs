@@ -24,7 +24,7 @@ public sealed class ArchiveLifecycleApplicationTests
             await File.WriteAllBytesAsync(Path.Combine(reviewFolder, "copy-a.jpg"), duplicateBytes);
             await File.WriteAllBytesAsync(Path.Combine(reviewFolder, "copy-b.jpg"), duplicateBytes);
 
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await using PhotoIdentityApiTestFactory factory = new(
                 databasePath,
                 builder =>
@@ -142,7 +142,7 @@ public sealed class ArchiveLifecycleApplicationTests
             await File.WriteAllBytesAsync(removedPath, [9, 8, 7, 6]);
             await File.WriteAllBytesAsync(Path.Combine(reviewFolder, "retained.jpg"), [4, 3, 2, 1]);
 
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await using PhotoIdentityApiTestFactory factory = new(
                 databasePath,
                 builder =>

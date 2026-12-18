@@ -15,7 +15,7 @@ public sealed class PhotoPlaceEnrichmentTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededRevision first = await CreateRevisionAsync(database, directory, "first.jpg", 'a');
@@ -65,7 +65,7 @@ public sealed class PhotoPlaceEnrichmentTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededRevision seeded = await CreateRevisionAsync(database, directory, "zero-zero.jpg", 'c');
@@ -92,7 +92,7 @@ public sealed class PhotoPlaceEnrichmentTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededRevision seeded = await CreateRevisionAsync(database, directory, "manual.jpg", 'c');
@@ -134,7 +134,7 @@ public sealed class PhotoPlaceEnrichmentTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededRevision seeded = await CreateRevisionAsync(database, directory, "retry.jpg", 'd');
@@ -194,7 +194,7 @@ public sealed class PhotoPlaceEnrichmentTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededRevision unresolved = await CreateRevisionAsync(database, directory, "legacy-no-result.jpg", 'f');
@@ -259,7 +259,7 @@ public sealed class PhotoPlaceEnrichmentTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededRevision seeded = await CreateRevisionAsync(database, directory, "refresh.jpg", 'e');

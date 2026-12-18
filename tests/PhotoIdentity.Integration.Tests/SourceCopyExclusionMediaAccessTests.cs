@@ -16,7 +16,7 @@ public sealed class SourceCopyExclusionMediaAccessTests
         Directory.CreateDirectory(directory);
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             string proxyRoot = Path.Combine(directory, "proxies");
             Directory.CreateDirectory(proxyRoot);
 

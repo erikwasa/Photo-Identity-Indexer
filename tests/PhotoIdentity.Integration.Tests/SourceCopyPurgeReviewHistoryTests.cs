@@ -15,7 +15,7 @@ public sealed class SourceCopyPurgeReviewHistoryTests
         Directory.CreateDirectory(root);
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(root, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(root, "catalogue"));
             await database.InitializeAsync();
 
             SourceId sourceId = SourceId.New();

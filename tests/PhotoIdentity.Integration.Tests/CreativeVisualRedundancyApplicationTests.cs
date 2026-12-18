@@ -21,7 +21,7 @@ public sealed class CreativeVisualRedundancyApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             string proxyRoot = Path.Combine(directory, "derivatives");
             Directory.CreateDirectory(proxyRoot);
 
@@ -274,7 +274,7 @@ public sealed class CreativeVisualRedundancyApplicationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
             builder.UseSetting("PhotoIdentity:ReviewProxyRoot", _proxyRoot);
             builder.UseSetting("PhotoIdentity:ReviewProxyProfileId", _profileId);
         }

@@ -17,7 +17,7 @@ public sealed class PostgresIdentitySuggestionPolicyRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresIdentitySuggestionPolicyRepository repository = new(
                 database,
@@ -47,7 +47,7 @@ public sealed class PostgresIdentitySuggestionPolicyRepositoryTests
         try
         {
             DateTimeOffset now = new(2026, 8, 10, 12, 0, 0, TimeSpan.Zero);
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresIdentitySuggestionPolicyRepository repository = new(
                 database,
@@ -92,7 +92,7 @@ public sealed class PostgresIdentitySuggestionPolicyRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresIdentitySuggestionPolicyRepository repository = new(database);
 
@@ -129,7 +129,7 @@ public sealed class PostgresIdentitySuggestionPolicyRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresIdentitySuggestionPolicyRepository repository = new(database);
 

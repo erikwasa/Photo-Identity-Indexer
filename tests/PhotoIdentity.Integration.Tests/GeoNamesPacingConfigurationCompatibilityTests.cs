@@ -28,7 +28,7 @@ public sealed class GeoNamesPacingConfigurationCompatibilityTests
         try
         {
             await using PhotoIdentityApiTestFactory factory = new(
-                Path.Combine(directory, "catalogue.db"),
+                Path.Combine(directory, "catalogue"),
                 builder =>
                 {
                     builder.UseSetting("PhotoIdentity:GeoNames:Username", "pacing-compatibility-test");

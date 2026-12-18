@@ -12,7 +12,7 @@ public sealed class PostgresAssetCatalogueRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             (CatalogueSource source, CatalogueAsset asset, CatalogueAssetRevision revision) = CreateRecords();
@@ -39,7 +39,7 @@ public sealed class PostgresAssetCatalogueRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             (CatalogueSource source, CatalogueAsset asset, CatalogueAssetRevision first) = CreateRecords();
@@ -75,7 +75,7 @@ public sealed class PostgresAssetCatalogueRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             (CatalogueSource source, CatalogueAsset asset, CatalogueAssetRevision first) = CreateRecords();
@@ -127,7 +127,7 @@ public sealed class PostgresAssetCatalogueRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             (CatalogueSource source, CatalogueAsset asset, CatalogueAssetRevision revision) = CreateRecords();

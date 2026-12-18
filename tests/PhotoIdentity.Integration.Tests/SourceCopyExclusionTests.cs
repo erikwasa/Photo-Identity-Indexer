@@ -225,7 +225,7 @@ public sealed class SourceCopyExclusionTests
         {
             string root = Path.Combine(Path.GetTempPath(), $"photoidentity-exclusion-{Guid.NewGuid():N}");
             Directory.CreateDirectory(root);
-            PostgresTestCatalogueDatabase database = new(Path.Combine(root, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(root, "catalogue"));
             await database.InitializeAsync();
             SourceId sourceId = SourceId.New();
             PostgresSourceCopyExclusionRepository exclusions = new(database);

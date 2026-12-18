@@ -16,7 +16,7 @@ public sealed class ArchiveAvailabilityTests
         {
             string root = Path.Combine(directory, "Kamerabilder");
             Directory.CreateDirectory(root);
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             CatalogueSource catalogueSource = await new PostgresLocalBatchRepository(database)
                 .GetOrCreateLocalFolderSourceAsync(root, Utc(10));

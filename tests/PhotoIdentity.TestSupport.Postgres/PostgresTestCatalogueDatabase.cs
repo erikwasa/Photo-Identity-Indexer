@@ -6,9 +6,9 @@ using PhotoIdentity.Persistence.Postgres;
 namespace PhotoIdentity.Testing.Postgres;
 
 /// <summary>
-/// PostgreSQL-backed replacement for the old file-path test catalogue. The path argument is kept
-/// only as a compatibility key so independently-created fixtures that use the same path
-/// address the same isolated PostgreSQL database during the test process.
+/// Isolated PostgreSQL test catalogue addressed by a key. Fixtures that use the same key (usually
+/// a path inside the test's own temporary directory) share one database during the test process,
+/// so a repository graph and an API host created separately see the same catalogue.
 /// </summary>
 public sealed class PostgresTestCatalogueDatabase :
     ICatalogueStoreInitializer,
@@ -17,17 +17,17 @@ public sealed class PostgresTestCatalogueDatabase :
 {
     public const int CurrentSchemaVersion = PostgresCatalogueDatabase.CurrentSchemaVersion;
 
-    private static readonly object CompatibilityLeaseGate = new();
-    private static readonly Dictionary<string, PostgresTestDatabaseLease> CompatibilityLeases =
+    private static readonly object LeaseGate = new();
+    private static readonly Dictionary<string, PostgresTestDatabaseLease> Leases =
         new(StringComparer.OrdinalIgnoreCase);
 
     private readonly PostgresTestDatabaseLease _lease;
     private bool _disposed;
 
-    public PostgresTestCatalogueDatabase(string compatibilityPath)
+    public PostgresTestCatalogueDatabase(string key)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(compatibilityPath);
-        _lease = GetOrCreateCompatibilityLease(compatibilityPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        _lease = GetOrCreateLease(key);
         Database = new PostgresCatalogueDatabase(_lease.ConnectionString);
     }
 
@@ -35,18 +35,18 @@ public sealed class PostgresTestCatalogueDatabase :
 
     public string ConnectionString => _lease.ConnectionString;
 
-    public static string GetCompatibilityConnectionString(string compatibilityPath)
+    public static string GetConnectionString(string key)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(compatibilityPath);
-        return GetOrCreateCompatibilityLease(compatibilityPath).ConnectionString;
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return GetOrCreateLease(key).ConnectionString;
     }
 
     public Task InitializeAsync(CancellationToken cancellationToken = default) =>
         Database.InitializeAsync(cancellationToken);
 
-    public async Task<PostgresCompatibilityConnection> OpenConnectionAsync(
+    public Task<NpgsqlConnection> OpenConnectionAsync(
         CancellationToken cancellationToken = default) =>
-        new(await Database.OpenConnectionAsync(cancellationToken));
+        Database.OpenConnectionAsync(cancellationToken);
 
     public void Dispose()
     {
@@ -55,9 +55,9 @@ public sealed class PostgresTestCatalogueDatabase :
             return;
         }
 
-        // Compatibility leases deliberately outlive individual wrapper instances. Mature fixtures
-        // frequently dispose one repository graph and then create an API host against the same
-        // historical path. PostgresTestDatabaseLease's process-exit cleanup drops these databases.
+        // Leases deliberately outlive individual wrapper instances. Fixtures frequently dispose
+        // one repository graph and then create an API host against the same key.
+        // PostgresTestDatabaseLease's process-exit cleanup drops these databases.
         _disposed = true;
     }
 
@@ -78,15 +78,15 @@ public sealed class PostgresTestCatalogueDatabase :
         return database.Database;
     }
 
-    private static PostgresTestDatabaseLease GetOrCreateCompatibilityLease(string compatibilityPath)
+    private static PostgresTestDatabaseLease GetOrCreateLease(string key)
     {
-        string key = Path.GetFullPath(compatibilityPath);
-        lock (CompatibilityLeaseGate)
+        string normalizedKey = Path.GetFullPath(key);
+        lock (LeaseGate)
         {
-            if (!CompatibilityLeases.TryGetValue(key, out PostgresTestDatabaseLease? lease))
+            if (!Leases.TryGetValue(normalizedKey, out PostgresTestDatabaseLease? lease))
             {
                 lease = PostgresTestDatabaseLease.Create();
-                CompatibilityLeases.Add(key, lease);
+                Leases.Add(normalizedKey, lease);
             }
 
             return lease;
@@ -95,7 +95,7 @@ public sealed class PostgresTestCatalogueDatabase :
 }
 
 /// <summary>
-/// Owns an isolated PostgreSQL database for a test host or compatibility fixture.
+/// Owns an isolated PostgreSQL database for a test host or keyed test catalogue.
 /// Databases are dropped when their lease is disposed and any leaked leases are cleaned up when
 /// the test process exits.
 /// </summary>

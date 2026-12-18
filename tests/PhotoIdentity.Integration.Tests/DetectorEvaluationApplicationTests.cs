@@ -18,7 +18,7 @@ public sealed class DetectorEvaluationApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             string sessionRoot = Path.Combine(directory, "private-sessions");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
@@ -86,7 +86,7 @@ public sealed class DetectorEvaluationApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             string sessionRoot = Path.Combine(directory, "private-sessions");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();

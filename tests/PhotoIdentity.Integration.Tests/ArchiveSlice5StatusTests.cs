@@ -20,7 +20,7 @@ public sealed class ArchiveSlice5StatusTests
             Directory.CreateDirectory(month);
             await File.WriteAllBytesAsync(Path.Combine(month, "photo.jpg"), [1, 2, 3, 4]);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresLocalBatchRepository assets = new(database);
             CatalogueSource sourceRecord = await assets.GetOrCreateLocalFolderSourceAsync(archiveRoot, Utc(10));
@@ -103,7 +103,7 @@ public sealed class ArchiveSlice5StatusTests
         {
             string archiveRoot = Path.Combine(directory, "Kamerabilder");
             Directory.CreateDirectory(archiveRoot);
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             CatalogueSource source = await new PostgresLocalBatchRepository(database)
                 .GetOrCreateLocalFolderSourceAsync(archiveRoot, Utc(10));

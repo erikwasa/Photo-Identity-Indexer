@@ -20,7 +20,7 @@ public sealed class ArchiveConfigurationApplicationTests
         {
             string archiveRoot = Path.Combine(directory, "Kamerabilder");
             Directory.CreateDirectory(Path.Combine(archiveRoot, "1970", "01"));
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
 
             await using (PhotoIdentityApiTestFactory seedFactory = new(databasePath))
             {
@@ -70,7 +70,7 @@ public sealed class ArchiveConfigurationApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await using PhotoIdentityApiTestFactory factory = new(databasePath);
             using HttpClient client = factory.CreateClient();
 

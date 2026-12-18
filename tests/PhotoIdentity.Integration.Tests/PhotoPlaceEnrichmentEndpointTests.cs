@@ -16,7 +16,7 @@ public sealed class PhotoPlaceEnrichmentEndpointTests
         try
         {
             await using PlaceEnrichmentApiFactory factory = new(
-                Path.Combine(directory, "catalogue.db"),
+                Path.Combine(directory, "catalogue"),
                 username,
                 automaticMinimumRequestIntervalMilliseconds: 45_000,
                 automaticIdlePollIntervalMilliseconds: 7_000);
@@ -51,7 +51,7 @@ public sealed class PhotoPlaceEnrichmentEndpointTests
         try
         {
             await using PlaceEnrichmentApiFactory factory = new(
-                Path.Combine(directory, "catalogue.db"),
+                Path.Combine(directory, "catalogue"),
                 username: null);
             using HttpClient client = factory.CreateClient();
 
@@ -78,7 +78,7 @@ public sealed class PhotoPlaceEnrichmentEndpointTests
         try
         {
             await using PlaceEnrichmentApiFactory factory = new(
-                Path.Combine(directory, "catalogue.db"),
+                Path.Combine(directory, "catalogue"),
                 "private-geonames-maintainer");
             using HttpClient client = factory.CreateClient();
 

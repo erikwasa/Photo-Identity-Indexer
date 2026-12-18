@@ -26,7 +26,7 @@ public sealed class CollectionViewerPreviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, PngBytes);
             FakeFilesOnDemandPlatform platform = new(
                 new OneDriveFilesOnDemandState(AssetAvailability.Local, false, false));
@@ -58,7 +58,7 @@ public sealed class CollectionViewerPreviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, PngBytes);
             FakeFilesOnDemandPlatform platform = new(
                 new OneDriveFilesOnDemandState(AssetAvailability.Local, false, false));
@@ -91,7 +91,7 @@ public sealed class CollectionViewerPreviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, PngBytes);
             await CreateProxyAsync(databasePath, directory, revisionId, ProxyBytes);
             FakeFilesOnDemandPlatform platform = new(
@@ -123,7 +123,7 @@ public sealed class CollectionViewerPreviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(
                 databasePath,
                 directory,
@@ -180,7 +180,7 @@ public sealed class CollectionViewerPreviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, PngBytes);
             await CreateProxyAsync(databasePath, directory, revisionId, ProxyBytes);
             FakeFilesOnDemandPlatform platform = new(
@@ -213,7 +213,7 @@ public sealed class CollectionViewerPreviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, PngBytes);
             FakeFilesOnDemandPlatform platform = new(
                 new OneDriveFilesOnDemandState(AssetAvailability.OnlineOnly, false, true));
@@ -244,7 +244,7 @@ public sealed class CollectionViewerPreviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, PngBytes);
             FakeFilesOnDemandPlatform platform = new(
                 new OneDriveFilesOnDemandState(AssetAvailability.OnlineOnly, false, true));
@@ -358,7 +358,7 @@ public sealed class CollectionViewerPreviewApplicationTests
         string databasePath,
         AssetRevisionId revisionId)
     {
-        await using NpgsqlConnection connection = new(PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(databasePath));
+        await using NpgsqlConnection connection = new(PostgresTestCatalogueDatabase.GetConnectionString(databasePath));
         await connection.OpenAsync();
         using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """

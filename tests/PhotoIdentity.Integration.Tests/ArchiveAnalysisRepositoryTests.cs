@@ -21,7 +21,7 @@ public sealed class ArchiveAnalysisRepositoryTests
             string photo = Path.Combine(month, "photo.jpg");
             await File.WriteAllBytesAsync(photo, [1, 2, 3]);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresLocalBatchRepository assets = new(database);
             CatalogueSource sourceRecord = await assets.GetOrCreateLocalFolderSourceAsync(archiveRoot, Utc(10));

@@ -20,7 +20,7 @@ public sealed class SlideshowOriginalRevalidationApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             byte[] content = Enumerable.Range(0, 4096).Select(index => (byte)(index % 251)).ToArray();
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, content);
             FakeFilesOnDemandPlatform platform = new(

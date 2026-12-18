@@ -14,7 +14,7 @@ public sealed class ResumableBatchProcessorTests
         string directory = PostgresProcessingRepositoryTests.CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             IReadOnlyList<CatalogueAssetRevision> revisions =
                 await PostgresProcessingRepositoryTests.SeedRevisionsAsync(database, 3);
@@ -84,7 +84,7 @@ public sealed class ResumableBatchProcessorTests
         string directory = PostgresProcessingRepositoryTests.CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             IReadOnlyList<CatalogueAssetRevision> revisions =
                 await PostgresProcessingRepositoryTests.SeedRevisionsAsync(database, 2);
@@ -136,7 +136,7 @@ public sealed class ResumableBatchProcessorTests
         string directory = PostgresProcessingRepositoryTests.CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             IReadOnlyList<CatalogueAssetRevision> revisions =
                 await PostgresProcessingRepositoryTests.SeedRevisionsAsync(database, sampleSize);

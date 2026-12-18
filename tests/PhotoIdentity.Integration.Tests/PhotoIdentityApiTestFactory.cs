@@ -106,7 +106,7 @@ internal class PhotoIdentityApiTestFactory : WebApplicationFactory<PhotoIdentity
         {
             builder.UseSetting(
                 "PhotoIdentity:Postgres:ConnectionString",
-                PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_catalogueKey));
+                PostgresTestCatalogueDatabase.GetConnectionString(_catalogueKey));
         }
 
         builder.UseSetting(WebHostDefaults.DetailedErrorsKey, "true");

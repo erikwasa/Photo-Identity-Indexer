@@ -18,7 +18,7 @@ public sealed class LocalFolderCatalogueScannerTests
             string photoPath = Path.Combine(sourceDirectory, "photo.jpg");
             await File.WriteAllBytesAsync(photoPath, [1, 2, 3]);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             SourceId sourceId = SourceId.New();
             LocalFolderAssetSource source = new(sourceId, sourceDirectory);
@@ -77,7 +77,7 @@ public sealed class LocalFolderCatalogueScannerTests
             string photoPath = Path.Combine(sourceDirectory, "photo.png");
             await File.WriteAllBytesAsync(photoPath, [8, 9, 10]);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             SourceId sourceId = SourceId.New();
             LocalFolderAssetSource source = new(sourceId, sourceDirectory);
@@ -133,7 +133,7 @@ public sealed class LocalFolderCatalogueScannerTests
             await File.WriteAllBytesAsync(januaryPhoto, [1]);
             await File.WriteAllBytesAsync(februaryPhoto, [2]);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             SourceId sourceId = SourceId.New();
             LocalFolderAssetSource source = new(sourceId, sourceDirectory);

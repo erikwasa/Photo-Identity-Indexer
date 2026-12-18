@@ -35,7 +35,7 @@ public sealed class SecondModelCoexistenceTests
                 await encoder.EncodeAsync(CreateFrame(160, 160), stream, CancellationToken.None);
             }
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             AssetRevisionId revisionId = await CatalogueRevisionAsync(database, sourceRoot);
             LocalBatchConfiguration baselineConfiguration = new(

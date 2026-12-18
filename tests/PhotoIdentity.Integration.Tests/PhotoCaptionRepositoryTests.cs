@@ -19,7 +19,7 @@ public sealed class PhotoCaptionRepositoryTests
         try
         {
             PostgresTestCatalogueDatabase database =
-                new(Path.Combine(directory, "catalogue.db"));
+                new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
 
             PostgresPhotoCaptionRepository repository = new(database);
@@ -91,7 +91,7 @@ public sealed class PhotoCaptionRepositoryTests
         try
         {
             PostgresTestCatalogueDatabase database =
-                new(Path.Combine(directory, "catalogue.db"));
+                new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
 
             AssetRevisionId revisionId = AssetRevisionId.New();

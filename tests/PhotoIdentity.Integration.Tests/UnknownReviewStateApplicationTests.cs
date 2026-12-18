@@ -21,7 +21,7 @@ public sealed class UnknownReviewStateApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 10, 20, 0, 0, TimeSpan.Zero);
@@ -108,7 +108,7 @@ public sealed class UnknownReviewStateApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 10, 20, 30, 0, TimeSpan.Zero);
             FaceOccurrenceId target = await SeedFaceAsync(database, directory, [1f, 0f, 0f], 0, now);
@@ -178,7 +178,7 @@ public sealed class UnknownReviewStateApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 10, 21, 0, 0, TimeSpan.Zero);
             FaceOccurrenceId hiddenExemplar = await SeedFaceAsync(database, directory, [1f, 0f, 0f], 0, now);
@@ -305,7 +305,7 @@ public sealed class UnknownReviewStateApplicationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
         }
     }
 }

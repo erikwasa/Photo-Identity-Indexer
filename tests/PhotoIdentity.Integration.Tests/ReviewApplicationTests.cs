@@ -22,7 +22,7 @@ public sealed class ReviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededReviewFace seeded = await SeedReviewFaceAsync(database, directory);
@@ -88,7 +88,7 @@ public sealed class ReviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededReviewFace seeded = await SeedReviewFaceAsync(database, directory);
@@ -155,7 +155,7 @@ public sealed class ReviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             string proxyRoot = Path.Combine(directory, "review-proxies");
             Directory.CreateDirectory(proxyRoot);
 
@@ -210,7 +210,7 @@ public sealed class ReviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededReviewFace seeded = await SeedReviewFaceAsync(

@@ -14,7 +14,7 @@ public sealed partial class DetectorEvaluationComparisonApplicationTests
         DetectionSeed[] groupDetections,
         DetectorEvaluationBoundingBoxResponse manualMiss)
     {
-        string databasePath = Path.Combine(directory, "baseline.db");
+        string databasePath = Path.Combine(directory, "baseline");
         var database = new PostgresTestCatalogueDatabase(databasePath);
         await database.InitializeAsync();
         SeededRun baseline = await SeedRunAsync(database, Path.Combine(directory, "baseline-source"), groupBytes, smallBytes, groupDetections, []);

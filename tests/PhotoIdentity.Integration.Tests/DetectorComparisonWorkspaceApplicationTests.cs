@@ -12,7 +12,7 @@ public sealed class DetectorComparisonWorkspaceApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             string sessionRoot = Path.Combine(directory, "detector-sessions");
             await using PhotoIdentityApiTestFactory factory = new(
                 databasePath,
