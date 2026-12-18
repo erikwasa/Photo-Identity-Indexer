@@ -95,10 +95,10 @@ public sealed class OpenCvFaceAligner : IFaceAligner
     }
 
     private static double[] CreateSimilarityTransform(
-        IReadOnlyList<PixelPoint> source,
-        IReadOnlyList<PixelPoint> destination)
+        PixelPoint[] source,
+        PixelPoint[] destination)
     {
-        if (source.Count != destination.Count || source.Count == 0)
+        if (source.Length != destination.Length || source.Length == 0)
         {
             throw new ArgumentException(
                 "Source and destination landmarks must contain the same non-zero number of points.");
@@ -113,7 +113,7 @@ public sealed class OpenCvFaceAligner : IFaceAligner
         double cross = 0;
         double sourceVariance = 0;
 
-        for (int index = 0; index < source.Count; index++)
+        for (int index = 0; index < source.Length; index++)
         {
             double sourceX = source[index].X - sourceMeanX;
             double sourceY = source[index].Y - sourceMeanY;

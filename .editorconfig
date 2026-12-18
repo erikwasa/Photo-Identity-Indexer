@@ -27,6 +27,12 @@ dotnet_diagnostic.CA1707.severity = none
 [src/PhotoIdentity.Cli/{VideoFaceSelectedOneShotCommand,VideoFrameSelectedOneShotCommand}.cs]
 dotnet_diagnostic.CA2219.severity = none
 
+# The OpenCv adapters are instance classes that callers construct (and some
+# inject); making their public methods static would change that public API and
+# every call site. Keep CA1822 for private and internal members only.
+[src/PhotoIdentity.Imaging.OpenCv/**.cs]
+dotnet_code_quality.CA1822.api_surface = private, internal
+
 [*.{csproj,props,targets,slnx,xml}]
 indent_size = 2
 
