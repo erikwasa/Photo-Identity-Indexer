@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 
 namespace PhotoIdentity.Testing.Postgres;
@@ -139,7 +140,7 @@ public static class PostgresPhotoPlaceSchemaCompatibility
                 WHERE asset_revision_id = @revision_id);
             """;
         command.Parameters.AddWithValue("revision_id", revisionId);
-        return Convert.ToBoolean(await command.ExecuteScalarAsync(cancellationToken));
+        return Convert.ToBoolean(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static bool IsAncestorOrSame(string ancestor, string descendant) =>
