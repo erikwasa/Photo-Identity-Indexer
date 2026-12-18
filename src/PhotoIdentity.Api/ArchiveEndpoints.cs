@@ -525,21 +525,11 @@ public static class ArchiveEndpoints
             analysisMessage = resolutionMessage;
         }
 
-        CatalogueArchiveFolderStatus total = await archiveStatusRepository.GetStatusAsync(
+        CatalogueArchiveStatus status = await archiveStatusRepository.GetStatusAsync(
             configured.Source.SourceId,
-            string.Empty,
+            configured.IncludedFolders,
             profileHash,
             cancellationToken);
-        List<ArchiveFolderStatusResponse> folders = [];
-        foreach (string folder in configured.IncludedFolders)
-        {
-            CatalogueArchiveFolderStatus value = await archiveStatusRepository.GetStatusAsync(
-                configured.Source.SourceId,
-                folder,
-                profileHash,
-                cancellationToken);
-            folders.Add(ToResponse(value));
-        }
 
         ArchiveRunStatusResponse? latestRun = null;
         if (profileHash is Sha256Digest resolvedProfile)
@@ -569,8 +559,8 @@ public static class ArchiveEndpoints
             ArchiveAnalysisConfiguration.DetectorModelId,
             ArchiveAnalysisConfiguration.ConfidenceThreshold,
             ArchiveAnalysisConfiguration.EmbedderModelId,
-            ToResponse(total),
-            folders,
+            ToResponse(status.Total),
+            status.Folders.Select(ToResponse).ToArray(),
             latestRun,
             advancementResponse);
     }

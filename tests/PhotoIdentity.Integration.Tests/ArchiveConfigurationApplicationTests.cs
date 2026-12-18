@@ -112,12 +112,12 @@ public sealed class ArchiveConfigurationApplicationTests
         private static InvalidOperationException Failure() =>
             new("Archive status aggregation must not run for the Settings configuration endpoint.");
 
-        public Task<CatalogueArchiveFolderStatus> GetStatusAsync(
+        public Task<CatalogueArchiveStatus> GetStatusAsync(
             SourceId sourceId,
-            string relativeFolder,
+            IReadOnlyList<string> relativeFolders,
             Sha256Digest? profileHash,
             CancellationToken cancellationToken = default) =>
-            Task.FromException<CatalogueArchiveFolderStatus>(Failure());
+            Task.FromException<CatalogueArchiveStatus>(Failure());
 
         public Task<CatalogueArchiveItemPage> GetItemsAsync(
             SourceId sourceId,
