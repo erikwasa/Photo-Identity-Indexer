@@ -45,7 +45,14 @@ internal static class PhotoQualityBenchmarkChallengeSelector
         int count)
     {
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        // CA1512's ThrowIfNegativeOrZero changes the exception message, which the
+        // challenge generator prints when no challenge capacity is left. Keep it.
+#pragma warning disable CA1512
+        if (count <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(count));
+        }
+#pragma warning restore CA1512
 
         PhotoQualityChallengeAnalyzedCandidate[] candidates = source.ToArray();
         if (candidates.Length == 0)

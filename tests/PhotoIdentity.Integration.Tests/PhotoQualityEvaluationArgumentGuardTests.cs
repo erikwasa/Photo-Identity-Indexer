@@ -56,5 +56,6 @@ public sealed class PhotoQualityEvaluationArgumentGuardTests
             () => PhotoQualityBenchmarkChallengeSelector.Select([], count));
 
         Assert.Equal("count", error.ParamName);
+        Assert.Equal(new ArgumentOutOfRangeException(nameof(count)).Message, error.Message);
     }
 }
