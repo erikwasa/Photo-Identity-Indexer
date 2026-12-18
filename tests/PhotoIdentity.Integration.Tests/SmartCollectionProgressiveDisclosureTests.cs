@@ -6,6 +6,8 @@ namespace PhotoIdentity_Integration_Tests;
 
 public sealed class SmartCollectionProgressiveDisclosureTests
 {
+    private static readonly string[] FamilyAndTravelTags = ["family", "travel"];
+
     [Fact]
     public void Optional_filter_details_are_rendered_only_after_their_toggle_is_enabled()
     {
@@ -82,7 +84,7 @@ public sealed class SmartCollectionProgressiveDisclosureTests
             JsonSerializer.Deserialize<SmartCollectionTransientNavigationState>(json, options);
 
         Assert.NotNull(restored);
-        Assert.Equal(new[] { "family", "travel" }, restored.Tags);
+        Assert.Equal(FamilyAndTravelTags, restored.Tags);
         Assert.Equal("any", restored.TagMatch);
     }
 

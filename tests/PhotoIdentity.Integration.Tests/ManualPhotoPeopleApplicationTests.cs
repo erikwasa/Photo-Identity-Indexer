@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -244,7 +245,7 @@ public sealed class ManualPhotoPeopleApplicationTests
         {
             using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = $"SELECT COUNT(*) FROM {table};";
-            Assert.Equal(expected, Convert.ToInt32(await command.ExecuteScalarAsync()));
+            Assert.Equal(expected, Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture));
         }
     }
 

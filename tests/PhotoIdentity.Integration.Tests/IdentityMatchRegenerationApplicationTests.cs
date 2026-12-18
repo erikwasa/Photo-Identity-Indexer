@@ -8,6 +8,8 @@ namespace PhotoIdentity_Integration_Tests;
 
 public sealed class IdentityMatchRegenerationApplicationTests
 {
+    private static readonly string[] AcceptedRunStatuses = ["pending", "running", "completed"];
+
     private const string ModelId = "sface-web-test";
     private static readonly string ModelHash = new('d', 64);
 
@@ -37,7 +39,7 @@ public sealed class IdentityMatchRegenerationApplicationTests
 
             MatchState latest = Assert.IsType<MatchState>(await client.GetFromJsonAsync<MatchState>(url));
             Assert.Equal(accepted.RunId, latest.RunId);
-            Assert.Contains(latest.Status, new[] { "pending", "running", "completed" });
+            Assert.Contains(latest.Status, AcceptedRunStatuses);
             Assert.False(latest.IsStale);
         }
         finally

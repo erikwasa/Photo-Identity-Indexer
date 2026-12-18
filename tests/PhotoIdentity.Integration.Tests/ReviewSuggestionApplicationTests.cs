@@ -8,6 +8,8 @@ namespace PhotoIdentity_Integration_Tests;
 
 public sealed class ReviewSuggestionApplicationTests
 {
+    private static readonly JsonSerializerOptions WebJsonOptions = new(JsonSerializerDefaults.Web);
+
     [Fact]
     public async Task Review_api_exposes_ranked_suggestions_with_exact_model_revision()
     {
@@ -41,7 +43,7 @@ public sealed class ReviewSuggestionApplicationTests
             ReviewIdentitySuggestionResponse[] suggestions =
                 JsonSerializer.Deserialize<ReviewIdentitySuggestionResponse[]>(
                     json,
-                    new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+                    WebJsonOptions) ?? [];
             ReviewIdentitySuggestionResponse suggestion = Assert.Single(suggestions);
 
             Assert.Equal(personId, suggestion.Person.Id);

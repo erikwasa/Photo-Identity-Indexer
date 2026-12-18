@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -245,7 +246,7 @@ public sealed class PhotoPlaceFoundationApplicationTests
         using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         command.Parameters.AddWithValue("revision_id", revisionId);
-        return Convert.ToInt64(await command.ExecuteScalarAsync());
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     private static string CreateTemporaryDirectory()

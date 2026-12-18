@@ -74,9 +74,9 @@ public sealed class SlideshowExclusionBatchTests
         public HashSet<AssetRevisionId> Excluded { get; } = [];
         public List<AssetRevisionId[]> Batches { get; } = [];
         public CancellationToken LastToken { get; private set; }
-        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            Assert.Equal(nameof(ISourceCopyExclusionRepository.GetExcludedRevisionIdsAsync), method!.Name);
+            Assert.Equal(nameof(ISourceCopyExclusionRepository.GetExcludedRevisionIdsAsync), targetMethod!.Name);
             var ids = (IReadOnlyCollection<AssetRevisionId>)args![0]!;
             Batches.Add(ids.ToArray());
             LastToken = (CancellationToken)args[1]!;
@@ -88,7 +88,7 @@ public sealed class SlideshowExclusionBatchTests
     public class ManualRepository : DispatchProxy
     {
         public PhotoListCollectionDefinition[] Definitions { get; set; } = [];
-        protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod!.Name switch
         {
             nameof(IPhotoListCollectionRepository.ListAsync) => Task.FromResult<IReadOnlyList<PhotoListCollectionDefinition>>(Definitions),
             nameof(IPhotoListCollectionRepository.CreateSlideshowSnapshotAsync) => Task.FromResult<PhotoListCollectionSlideshowSnapshot?>(

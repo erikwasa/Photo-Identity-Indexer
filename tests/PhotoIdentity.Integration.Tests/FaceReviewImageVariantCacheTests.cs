@@ -1,3 +1,4 @@
+using System.Globalization;
 using OpenCvSharp;
 using PhotoIdentity.Api;
 using PhotoIdentity.Imaging.OpenCv;
@@ -51,7 +52,7 @@ public sealed class FaceReviewImageVariantCacheTests
             string cachePath = Path.Combine(
                 derivativeDirectory,
                 "response-cache-v1-q90",
-                FaceReviewImageVariantCache.GalleryMaximumEdge.ToString(),
+                FaceReviewImageVariantCache.GalleryMaximumEdge.ToString(CultureInfo.InvariantCulture),
                 "face.jpg");
             Assert.True(File.Exists(cachePath));
             Assert.Equal(first.Content, await File.ReadAllBytesAsync(cachePath));

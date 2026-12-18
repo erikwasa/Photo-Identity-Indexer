@@ -5,6 +5,8 @@ namespace PhotoIdentity.Integration.Tests;
 
 public sealed class CreativeSimilarityReviewPagingTests
 {
+    private static readonly int[] TwoGroups = [1, 2];
+
     [Fact]
     public void Can_access_every_group_beyond_initial_eighty_without_duplicates()
     {
@@ -31,7 +33,7 @@ public sealed class CreativeSimilarityReviewPagingTests
     {
         Assert.False(CreativeSimilarityReviewPaging.IsValid(offset, pageSize));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            CreativeSimilarityReviewPaging.Page(new[] { 1, 2 }, offset, pageSize));
+            CreativeSimilarityReviewPaging.Page(TwoGroups, offset, pageSize));
     }
 
     [Fact]

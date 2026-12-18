@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
@@ -16,6 +17,11 @@ namespace PhotoIdentity_Integration_Tests;
 // PostgreSQL, a browser, native libraries or production background workers.
 public sealed class ReviewWorkspacePagingTests
 {
+    private static readonly int[] TwoPageOffsets = [0, 2];
+    private static readonly int[] ThreePageOffsets = [0, 2, 4];
+    private static readonly string[] TwoFaceIds = ["face-1", "face-2"];
+    private static readonly string[] FourFaceIds = ["face-1", "face-2", "face-3", "face-4"];
+
     private static readonly ReviewPersonResponse Person = new("person-1", "Example person");
 
     [Fact]
@@ -32,8 +38,8 @@ public sealed class ReviewWorkspacePagingTests
         await harness.InvokeAsync("LoadFacesAsync", true, 40);
         await harness.InvokeAsync("LoadMoreAsync");
 
-        Assert.Equal(new[] { 0, 2 }, offsets);
-        Assert.Equal(new[] { "face-1", "face-2" }, harness.Faces.Select(face => face.Id));
+        Assert.Equal(TwoPageOffsets, offsets);
+        Assert.Equal(TwoFaceIds, harness.Faces.Select(face => face.Id));
         Assert.True(harness.Get<bool>("PagingStopped"));
         Assert.Contains("no new faces", harness.Get<string>("QueueNotice"));
         Assert.False(harness.Get<bool>("LoadingMore"));
@@ -59,8 +65,8 @@ public sealed class ReviewWorkspacePagingTests
 
         await harness.InvokeAsync("LoadFacesAsync", true, 40);
 
-        Assert.Equal(new[] { 0, 2, 4 }, offsets);
-        Assert.Equal(new[] { "face-1", "face-2", "face-3", "face-4" }, harness.Faces.Select(face => face.Id));
+        Assert.Equal(ThreePageOffsets, offsets);
+        Assert.Equal(FourFaceIds, harness.Faces.Select(face => face.Id));
         Assert.Equal(5, harness.Get<int>("NextOffset"));
         Assert.False(harness.Get<bool>("HasMore"));
         Assert.False(harness.Get<bool>("PagingStopped"));
@@ -212,7 +218,7 @@ public sealed class ReviewWorkspacePagingTests
     private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
 
     private static int Offset(HttpRequestMessage request) => int.Parse(
-        request.RequestUri!.Query.TrimStart('?').Split('&').Single(part => part.StartsWith("offset=", StringComparison.Ordinal))[7..]);
+        request.RequestUri!.Query.TrimStart('?').Split('&').Single(part => part.StartsWith("offset=", StringComparison.Ordinal))[7..], CultureInfo.InvariantCulture);
 
     private sealed class Handler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {

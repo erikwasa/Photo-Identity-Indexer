@@ -8,6 +8,8 @@ namespace PhotoIdentity_Integration_Tests;
 
 public sealed class VideoSyntheticProxyPilotTests
 {
+    private static readonly string[] FullRangeEvaluationArguments = ["--full-range-evaluation"];
+
     private static readonly string Hash = new('a', 64);
 
     private static string[] Arguments(string root) =>
@@ -292,7 +294,7 @@ public sealed class VideoSyntheticProxyPilotTests
                         "--ffprobe", ffprobe!,
                         "--ffprobe-sha256", ffprobeHash!,
                         .. (profile == VideoRec709FullRangeEvaluationProfile.Version
-                            ? new[] { "--full-range-evaluation" }
+                            ? FullRangeEvaluationArguments
                             : new[] { "--profile", profile }),
                         "--apply"
                     ]);

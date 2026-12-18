@@ -11,6 +11,8 @@ namespace PhotoIdentity_Integration_Tests;
 
 public sealed class ArchiveApplicationTests
 {
+    private static readonly string[] QueuedOrSyncingStates = ["queued", "syncing", "sync-complete"];
+
     [Fact]
     public async Task Archive_api_configures_syncs_and_reports_exact_profile_coverage_without_exposing_root()
     {
@@ -59,7 +61,7 @@ public sealed class ArchiveApplicationTests
             ArchiveStatusResponse firstQueued = Assert.IsType<ArchiveStatusResponse>(
                 await firstSyncRequest.Content.ReadFromJsonAsync<ArchiveStatusResponse>());
             Assert.NotNull(firstQueued.Advancement);
-            Assert.Contains(firstQueued.Advancement.State, new[] { "queued", "syncing", "sync-complete" });
+            Assert.Contains(firstQueued.Advancement.State, QueuedOrSyncingStates);
 
             ArchiveStatusResponse firstSync = await WaitForSyncCompletionAsync(client);
             Assert.Equal(2, firstSync.Totals.CurrentImages);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using PhotoIdentity.Collections;
 using Xunit;
 
@@ -16,8 +17,8 @@ public sealed class SmartCollectionFilterTests
     {
         SmartCollectionDateRange range = SmartCollectionDateRange.Parse(input);
 
-        Assert.Equal(expectedFrom, range.From.ToString("yyyy-MM-dd"));
-        Assert.Equal(expectedTo, range.To.ToString("yyyy-MM-dd"));
+        Assert.Equal(expectedFrom, range.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        Assert.Equal(expectedTo, range.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -67,7 +68,7 @@ public sealed class SmartCollectionFilterTests
             () => new SmartCollectionFilter(locationPlaces: places));
 
         Assert.Contains(
-            SmartCollectionFilter.MaximumLocationPlaces.ToString(),
+            SmartCollectionFilter.MaximumLocationPlaces.ToString(CultureInfo.InvariantCulture),
             exception.Message,
             StringComparison.Ordinal);
     }

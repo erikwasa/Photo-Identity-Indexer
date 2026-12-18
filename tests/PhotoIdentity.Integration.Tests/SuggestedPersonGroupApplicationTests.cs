@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -197,7 +198,7 @@ public sealed class SuggestedPersonGroupApplicationTests
         readSuggestion.CommandText =
             "SELECT id FROM identity_suggestions WHERE face_occurrence_id = @face_id::uuid AND status = 'pending';";
         readSuggestion.Parameters.AddWithValue("face_id", bobLowFaceId);
-        long bobLowSuggestionId = Convert.ToInt64(await readSuggestion.ExecuteScalarAsync());
+        long bobLowSuggestionId = Convert.ToInt64(await readSuggestion.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
 
         return new SeededGroups(
             modelHash,

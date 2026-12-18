@@ -611,7 +611,7 @@ public sealed class VideoRec709FullRangeEvaluationProfileTests
             "stream_tags=location", StringComparison.Ordinal));
         Assert.Contains("-o", args);
         Assert.Contains(Path.Combine(scratch, "probe.json"), args);
-        Assert.Equal(input, args.Last());
+        Assert.Equal(input, args[^1]);
         Assert.DoesNotContain("http", args);
         Assert.DoesNotContain("https", args);
         Assert.DoesNotContain("pipe", args);

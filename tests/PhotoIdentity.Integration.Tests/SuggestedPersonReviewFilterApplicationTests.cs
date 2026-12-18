@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using PhotoIdentity.Web.Contracts;
@@ -245,7 +246,7 @@ public sealed class SuggestedPersonReviewFilterApplicationTests
         command.Parameters.AddWithValue("score", score);
         command.Parameters.AddWithValue("now", createdAt);
         object? value = await command.ExecuteScalarAsync();
-        return Convert.ToInt64(value);
+        return Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
     private static Task SeedRankingAsync(
