@@ -16,8 +16,9 @@ public sealed class PostgresVideoScopedAttemptControl(PostgresCatalogueDatabase 
 {
     public async Task<VideoScopedAttemptGrant?> ArmAsync(
         Guid jobId, string expectedToolSha256, string expectedPreset,
-        TimeSpan authorizationWindow, CancellationToken token = default,
-        string derivativeKind = "PlayableProxy")
+        TimeSpan authorizationWindow,
+        string derivativeKind = "PlayableProxy",
+        CancellationToken token = default)
     {
         if (derivativeKind is not ("PlayableProxy" or "FrameEvidence" or "FaceEvidence") ||
             (derivativeKind == "FaceEvidence" &&

@@ -46,10 +46,7 @@ public sealed class PostgresPhotoMetadataInspectionRepository :
         int currentVersion,
         CancellationToken cancellationToken = default)
     {
-        if (currentVersion <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(currentVersion));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(currentVersion);
 
         CataloguePhotoMetadataInspection? inspection = await GetAsync(revisionId, cancellationToken);
         return inspection is not null && inspection.ExtractionContractVersion >= currentVersion;
@@ -61,10 +58,7 @@ public sealed class PostgresPhotoMetadataInspectionRepository :
         DateTimeOffset inspectedAtUtc,
         CancellationToken cancellationToken = default)
     {
-        if (extractionContractVersion <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(extractionContractVersion));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(extractionContractVersion);
 
         await using NpgsqlConnection connection = await _database.OpenConnectionAsync(cancellationToken);
         await using NpgsqlCommand command = connection.CreateCommand();

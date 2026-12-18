@@ -198,10 +198,7 @@ public sealed class PostgresPersonFamilyMetadataRepository : IPersonFamilyMetada
         long relationshipId,
         CancellationToken cancellationToken = default)
     {
-        if (relationshipId <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(relationshipId));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(relationshipId);
 
         await EnsureSchemaAsync(_database, cancellationToken);
         await using NpgsqlConnection connection = await _database.OpenConnectionAsync(cancellationToken);

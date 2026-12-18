@@ -305,7 +305,7 @@ public static class VideoFrameSelectedOneShotCommandRunner
         var scoped = new PostgresVideoScopedAttemptControl(db);
         VideoScopedAttemptGrant? grant = await scoped.ArmAsync(job,
             options.Producer.FfmpegSha256, VideoFrameExtractionProfile.Version,
-            TimeSpan.FromMinutes(15), token, derivativeKind: "FrameEvidence");
+            TimeSpan.FromMinutes(15), derivativeKind: "FrameEvidence", token: token);
         if (grant is null)
         {
             Write(output, false, false, false, "selected-job-not-queued",

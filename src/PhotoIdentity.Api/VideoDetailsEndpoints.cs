@@ -206,8 +206,8 @@ public static class VideoDetailsEndpoints
                 latest.Latitude != latitude || latest.Longitude != longitude)
                 return Results.Conflict(new { error = "The video metadata or location changed; no automatic Place was applied." });
             await repository.SetPlaceAsync(id, place.Place.DisplayValue,
-                "automatic", "geonames-video-lookup", geocoder.ProviderName, token,
-                expectedLatitude: latitude, expectedLongitude: longitude);
+                "automatic", "geonames-video-lookup", geocoder.ProviderName,
+                expectedLatitude: latitude, expectedLongitude: longitude, cancellationToken: token);
             VideoDetailsRecord? updated = await repository.GetAsync(id, token);
             return updated is null ? Results.NotFound() : Results.Ok(updated);
         }

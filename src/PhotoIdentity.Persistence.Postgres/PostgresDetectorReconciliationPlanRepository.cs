@@ -426,7 +426,7 @@ public sealed class PostgresDetectorReconciliationPlanRepository : IDetectorReco
         AssetRevisionId assetRevisionId,
         Sha256Digest pipelineHash,
         DateTimeOffset plannedAt,
-        IReadOnlyDictionary<int, CandidateFaceDetectionAnchor> anchors,
+        Dictionary<int, CandidateFaceDetectionAnchor> anchors,
         FaceDetectionReconciliationPlan plan) =>
         new(
             processingRunId,

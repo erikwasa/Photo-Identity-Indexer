@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
@@ -243,7 +244,7 @@ public sealed class PostgresBulkReviewRepository :
     private static async Task LockRequestedFacesAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        IReadOnlyList<FaceOccurrenceId> requestedIds,
+        FaceOccurrenceId[] requestedIds,
         CancellationToken cancellationToken)
     {
         string[] parameterNames = requestedIds
@@ -276,7 +277,7 @@ public sealed class PostgresBulkReviewRepository :
                 FaceOccurrenceId.From(reader.GetGuid(0)));
         }
 
-        if (locked.Count != requestedIds.Count)
+        if (locked.Count != requestedIds.Length)
         {
             FaceOccurrenceId missing =
                 requestedIds.First(id => !locked.Contains(id));
@@ -317,7 +318,7 @@ public sealed class PostgresBulkReviewRepository :
     private static async Task<FaceOccurrenceId[]> ReadEligibleFaceIdsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        IReadOnlyList<FaceOccurrenceId> requestedIds,
+        FaceOccurrenceId[] requestedIds,
         CancellationToken cancellationToken)
     {
         string[] parameterNames = requestedIds
@@ -357,7 +358,7 @@ public sealed class PostgresBulkReviewRepository :
                 reader.GetBoolean(1));
         }
 
-        if (eligibility.Count != requestedIds.Count)
+        if (eligibility.Count != requestedIds.Length)
         {
             FaceOccurrenceId missing =
                 requestedIds.First(
@@ -373,10 +374,10 @@ public sealed class PostgresBulkReviewRepository :
 
     private static void AddFaceParameters(
         NpgsqlCommand command,
-        IReadOnlyList<FaceOccurrenceId> ids,
-        IReadOnlyList<string> parameterNames)
+        FaceOccurrenceId[] ids,
+        string[] parameterNames)
     {
-        for (int index = 0; index < ids.Count; index++)
+        for (int index = 0; index < ids.Length; index++)
         {
             command.Parameters.AddWithValue(
                 parameterNames[index][1..],
@@ -478,7 +479,7 @@ public sealed class PostgresBulkReviewRepository :
         AddNullableText(command, "note", note);
 
         return Convert.ToInt64(
-            await command.ExecuteScalarAsync(cancellationToken));
+            await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static async Task InsertReviewActionAsync(

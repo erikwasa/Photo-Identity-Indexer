@@ -31,10 +31,7 @@ public sealed class PostgresProvisionalFaceClusterReviewRepository : IProvisiona
         int limit,
         CancellationToken cancellationToken = default)
     {
-        if (offset < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(offset));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
         if (limit is < 1 or > MaximumPageSize)
         {
             throw new ArgumentOutOfRangeException(nameof(limit));
@@ -123,10 +120,7 @@ public sealed class PostgresProvisionalFaceClusterReviewRepository : IProvisiona
         int limit,
         CancellationToken cancellationToken = default)
     {
-        if (offset < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(offset));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
         if (limit is < 1 or > MaximumPageSize)
         {
             throw new ArgumentOutOfRangeException(nameof(limit));

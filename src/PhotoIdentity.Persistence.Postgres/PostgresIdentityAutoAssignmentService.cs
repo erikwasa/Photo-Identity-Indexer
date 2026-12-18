@@ -116,7 +116,7 @@ public sealed class PostgresIdentityAutoAssignmentService :
             .OrderBy(candidate => candidate.FaceOccurrenceId.ToString(), StringComparer.Ordinal)
             .ToArray();
 
-        IReviewSuggestionRepository reviewSuggestions =
+        PostgresReviewSuggestionRepository reviewSuggestions =
             new PostgresReviewSuggestionRepository(_database);
         int assignedCount = 0;
         int skippedCount = 0;

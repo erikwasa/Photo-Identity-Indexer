@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
@@ -189,7 +190,7 @@ public sealed class PostgresSuggestedPersonGroupRepository : ISuggestedPersonGro
         countCommand.Parameters.AddWithValue("model_id", modelId.ToString());
         countCommand.Parameters.AddWithValue("model_hash", modelHash.ToString());
         object? totalValue = await countCommand.ExecuteScalarAsync(cancellationToken);
-        int total = checked(Convert.ToInt32(totalValue));
+        int total = checked(Convert.ToInt32(totalValue, CultureInfo.InvariantCulture));
 
         return new ReviewSuggestedPersonGroupPage(items, offset, limit, total);
     }

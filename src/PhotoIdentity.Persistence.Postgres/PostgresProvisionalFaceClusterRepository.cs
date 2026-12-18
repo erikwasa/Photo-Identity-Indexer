@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Data;
+using System.Globalization;
 using System.Text;
 using Npgsql;
 using NpgsqlTypes;
@@ -411,10 +412,7 @@ public sealed class PostgresProvisionalFaceClusterRepository : IProvisionalFaceC
         DateTimeOffset updatedAtUtc,
         CancellationToken cancellationToken = default)
     {
-        if (processedTargetCount < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(processedTargetCount));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(processedTargetCount);
 
         await using NpgsqlConnection connection = await _database.OpenConnectionAsync(cancellationToken);
         await using NpgsqlCommand command = connection.CreateCommand();
@@ -841,7 +839,7 @@ public sealed class PostgresProvisionalFaceClusterRepository : IProvisionalFaceC
             FROM eligible_faces;
             """;
         AddEligibilityParameters(command, modelId, modelHash, evidence, includeUnknown);
-        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static async Task<List<ProvisionalFaceClusterInputFace>> ReadEligibleFacesAsync(
@@ -918,7 +916,7 @@ public sealed class PostgresProvisionalFaceClusterRepository : IProvisionalFaceC
                 sql.Append(',');
             }
 
-            sql.Append($"(@run_id, @face_{relative}, @key_{relative}, @role_{relative})");
+            sql.Append(CultureInfo.InvariantCulture, $"(@run_id, @face_{relative}, @key_{relative}, @role_{relative})");
             command.Parameters.AddWithValue($"face_{relative}", membership.FaceOccurrenceId.Value);
             command.Parameters.AddWithValue(
                 $"key_{relative}",

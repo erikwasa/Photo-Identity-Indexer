@@ -45,6 +45,19 @@ dotnet_code_quality.CA1822.api_surface = private, internal
 [src/PhotoIdentity.Web/SlideshowLibrarySessionState.cs]
 dotnet_diagnostic.CA1001.severity = none
 
+# Same for these Postgres repositories: each gate is a SemaphoreSlim that never
+# allocates a wait handle, and the repositories are shared, long-lived services.
+# Adding IDisposable would let a container dispose a gate that is still in use.
+[src/PhotoIdentity.Persistence.Postgres/{PostgresCreativeCollectionRecipeRepository,PostgresIdentityMatchRegenerationScorer,PostgresPhotoSearchRepository}.cs]
+dotnet_diagnostic.CA1001.severity = none
+
+# The slow-phase warning is logged only when a Smart Collection phase takes over
+# one second, so a LoggerMessage delegate would save nothing measurable. It has
+# ten placeholders, more than LoggerMessage.Define supports, so the fix would be a
+# generated partial logger class for one rare line.
+[src/PhotoIdentity.Persistence.Postgres/PostgresSmartCollectionQueryRepository.cs]
+dotnet_diagnostic.CA1848.severity = none
+
 # CA1716 guards against names that are keywords in other .NET languages (here
 # VB's `Error`). The solution is C# only and has no such consumers, so renaming
 # the `error` parameters on Core's repository interfaces would only churn every

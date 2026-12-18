@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
@@ -204,7 +205,7 @@ public sealed class PostgresPersonAuditRepository : IPersonAuditRepository
             """;
         AddParameters(countCommand, personId, modelId, modelHash);
         int total = checked((int)Convert.ToInt64(
-            await countCommand.ExecuteScalarAsync(cancellationToken)));
+            await countCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture));
 
         int disagreementCount = 0;
         if (modelId is not null)
@@ -226,7 +227,7 @@ public sealed class PostgresPersonAuditRepository : IPersonAuditRepository
                 modelHash);
             disagreementCount = checked((int)Convert.ToInt64(
                 await disagreementCommand.ExecuteScalarAsync(
-                    cancellationToken)));
+                    cancellationToken), CultureInfo.InvariantCulture));
         }
 
         return new PersonAuditPage(

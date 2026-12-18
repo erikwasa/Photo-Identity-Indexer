@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
 
@@ -32,8 +32,9 @@ public sealed class VideoRegisteredDerivativeMaintenance(PostgresCatalogueDataba
     public async Task<VideoRegisteredMaintenanceReport> SweepAsync(
         string cacheRoot, int maximumRecords = 16, long? quotaMiB = null,
         TimeSpan? minimumQuotaAge = null, bool verifyHashes = false,
-        bool apply = false, CancellationToken token = default,
-        string? expectedPlanFingerprint = null)
+        bool apply = false,
+        string? expectedPlanFingerprint = null,
+        CancellationToken token = default)
     {
         TimeSpan minAge = minimumQuotaAge ?? TimeSpan.FromHours(48);
         if (maximumRecords is < 1 or > 32 ||

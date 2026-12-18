@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Clustering;
 using PhotoIdentity.Core.Identifiers;
@@ -176,7 +177,7 @@ public sealed class PostgresProvisionalFaceClusterKnownPersonAdvisoryRepository 
             """;
         command.Parameters.AddWithValue("face_ids", ids);
         object? value = await command.ExecuteScalarAsync(cancellationToken);
-        return checked(Convert.ToInt32(value));
+        return checked(Convert.ToInt32(value, CultureInfo.InvariantCulture));
     }
 
     private static async Task<IReadOnlyList<ProvisionalFaceClusterKnownPersonMemberEvidence>> ReadEvidenceAsync(

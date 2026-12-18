@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
@@ -258,7 +259,7 @@ public sealed class PostgresAssignmentAuditRepository : IAssignmentAuditReposito
             modelId,
             modelHash);
         int total = checked((int)Convert.ToInt64(
-            await countCommand.ExecuteScalarAsync(cancellationToken)));
+            await countCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture));
 
         return new AssignmentAuditPage(
             items,

@@ -57,7 +57,7 @@ public sealed class VideoPublishedToolAdapter(
                     {
                         committed = await new VideoDerivativeFilePublisher(database)
                             .PublishAsync(lease, scratchRoot, output,
-                                publicationToken, publicationQuota);
+                                publicationQuota, publicationToken);
                     }
                     catch (Exception error)
                     {

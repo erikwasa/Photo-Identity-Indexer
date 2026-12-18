@@ -36,8 +36,9 @@ public sealed class PostgresVideoPublishedDerivativeRepository(PostgresCatalogue
 {
     internal async Task<bool> TryCommitAsync(
         VideoProcessingJobLease lease, string artifactRelativePath,
-        string sha256, long encodedBytes, CancellationToken token = default,
-        VideoProxyRetentionLimits? publicationQuota = null)
+        string sha256, long encodedBytes,
+        VideoProxyRetentionLimits? publicationQuota = null,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(lease);
         if (!VideoDerivativeArtifactPath.IsCanonical(artifactRelativePath,

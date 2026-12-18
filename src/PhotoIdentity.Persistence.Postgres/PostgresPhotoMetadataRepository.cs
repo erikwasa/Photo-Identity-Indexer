@@ -116,7 +116,7 @@ public sealed class PostgresExtendedPhotoMetadataRepository : IExtendedPhotoMeta
     private static string? Optional(NpgsqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 
-    private static IReadOnlyList<PhotoMetadataTag> BoundTags(IReadOnlyList<PhotoMetadataTag> tags) =>
+    private static PhotoMetadataTag[] BoundTags(IReadOnlyList<PhotoMetadataTag> tags) =>
         tags.Take(MaximumRawTags)
             .Select(tag => new PhotoMetadataTag(
                 Bound(tag.Directory, 120),
@@ -125,7 +125,7 @@ public sealed class PostgresExtendedPhotoMetadataRepository : IExtendedPhotoMeta
             .Where(tag => tag.Directory.Length > 0 && tag.Name.Length > 0 && tag.Value.Length > 0)
             .ToArray();
 
-    private static IReadOnlyList<PhotoMetadataTag> DeserializeTags(string json)
+    private static PhotoMetadataTag[] DeserializeTags(string json)
     {
         try
         {

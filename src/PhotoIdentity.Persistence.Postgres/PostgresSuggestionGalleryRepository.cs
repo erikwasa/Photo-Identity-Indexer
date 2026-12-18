@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
@@ -243,7 +244,7 @@ public sealed class PostgresSuggestionGalleryRepository : ISuggestionGalleryRepo
             items,
             offset,
             limit,
-            checked(Convert.ToInt32(count)));
+            checked(Convert.ToInt32(count, CultureInfo.InvariantCulture)));
     }
 
     public async Task<ReviewSuggestionGalleryNavigation?> GetNavigationAsync(
