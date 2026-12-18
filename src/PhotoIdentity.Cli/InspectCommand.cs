@@ -7,7 +7,7 @@ using Microsoft.ML.OnnxRuntime;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Recognition.Onnx.Models;
 using PhotoIdentity.Recognition.Onnx.SFace;

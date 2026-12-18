@@ -1,5 +1,4 @@
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 namespace PhotoIdentity.Core.Sources;
 public sealed record ArchiveSourceScanBaseline(
     string SourceKey,

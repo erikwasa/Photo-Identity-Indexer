@@ -9,6 +9,7 @@
     <ProjectReference Include="../PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
     <ProjectReference Include="../PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
+    <ProjectReference Include="../PhotoIdentity.Faces/PhotoIdentity.Faces.csproj" />
     <ProjectReference Include="../PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />
     <ProjectReference Include="../PhotoIdentity.Source.Local/PhotoIdentity.Source.Local.csproj" />
     <ProjectReference Include="../PhotoIdentity.Source.OneDriveSync/PhotoIdentity.Source.OneDriveSync.csproj" />

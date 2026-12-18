@@ -4,10 +4,9 @@ using System.Globalization;
 using System.Text;
 using Npgsql;
 using NpgsqlTypes;
-using PhotoIdentity.Core.Clustering;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

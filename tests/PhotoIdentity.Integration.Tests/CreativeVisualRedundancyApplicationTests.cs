@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using OpenCvSharp;
 using PhotoIdentity.Api;
 using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Tags;
 using Xunit;
 

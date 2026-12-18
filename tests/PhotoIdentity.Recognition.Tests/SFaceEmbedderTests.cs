@@ -1,7 +1,7 @@
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Recognition.Onnx.Models;
 using PhotoIdentity.Recognition.Onnx.SFace;
 using Xunit;

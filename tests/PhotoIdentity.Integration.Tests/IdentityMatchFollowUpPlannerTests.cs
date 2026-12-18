@@ -1,7 +1,7 @@
 using PhotoIdentity.Api;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

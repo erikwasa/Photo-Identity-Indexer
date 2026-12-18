@@ -1,10 +1,10 @@
-using PhotoIdentity.Core.Review;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using OpenCvSharp;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Web.Contracts;
 using Xunit;

@@ -1,7 +1,7 @@
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.People;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
 using Xunit;

@@ -3,7 +3,7 @@ using System.Data;
 using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

@@ -1,8 +1,8 @@
 using System.Globalization;
 using PhotoIdentity.Api;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Places;
-using PhotoIdentity.Core.Recognition;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

@@ -4,6 +4,7 @@
   <Project Path="src/PhotoIdentity.Cli/PhotoIdentity.Cli.csproj" />
   <Project Path="src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
   <Project Path="src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
+  <Project Path="src/PhotoIdentity.Faces/PhotoIdentity.Faces.csproj" />
   <Project Path="src/PhotoIdentity.Imaging.OpenCv/PhotoIdentity.Imaging.OpenCv.csproj" />
   <Project Path="src/PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />
   <Project Path="src/PhotoIdentity.Recognition.Onnx/PhotoIdentity.Recognition.Onnx.csproj" />

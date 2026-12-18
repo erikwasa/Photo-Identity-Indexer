@@ -2,9 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Web.Contracts;
 using Xunit;
 

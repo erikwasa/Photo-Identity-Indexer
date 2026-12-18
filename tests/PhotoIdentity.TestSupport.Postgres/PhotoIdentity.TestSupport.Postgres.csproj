@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
+    <ProjectReference Include="../../src/PhotoIdentity.Faces/PhotoIdentity.Faces.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />
   </ItemGroup>
 </Project>

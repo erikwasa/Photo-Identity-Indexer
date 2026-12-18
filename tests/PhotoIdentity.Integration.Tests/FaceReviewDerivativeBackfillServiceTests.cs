@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using OpenCvSharp;
 using PhotoIdentity.Api;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Source.OneDriveSync;
 using PhotoIdentity.Worker;

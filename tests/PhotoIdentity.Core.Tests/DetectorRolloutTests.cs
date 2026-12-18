@@ -1,6 +1,6 @@
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

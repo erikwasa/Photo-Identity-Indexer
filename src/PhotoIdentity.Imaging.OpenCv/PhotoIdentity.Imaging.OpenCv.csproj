@@ -6,5 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
+    <ProjectReference Include="../PhotoIdentity.Faces/PhotoIdentity.Faces.csproj" />
   </ItemGroup>
 </Project>

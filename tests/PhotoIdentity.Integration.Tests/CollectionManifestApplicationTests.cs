@@ -1,9 +1,8 @@
-using PhotoIdentity.Core.Review;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Web.Contracts;
 using Xunit;
 
