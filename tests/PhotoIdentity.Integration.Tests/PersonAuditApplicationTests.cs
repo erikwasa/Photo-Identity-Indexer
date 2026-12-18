@@ -162,52 +162,52 @@ public sealed class PersonAuditApplicationTests
         string modelHash = new('a', 64);
         string now = new DateTimeOffset(2026, 7, 30, 22, 30, 0, TimeSpan.Zero).ToString("O");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', $source_root, $now);
+                VALUES (@source_id::uuid, 'local-folder', @source_root, @now::timestamptz);
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
                 VALUES
-                    ($ada_person_id, 'Ada', $now, NULL),
-                    ($bob_person_id, 'Bob', $now, NULL);
+                    (@ada_person_id::uuid, 'Ada', @now::timestamptz, NULL),
+                    (@bob_person_id::uuid, 'Bob', @now::timestamptz, NULL);
             INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
                 VALUES
-                    ($same_asset_id, $source_id, 'same.jpg', $now, $now),
-                    ($different_asset_id, $source_id, 'different.jpg', $now, $now),
-                    ($rejected_asset_id, $source_id, 'rejected.jpg', $now, $now);
+                    (@same_asset_id::uuid, @source_id::uuid, 'same.jpg', @now::timestamptz, @now::timestamptz),
+                    (@different_asset_id::uuid, @source_id::uuid, 'different.jpg', @now::timestamptz, @now::timestamptz),
+                    (@rejected_asset_id::uuid, @source_id::uuid, 'rejected.jpg', @now::timestamptz, @now::timestamptz);
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
                 VALUES
-                    ($same_revision_id, $same_asset_id, $same_hash, 100, $now, 'image/jpeg', 640, 480),
-                    ($different_revision_id, $different_asset_id, $different_hash, 100, $now, 'image/jpeg', 640, 480),
-                    ($rejected_revision_id, $rejected_asset_id, $rejected_hash, 100, $now, 'image/jpeg', 640, 480);
+                    (@same_revision_id::uuid, @same_asset_id::uuid, @same_hash, 100, @now::timestamptz, 'image/jpeg', 640, 480),
+                    (@different_revision_id::uuid, @different_asset_id::uuid, @different_hash, 100, @now::timestamptz, 'image/jpeg', 640, 480),
+                    (@rejected_revision_id::uuid, @rejected_asset_id::uuid, @rejected_hash, 100, @now::timestamptz, 'image/jpeg', 640, 480);
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
                 VALUES
-                    ($same_face_id, $same_revision_id, 0, $same_face_created),
-                    ($different_face_id, $different_revision_id, 0, $different_face_created),
-                    ($rejected_face_id, $rejected_revision_id, 0, $rejected_face_created);
+                    (@same_face_id::uuid, @same_revision_id::uuid, 0, @same_face_created::timestamptz),
+                    (@different_face_id::uuid, @different_revision_id::uuid, 0, @different_face_created::timestamptz),
+                    (@rejected_face_id::uuid, @rejected_revision_id::uuid, 0, @rejected_face_created::timestamptz);
             INSERT INTO face_observations (
                 face_occurrence_id, detector_model_id, detector_model_hash,
                 confidence, bounding_box_json, landmarks_json, observed_at_utc)
                 VALUES
-                    ($same_face_id, 'detector', $detector_hash, 0.90, '{}', '[]', $now),
-                    ($different_face_id, 'detector', $detector_hash, 0.40, '{}', '[]', $now),
-                    ($rejected_face_id, 'detector', $detector_hash, 0.70, '{}', '[]', $now);
+                    (@same_face_id::uuid, 'detector', @detector_hash, 0.90, '{}', '[]', @now::timestamptz),
+                    (@different_face_id::uuid, 'detector', @detector_hash, 0.40, '{}', '[]', @now::timestamptz),
+                    (@rejected_face_id::uuid, 'detector', @detector_hash, 0.70, '{}', '[]', @now::timestamptz);
             INSERT INTO face_crops (
                 id, face_occurrence_id, crop_protocol, content_sha256,
                 storage_path, width, height, created_at_utc)
                 VALUES
-                    ($same_crop_id, $same_face_id, 'test', $same_crop_hash, $same_crop_path, 112, 112, $now),
-                    ($different_crop_id, $different_face_id, 'test', $different_crop_hash, $different_crop_path, 112, 112, $now),
-                    ($rejected_crop_id, $rejected_face_id, 'test', $rejected_crop_hash, $rejected_crop_path, 112, 112, $now);
+                    (@same_crop_id::uuid, @same_face_id::uuid, 'test', @same_crop_hash, @same_crop_path, 112, 112, @now::timestamptz),
+                    (@different_crop_id::uuid, @different_face_id::uuid, 'test', @different_crop_hash, @different_crop_path, 112, 112, @now::timestamptz),
+                    (@rejected_crop_id::uuid, @rejected_face_id::uuid, 'test', @rejected_crop_hash, @rejected_crop_path, 112, 112, @now::timestamptz);
             INSERT INTO person_labels (
                 person_id, face_occurrence_id, label_kind, assigned_by, assigned_at_utc)
                 VALUES
-                    ($ada_person_id, $same_face_id, 'manual', 'audit:test', $same_assigned),
-                    ($ada_person_id, $different_face_id, 'manual', 'audit:test', $different_assigned),
-                    ($ada_person_id, $rejected_face_id, 'manual', 'audit:test', $rejected_assigned);
+                    (@ada_person_id::uuid, @same_face_id::uuid, 'manual', 'audit:test', @same_assigned::timestamptz),
+                    (@ada_person_id::uuid, @different_face_id::uuid, 'manual', 'audit:test', @different_assigned::timestamptz),
+                    (@ada_person_id::uuid, @rejected_face_id::uuid, 'manual', 'audit:test', @rejected_assigned::timestamptz);
             INSERT INTO review_actions (
                 face_occurrence_id, action_kind, person_id, person_label_id,
                 actor, created_at_utc, reversed_at_utc, reverses_action_id)
@@ -221,14 +221,14 @@ public sealed class PersonAuditApplicationTests
                     NULL,
                     NULL
                 FROM person_labels AS label
-                WHERE label.person_id = $ada_person_id;
+                WHERE label.person_id = @ada_person_id::uuid;
             INSERT INTO identity_suggestions (
                 face_occurrence_id, suggested_person_id, model_id, model_hash,
                 score, status, created_at_utc)
                 VALUES
-                    ($same_face_id, $ada_person_id, 'sface', $model_hash, 0.93, 'pending', $now),
-                    ($different_face_id, $bob_person_id, 'sface', $model_hash, 0.82, 'pending', $now),
-                    ($rejected_face_id, $bob_person_id, 'sface', $model_hash, 0.80, 'rejected', $now);
+                    (@same_face_id::uuid, @ada_person_id::uuid, 'sface', @model_hash, 0.93, 'pending', @now::timestamptz),
+                    (@different_face_id::uuid, @bob_person_id::uuid, 'sface', @model_hash, 0.82, 'pending', @now::timestamptz),
+                    (@rejected_face_id::uuid, @bob_person_id::uuid, 'sface', @model_hash, 0.80, 'rejected', @now::timestamptz);
             INSERT INTO identity_suggestion_rankings (
                 face_occurrence_id, model_id, model_hash, rank,
                 suggestion_id, score_margin, generated_at_utc)
@@ -239,55 +239,55 @@ public sealed class PersonAuditApplicationTests
                     1,
                     id,
                     CASE
-                        WHEN face_occurrence_id = $same_face_id THEN 0.15
-                        WHEN face_occurrence_id = $different_face_id THEN 0.04
+                        WHEN face_occurrence_id = @same_face_id::uuid THEN 0.15
+                        WHEN face_occurrence_id = @different_face_id::uuid THEN 0.04
                         ELSE 0.03
                     END,
                     created_at_utc
                 FROM identity_suggestions;
             """;
-        command.Parameters.AddWithValue("$source_id", sourceId);
-        command.Parameters.AddWithValue("$source_root", sourceRoot);
-        command.Parameters.AddWithValue("$ada_person_id", adaPersonId);
-        command.Parameters.AddWithValue("$bob_person_id", bobPersonId);
-        command.Parameters.AddWithValue("$same_face_id", sameFaceId);
-        command.Parameters.AddWithValue("$different_face_id", differentFaceId);
-        command.Parameters.AddWithValue("$rejected_face_id", rejectedFaceId);
-        command.Parameters.AddWithValue("$model_hash", modelHash);
-        command.Parameters.AddWithValue("$detector_hash", new string('d', 64));
-        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("source_id", sourceId);
+        command.Parameters.AddWithValue("source_root", sourceRoot);
+        command.Parameters.AddWithValue("ada_person_id", adaPersonId);
+        command.Parameters.AddWithValue("bob_person_id", bobPersonId);
+        command.Parameters.AddWithValue("same_face_id", sameFaceId);
+        command.Parameters.AddWithValue("different_face_id", differentFaceId);
+        command.Parameters.AddWithValue("rejected_face_id", rejectedFaceId);
+        command.Parameters.AddWithValue("model_hash", modelHash);
+        command.Parameters.AddWithValue("detector_hash", new string('d', 64));
+        command.Parameters.AddWithValue("now", now);
 
         string[] names = ["same", "different", "rejected"];
         for (int index = 0; index < names.Length; index++)
         {
             string name = names[index];
-            command.Parameters.AddWithValue($"${name}_asset_id", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue($"${name}_revision_id", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue($"${name}_hash", new string("bcd"[index], 64));
-            command.Parameters.AddWithValue($"${name}_crop_id", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue($"${name}_crop_hash", new string("def"[index], 64));
+            command.Parameters.AddWithValue($"{name}_asset_id", Guid.NewGuid());
+            command.Parameters.AddWithValue($"{name}_revision_id", Guid.NewGuid());
+            command.Parameters.AddWithValue($"{name}_hash", new string("bcd"[index], 64));
+            command.Parameters.AddWithValue($"{name}_crop_id", Guid.NewGuid());
+            command.Parameters.AddWithValue($"{name}_crop_hash", new string("def"[index], 64));
             command.Parameters.AddWithValue(
-                $"${name}_crop_path",
+                $"{name}_crop_path",
                 Path.Combine(cropStorageRoot, $"{name}.png"));
         }
 
         command.Parameters.AddWithValue(
-            "$same_face_created",
+            "same_face_created",
             new DateTimeOffset(2026, 7, 30, 22, 0, 0, TimeSpan.Zero).ToString("O"));
         command.Parameters.AddWithValue(
-            "$different_face_created",
+            "different_face_created",
             new DateTimeOffset(2026, 7, 30, 21, 59, 0, TimeSpan.Zero).ToString("O"));
         command.Parameters.AddWithValue(
-            "$rejected_face_created",
+            "rejected_face_created",
             new DateTimeOffset(2026, 7, 30, 21, 58, 0, TimeSpan.Zero).ToString("O"));
         command.Parameters.AddWithValue(
-            "$same_assigned",
+            "same_assigned",
             new DateTimeOffset(2026, 7, 30, 22, 20, 0, TimeSpan.Zero).ToString("O"));
         command.Parameters.AddWithValue(
-            "$different_assigned",
+            "different_assigned",
             new DateTimeOffset(2026, 7, 30, 22, 10, 0, TimeSpan.Zero).ToString("O"));
         command.Parameters.AddWithValue(
-            "$rejected_assigned",
+            "rejected_assigned",
             new DateTimeOffset(2026, 7, 30, 22, 5, 0, TimeSpan.Zero).ToString("O"));
         await command.ExecuteNonQueryAsync();
 

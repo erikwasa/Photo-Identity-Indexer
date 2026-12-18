@@ -44,17 +44,17 @@ public sealed class ManualPhotoPeopleApplicationTests
                 await removeResponse.Content.ReadFromJsonAsync<PhotoDetailsResponse>());
             Assert.Empty(removed.People);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand history = connection.CreateCommand();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+            using NpgsqlCommand history = connection.CreateCommand();
             history.CommandText = """
                 SELECT action_kind, actor
                 FROM photo_person_actions
-                WHERE asset_revision_id = $revision_id
-                  AND person_id = $person_id
+                WHERE asset_revision_id = @revision_id::uuid
+                  AND person_id = @person_id::uuid
                 ORDER BY id;
                 """;
-            history.Parameters.AddWithValue("$revision_id", seeded.FirstRevisionId);
-            history.Parameters.AddWithValue("$person_id", seeded.AdaPersonId);
+            history.Parameters.AddWithValue("revision_id", seeded.FirstRevisionId);
+            history.Parameters.AddWithValue("person_id", seeded.AdaPersonId);
             await using NpgsqlDataReader reader = await history.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.Equal("add", reader.GetString(0));
@@ -165,16 +165,16 @@ public sealed class ManualPhotoPeopleApplicationTests
             Assert.True(person.ManualPresence);
             Assert.Equal(0, person.ConfirmedFaceCount);
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
-                using PostgresCompatibilityCommand history = connection.CreateCommand();
+                using NpgsqlCommand history = connection.CreateCommand();
                 history.CommandText = """
                     SELECT person_id, action_kind, actor
                     FROM photo_person_actions
-                    WHERE asset_revision_id = $revision_id
+                    WHERE asset_revision_id = @revision_id::uuid
                     ORDER BY id;
                     """;
-                history.Parameters.AddWithValue("$revision_id", seeded.FirstRevisionId);
+                history.Parameters.AddWithValue("revision_id", seeded.FirstRevisionId);
                 await using NpgsqlDataReader reader = await history.ExecuteReaderAsync();
                 Assert.True(await reader.ReadAsync());
                 Assert.Equal(seeded.BobPersonId, reader.GetGuid(0).ToString("D"));
@@ -231,7 +231,7 @@ public sealed class ManualPhotoPeopleApplicationTests
 
     private static async Task AssertFaceEvidenceCountsAsync(PostgresTestCatalogueDatabase database, int expected)
     {
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
         foreach (string table in new[]
                  {
                      "face_occurrences",
@@ -242,7 +242,7 @@ public sealed class ManualPhotoPeopleApplicationTests
                      "identity_suggestions",
                  })
         {
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = $"SELECT COUNT(*) FROM {table};";
             Assert.Equal(expected, Convert.ToInt32(await command.ExecuteScalarAsync()));
         }
@@ -262,37 +262,37 @@ public sealed class ManualPhotoPeopleApplicationTests
         string sourceRoot = Path.Combine(directory, "originals-do-not-exist");
         string now = new DateTimeOffset(2026, 8, 16, 21, 0, 0, TimeSpan.Zero).ToString("O");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', $source_root, $now);
+                VALUES (@source_id::uuid, 'local-folder', @source_root, @now::timestamptz);
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
                 VALUES
-                    ($ada_person_id, 'Ada', $now, NULL),
-                    ($bob_person_id, 'Bob', $now, NULL);
+                    (@ada_person_id::uuid, 'Ada', @now::timestamptz, NULL),
+                    (@bob_person_id::uuid, 'Bob', @now::timestamptz, NULL);
             INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
                 VALUES
-                    ($first_asset_id, $source_id, 'archive/first.jpg', $now, $now),
-                    ($second_asset_id, $source_id, 'archive/second.jpg', $now, $now);
+                    (@first_asset_id::uuid, @source_id::uuid, 'archive/first.jpg', @now::timestamptz, @now::timestamptz),
+                    (@second_asset_id::uuid, @source_id::uuid, 'archive/second.jpg', @now::timestamptz, @now::timestamptz);
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
                 VALUES
-                    ($first_revision_id, $first_asset_id, $first_hash, 100, $now, 'image/jpeg', 1000, 800),
-                    ($second_revision_id, $second_asset_id, $second_hash, 100, $now, 'image/jpeg', 1000, 800);
+                    (@first_revision_id::uuid, @first_asset_id::uuid, @first_hash, 100, @now::timestamptz, 'image/jpeg', 1000, 800),
+                    (@second_revision_id::uuid, @second_asset_id::uuid, @second_hash, 100, @now::timestamptz, 'image/jpeg', 1000, 800);
             """;
-        command.Parameters.AddWithValue("$source_id", sourceId);
-        command.Parameters.AddWithValue("$source_root", sourceRoot);
-        command.Parameters.AddWithValue("$first_asset_id", firstAssetId);
-        command.Parameters.AddWithValue("$second_asset_id", secondAssetId);
-        command.Parameters.AddWithValue("$first_revision_id", firstRevisionId);
-        command.Parameters.AddWithValue("$second_revision_id", secondRevisionId);
-        command.Parameters.AddWithValue("$ada_person_id", adaPersonId);
-        command.Parameters.AddWithValue("$bob_person_id", bobPersonId);
-        command.Parameters.AddWithValue("$first_hash", new string('a', 64));
-        command.Parameters.AddWithValue("$second_hash", new string('b', 64));
-        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("source_id", sourceId);
+        command.Parameters.AddWithValue("source_root", sourceRoot);
+        command.Parameters.AddWithValue("first_asset_id", firstAssetId);
+        command.Parameters.AddWithValue("second_asset_id", secondAssetId);
+        command.Parameters.AddWithValue("first_revision_id", firstRevisionId);
+        command.Parameters.AddWithValue("second_revision_id", secondRevisionId);
+        command.Parameters.AddWithValue("ada_person_id", adaPersonId);
+        command.Parameters.AddWithValue("bob_person_id", bobPersonId);
+        command.Parameters.AddWithValue("first_hash", new string('a', 64));
+        command.Parameters.AddWithValue("second_hash", new string('b', 64));
+        command.Parameters.AddWithValue("now", now);
         await command.ExecuteNonQueryAsync();
 
         Assert.False(Directory.Exists(sourceRoot));
@@ -307,34 +307,34 @@ public sealed class ManualPhotoPeopleApplicationTests
         string faceId = Guid.NewGuid().ToString("D");
         string now = new DateTimeOffset(2026, 8, 16, 21, 5, 0, TimeSpan.Zero).ToString("O");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($face_id, $revision_id, 0, $now);
+                VALUES (@face_id::uuid, @revision_id::uuid, 0, @now::timestamptz);
             INSERT INTO person_labels (
                 person_id, face_occurrence_id, label_kind, assigned_by, assigned_at_utc)
-                VALUES ($person_id, $face_id, 'manual', 'manual-people:test', $now);
+                VALUES (@person_id::uuid, @face_id::uuid, 'manual', 'manual-people:test', @now::timestamptz);
             INSERT INTO review_actions (
                 face_occurrence_id, action_kind, person_id, person_label_id,
                 actor, created_at_utc, reversed_at_utc, reverses_action_id)
                 SELECT
-                    $face_id,
+                    @face_id::uuid,
                     'assign',
-                    $person_id,
+                    @person_id::uuid,
                     id,
                     'manual-people:test',
-                    $now,
+                    @now::timestamptz,
                     NULL,
                     NULL
                 FROM person_labels
-                WHERE person_id = $person_id
-                  AND face_occurrence_id = $face_id;
+                WHERE person_id = @person_id::uuid
+                  AND face_occurrence_id = @face_id::uuid;
             """;
-        command.Parameters.AddWithValue("$face_id", faceId);
-        command.Parameters.AddWithValue("$revision_id", revisionId);
-        command.Parameters.AddWithValue("$person_id", personId);
-        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("face_id", faceId);
+        command.Parameters.AddWithValue("revision_id", revisionId);
+        command.Parameters.AddWithValue("person_id", personId);
+        command.Parameters.AddWithValue("now", now);
         await command.ExecuteNonQueryAsync();
     }
 

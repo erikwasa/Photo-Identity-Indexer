@@ -94,81 +94,81 @@ public sealed class AssignmentAuditApplicationTests
         string modelHash = new('a', 64);
         string created = new DateTimeOffset(2026, 10, 4, 9, 0, 0, TimeSpan.Zero).ToString("O");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', 'audit-root', $created);
+                VALUES (@source_id::uuid, 'local-folder', 'audit-root', @created::timestamptz);
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
                 VALUES
-                    ($ada_person_id, 'Ada', $created, NULL),
-                    ($bob_person_id, 'Bob', $created, NULL);
+                    (@ada_person_id::uuid, 'Ada', @created::timestamptz, NULL),
+                    (@bob_person_id::uuid, 'Bob', @created::timestamptz, NULL);
 
             INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
                 VALUES
-                    ($asset_1, $source_id, 'ada-auto.jpg', $created, $created),
-                    ($asset_2, $source_id, 'ada-multi.jpg', $created, $created),
-                    ($asset_3, $source_id, 'bob-auto.jpg', $created, $created),
-                    ($asset_4, $source_id, 'corrected.jpg', $created, $created),
-                    ($asset_5, $source_id, 'manual.jpg', $created, $created);
+                    (@asset_1::uuid, @source_id::uuid, 'ada-auto.jpg', @created::timestamptz, @created::timestamptz),
+                    (@asset_2::uuid, @source_id::uuid, 'ada-multi.jpg', @created::timestamptz, @created::timestamptz),
+                    (@asset_3::uuid, @source_id::uuid, 'bob-auto.jpg', @created::timestamptz, @created::timestamptz),
+                    (@asset_4::uuid, @source_id::uuid, 'corrected.jpg', @created::timestamptz, @created::timestamptz),
+                    (@asset_5::uuid, @source_id::uuid, 'manual.jpg', @created::timestamptz, @created::timestamptz);
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
                 VALUES
-                    ($revision_1, $asset_1, $hash_1, 100, $created, 'image/jpeg', 640, 480),
-                    ($revision_2, $asset_2, $hash_2, 100, $created, 'image/jpeg', 640, 480),
-                    ($revision_3, $asset_3, $hash_3, 100, $created, 'image/jpeg', 640, 480),
-                    ($revision_4, $asset_4, $hash_4, 100, $created, 'image/jpeg', 640, 480),
-                    ($revision_5, $asset_5, $hash_5, 100, $created, 'image/jpeg', 640, 480);
+                    (@revision_1::uuid, @asset_1::uuid, @hash_1, 100, @created::timestamptz, 'image/jpeg', 640, 480),
+                    (@revision_2::uuid, @asset_2::uuid, @hash_2, 100, @created::timestamptz, 'image/jpeg', 640, 480),
+                    (@revision_3::uuid, @asset_3::uuid, @hash_3, 100, @created::timestamptz, 'image/jpeg', 640, 480),
+                    (@revision_4::uuid, @asset_4::uuid, @hash_4, 100, @created::timestamptz, 'image/jpeg', 640, 480),
+                    (@revision_5::uuid, @asset_5::uuid, @hash_5, 100, @created::timestamptz, 'image/jpeg', 640, 480);
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
                 VALUES
-                    ($face_1, $revision_1, 0, $created),
-                    ($face_2, $revision_2, 0, $created),
-                    ($face_3, $revision_3, 0, $created),
-                    ($face_4, $revision_4, 0, $created),
-                    ($face_5, $revision_5, 0, $created);
+                    (@face_1::uuid, @revision_1::uuid, 0, @created::timestamptz),
+                    (@face_2::uuid, @revision_2::uuid, 0, @created::timestamptz),
+                    (@face_3::uuid, @revision_3::uuid, 0, @created::timestamptz),
+                    (@face_4::uuid, @revision_4::uuid, 0, @created::timestamptz),
+                    (@face_5::uuid, @revision_5::uuid, 0, @created::timestamptz);
 
             INSERT INTO person_labels (
                 person_id, face_occurrence_id, label_kind, assigned_by, assigned_at_utc)
                 VALUES
-                    ($ada_person_id, $face_1, 'manual', 'identity-matcher:auto', $time_1),
-                    ($ada_person_id, $face_2, 'manual', 'identity-matcher:auto-multi-evidence', $time_2),
-                    ($bob_person_id, $face_3, 'manual', 'identity-matcher:auto', $time_3),
-                    ($ada_person_id, $face_4, 'manual', 'identity-matcher:auto', $time_4_auto),
-                    ($bob_person_id, $face_4, 'manual', 'maintainer', $time_4_manual),
-                    ($ada_person_id, $face_5, 'manual', 'maintainer', $time_5);
+                    (@ada_person_id::uuid, @face_1::uuid, 'manual', 'identity-matcher:auto', @time_1),
+                    (@ada_person_id::uuid, @face_2::uuid, 'manual', 'identity-matcher:auto-multi-evidence', @time_2),
+                    (@bob_person_id::uuid, @face_3::uuid, 'manual', 'identity-matcher:auto', @time_3),
+                    (@ada_person_id::uuid, @face_4::uuid, 'manual', 'identity-matcher:auto', @time_4_auto),
+                    (@bob_person_id::uuid, @face_4::uuid, 'manual', 'maintainer', @time_4_manual),
+                    (@ada_person_id::uuid, @face_5::uuid, 'manual', 'maintainer', @time_5);
 
             INSERT INTO review_actions (
                 face_occurrence_id, action_kind, person_id, person_label_id,
                 actor, created_at_utc, reversed_at_utc, reverses_action_id)
                 VALUES
-                    ($face_1, 'assign', $ada_person_id,
-                        (SELECT id FROM person_labels WHERE person_id = $ada_person_id AND face_occurrence_id = $face_1),
-                        'identity-matcher:auto', $time_1, NULL, NULL),
-                    ($face_2, 'assign', $ada_person_id,
-                        (SELECT id FROM person_labels WHERE person_id = $ada_person_id AND face_occurrence_id = $face_2),
-                        'identity-matcher:auto-multi-evidence', $time_2, NULL, NULL),
-                    ($face_3, 'assign', $bob_person_id,
-                        (SELECT id FROM person_labels WHERE person_id = $bob_person_id AND face_occurrence_id = $face_3),
-                        'identity-matcher:auto', $time_3, NULL, NULL),
-                    ($face_4, 'assign', $ada_person_id,
-                        (SELECT id FROM person_labels WHERE person_id = $ada_person_id AND face_occurrence_id = $face_4),
-                        'identity-matcher:auto', $time_4_auto, NULL, NULL),
-                    ($face_4, 'assign', $bob_person_id,
-                        (SELECT id FROM person_labels WHERE person_id = $bob_person_id AND face_occurrence_id = $face_4),
-                        'maintainer', $time_4_manual, NULL, NULL),
-                    ($face_5, 'assign', $ada_person_id,
-                        (SELECT id FROM person_labels WHERE person_id = $ada_person_id AND face_occurrence_id = $face_5),
-                        'maintainer', $time_5, NULL, NULL);
+                    (@face_1::uuid, 'assign', @ada_person_id::uuid,
+                        (SELECT id FROM person_labels WHERE person_id = @ada_person_id::uuid AND face_occurrence_id = @face_1::uuid),
+                        'identity-matcher:auto', @time_1, NULL, NULL),
+                    (@face_2::uuid, 'assign', @ada_person_id::uuid,
+                        (SELECT id FROM person_labels WHERE person_id = @ada_person_id::uuid AND face_occurrence_id = @face_2::uuid),
+                        'identity-matcher:auto-multi-evidence', @time_2, NULL, NULL),
+                    (@face_3::uuid, 'assign', @bob_person_id::uuid,
+                        (SELECT id FROM person_labels WHERE person_id = @bob_person_id::uuid AND face_occurrence_id = @face_3::uuid),
+                        'identity-matcher:auto', @time_3, NULL, NULL),
+                    (@face_4::uuid, 'assign', @ada_person_id::uuid,
+                        (SELECT id FROM person_labels WHERE person_id = @ada_person_id::uuid AND face_occurrence_id = @face_4::uuid),
+                        'identity-matcher:auto', @time_4_auto, NULL, NULL),
+                    (@face_4::uuid, 'assign', @bob_person_id::uuid,
+                        (SELECT id FROM person_labels WHERE person_id = @bob_person_id::uuid AND face_occurrence_id = @face_4::uuid),
+                        'maintainer', @time_4_manual, NULL, NULL),
+                    (@face_5::uuid, 'assign', @ada_person_id::uuid,
+                        (SELECT id FROM person_labels WHERE person_id = @ada_person_id::uuid AND face_occurrence_id = @face_5::uuid),
+                        'maintainer', @time_5, NULL, NULL);
 
             INSERT INTO identity_suggestions (
                 face_occurrence_id, suggested_person_id, model_id, model_hash,
                 score, status, created_at_utc)
                 VALUES
-                    ($face_1, $ada_person_id, 'sface', $model_hash, 0.95, 'accepted', $time_1),
-                    ($face_2, $ada_person_id, 'sface', $model_hash, 0.91, 'accepted', $time_2),
-                    ($face_3, $bob_person_id, 'sface', $model_hash, 0.94, 'accepted', $time_3),
-                    ($face_4, $ada_person_id, 'sface', $model_hash, 0.92, 'accepted', $time_4_auto);
+                    (@face_1::uuid, @ada_person_id::uuid, 'sface', @model_hash, 0.95, 'accepted', @time_1),
+                    (@face_2::uuid, @ada_person_id::uuid, 'sface', @model_hash, 0.91, 'accepted', @time_2),
+                    (@face_3::uuid, @bob_person_id::uuid, 'sface', @model_hash, 0.94, 'accepted', @time_3),
+                    (@face_4::uuid, @ada_person_id::uuid, 'sface', @model_hash, 0.92, 'accepted', @time_4_auto);
             INSERT INTO identity_suggestion_rankings (
                 face_occurrence_id, model_id, model_hash, rank,
                 suggestion_id, score_margin, generated_at_utc)
@@ -179,9 +179,9 @@ public sealed class AssignmentAuditApplicationTests
                     1,
                     id,
                     CASE
-                        WHEN face_occurrence_id = $face_1 THEN 0.20
-                        WHEN face_occurrence_id = $face_2 THEN 0.10
-                        WHEN face_occurrence_id = $face_3 THEN 0.15
+                        WHEN face_occurrence_id = @face_1::uuid THEN 0.20
+                        WHEN face_occurrence_id = @face_2::uuid THEN 0.10
+                        WHEN face_occurrence_id = @face_3::uuid THEN 0.15
                         ELSE 0.12
                     END,
                     created_at_utc
@@ -200,30 +200,30 @@ public sealed class AssignmentAuditApplicationTests
                    AND action.actor IN ('identity-matcher:auto', 'identity-matcher:auto-multi-evidence');
             """;
 
-        command.Parameters.AddWithValue("$source_id", sourceId);
-        command.Parameters.AddWithValue("$ada_person_id", adaPersonId);
-        command.Parameters.AddWithValue("$bob_person_id", bobPersonId);
-        command.Parameters.AddWithValue("$face_1", adaAutoFaceId);
-        command.Parameters.AddWithValue("$face_2", adaMultiFaceId);
-        command.Parameters.AddWithValue("$face_3", bobAutoFaceId);
-        command.Parameters.AddWithValue("$face_4", correctedFaceId);
-        command.Parameters.AddWithValue("$face_5", manualFaceId);
-        command.Parameters.AddWithValue("$model_hash", modelHash);
-        command.Parameters.AddWithValue("$created", created);
+        command.Parameters.AddWithValue("source_id", sourceId);
+        command.Parameters.AddWithValue("ada_person_id", adaPersonId);
+        command.Parameters.AddWithValue("bob_person_id", bobPersonId);
+        command.Parameters.AddWithValue("face_1", adaAutoFaceId);
+        command.Parameters.AddWithValue("face_2", adaMultiFaceId);
+        command.Parameters.AddWithValue("face_3", bobAutoFaceId);
+        command.Parameters.AddWithValue("face_4", correctedFaceId);
+        command.Parameters.AddWithValue("face_5", manualFaceId);
+        command.Parameters.AddWithValue("model_hash", modelHash);
+        command.Parameters.AddWithValue("created", created);
 
         for (int index = 1; index <= 5; index++)
         {
-            command.Parameters.AddWithValue($"$asset_{index}", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue($"$revision_{index}", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue($"$hash_{index}", new string((char)('b' + index - 1), 64));
+            command.Parameters.AddWithValue($"@asset_{index}", Guid.NewGuid());
+            command.Parameters.AddWithValue($"@revision_{index}", Guid.NewGuid());
+            command.Parameters.AddWithValue($"@hash_{index}", new string((char)('b' + index - 1), 64));
         }
 
-        command.Parameters.AddWithValue("$time_1", Timestamp(10, 0));
-        command.Parameters.AddWithValue("$time_2", Timestamp(10, 10));
-        command.Parameters.AddWithValue("$time_3", Timestamp(10, 20));
-        command.Parameters.AddWithValue("$time_4_auto", Timestamp(10, 25));
-        command.Parameters.AddWithValue("$time_4_manual", Timestamp(10, 30));
-        command.Parameters.AddWithValue("$time_5", Timestamp(10, 40));
+        command.Parameters.AddWithValue("time_1", Timestamp(10, 0));
+        command.Parameters.AddWithValue("time_2", Timestamp(10, 10));
+        command.Parameters.AddWithValue("time_3", Timestamp(10, 20));
+        command.Parameters.AddWithValue("time_4_auto", Timestamp(10, 25));
+        command.Parameters.AddWithValue("time_4_manual", Timestamp(10, 30));
+        command.Parameters.AddWithValue("time_5", Timestamp(10, 40));
         await command.ExecuteNonQueryAsync();
 
         return new SeededAssignmentAudit(
@@ -235,8 +235,8 @@ public sealed class AssignmentAuditApplicationTests
             manualFaceId);
     }
 
-    private static string Timestamp(int hour, int minute) =>
-        new DateTimeOffset(2026, 10, 4, hour, minute, 0, TimeSpan.Zero).ToString("O");
+    private static DateTimeOffset Timestamp(int hour, int minute) =>
+        new(2026, 10, 4, hour, minute, 0, TimeSpan.Zero);
 
     private static string CreateTemporaryDirectory()
     {
