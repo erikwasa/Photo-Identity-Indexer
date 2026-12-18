@@ -186,7 +186,7 @@ public sealed class CenterFaceDetectorTests
         Assert.Equal(values, result.Data.ToArray());
     }
 
-    private static IReadOnlyDictionary<string, CenterFaceTensor> CreateOutputs(
+    private static Dictionary<string, CenterFaceTensor> CreateOutputs(
         ImageSize inputSize,
         float firstScore = 0,
         bool includeFirstDetection = false,

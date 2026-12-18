@@ -258,7 +258,7 @@ public sealed class FaceCropAndAlignmentTests
         return image.Data.Slice(offset, 3).ToArray();
     }
 
-    private static PixelPoint Transform(PixelPoint point, IReadOnlyList<double> matrix) =>
+    private static PixelPoint Transform(PixelPoint point, double[] matrix) =>
         new(
             (matrix[0] * point.X) + (matrix[1] * point.Y) + matrix[2],
             (matrix[3] * point.X) + (matrix[4] * point.Y) + matrix[5]);
