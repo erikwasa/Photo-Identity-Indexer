@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <WarningsNotAsErrors>CA1822;CA1859</WarningsNotAsErrors>
-  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-x64" />
     <PackageReference Include="OpenCvSharp4" />
