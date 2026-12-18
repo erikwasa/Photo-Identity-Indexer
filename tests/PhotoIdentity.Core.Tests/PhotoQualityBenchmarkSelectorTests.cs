@@ -1,3 +1,4 @@
+using System.Globalization;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
 using Xunit;
@@ -112,7 +113,7 @@ public sealed class PhotoQualityBenchmarkSelectorTests
             Guid.Parse($"00000000-0000-0000-0000-{index:D12}"));
         return new PhotoQualityBenchmarkDescriptor(
             revisionId,
-            index.ToString("x64"),
+            index.ToString("x64", CultureInfo.InvariantCulture),
             sourceKey,
             mediaType,
             width,

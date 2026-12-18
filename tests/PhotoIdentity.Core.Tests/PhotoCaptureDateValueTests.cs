@@ -1,3 +1,4 @@
+using System.Globalization;
 using PhotoIdentity.Core.Sources;
 using Xunit;
 
@@ -19,8 +20,8 @@ public sealed class PhotoCaptureDateValueTests
 
         Assert.Equal(precision, value.Precision);
         Assert.Equal(input, value.ToString());
-        Assert.Equal(DateOnly.Parse(from), value.InclusiveRange.From);
-        Assert.Equal(DateOnly.Parse(to), value.InclusiveRange.To);
+        Assert.Equal(DateOnly.Parse(from, CultureInfo.InvariantCulture), value.InclusiveRange.From);
+        Assert.Equal(DateOnly.Parse(to, CultureInfo.InvariantCulture), value.InclusiveRange.To);
 
         if (precision == PhotoCaptureDatePrecisions.Year)
         {

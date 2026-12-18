@@ -18,7 +18,7 @@ public sealed class VideoFrameEvidenceContractTests
     private static VideoFrameEvidenceBatch Good() => new(Provenance,
         Plan.Samples.Select(s => new VideoFrameEvidenceItem(
             s.TimestampMilliseconds, s.SceneIndex, "Visible objects.",
-            new float[] { 0.6f, 0.8f })).ToArray());
+            [0.6f, 0.8f])).ToArray());
 
     private static VideoFrameEvidenceValidation Verify(
         VideoFrameEvidenceBatch batch, bool current = true,

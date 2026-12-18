@@ -4,6 +4,10 @@ namespace PhotoIdentity.Core.Tests;
 
 public sealed class VideoSearchRankerTests
 {
+    private static readonly string[] SemanticAndCaptionSources = ["semantic", "caption"];
+    private static readonly string[] SemanticSources = ["semantic"];
+    private static readonly string[] CaptionSources = ["caption"];
+
     private static readonly string Hash = new('a', 64);
     private static readonly Guid First = Guid.Parse("00000000-0000-0000-0000-000000000001");
     private static readonly Guid Second = Guid.Parse("00000000-0000-0000-0000-000000000002");
@@ -29,7 +33,7 @@ public sealed class VideoSearchRankerTests
             [1, 0], "clip-model", Hash, "image-v1");
         Assert.Equal(2, found.Count);
         Assert.Equal(First, found[0].RevisionId);
-        Assert.Equal(new[] { "semantic", "caption" }, found[0].Sources);
+        Assert.Equal(SemanticAndCaptionSources, found[0].Sources);
         Assert.Equal(1000L, found[0].TimestampMilliseconds);
         Assert.Equal("interval-v2-n2", found[0].SamplingPolicyVersion);
         Assert.Equal("caption-model", found[0].CaptionModelId);
@@ -45,7 +49,7 @@ public sealed class VideoSearchRankerTests
         ], "summer", "caption", 10);
         VideoSearchHit result = Assert.Single(found);
         Assert.Equal(First, result.RevisionId);
-        Assert.Equal(new[] { "caption" }, result.Sources);
+        Assert.Equal(CaptionSources, result.Sources);
         Assert.Null(result.SemanticScore);
     }
 
@@ -57,7 +61,7 @@ public sealed class VideoSearchRankerTests
             [1, 0], "clip-model", new string('b', 64), "image-v1"));
         VideoSearchHit hit = Assert.Single(VideoSearchRanker.Rank(clips, "beach", "semantic",
             10, [1, 0], "clip-model", Hash, "image-v1"));
-        Assert.Equal(new[] { "semantic" }, hit.Sources);
+        Assert.Equal(SemanticSources, hit.Sources);
         Assert.Equal(0L, hit.TimestampMilliseconds);
     }
 
@@ -69,7 +73,7 @@ public sealed class VideoSearchRankerTests
         ], "walking", "combined", 5));
         Assert.Null(hit.SemanticScore);
         Assert.NotNull(hit.CaptionScore);
-        Assert.Equal(new[] { "caption" }, hit.Sources);
+        Assert.Equal(CaptionSources, hit.Sources);
     }
 
     [Fact]
