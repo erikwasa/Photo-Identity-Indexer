@@ -186,15 +186,8 @@ internal static class CenterFacePreprocessor
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(manifest);
-        if (multipleOf <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(multipleOf));
-        }
-
-        if (maxLongEdge <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maxLongEdge));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(multipleOf);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLongEdge);
 
         int sourceLongEdge = Math.Max(image.Size.Width, image.Size.Height);
         double downscale = Math.Min(1.0, (double)maxLongEdge / sourceLongEdge);

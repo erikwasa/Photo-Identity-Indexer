@@ -78,6 +78,31 @@ public sealed class CenterFaceDetectorTests
         Assert.Equal([1L, 3L, 32L, 64L], result.Shape);
     }
 
+    [Theory]
+    [InlineData(0, 64, "multipleOf")]
+    [InlineData(-1, 64, "multipleOf")]
+    [InlineData(32, 0, "maxLongEdge")]
+    [InlineData(32, -1, "maxLongEdge")]
+    public void Preprocessor_rejects_non_positive_sizes(int multipleOf, int maxLongEdge, string parameter)
+    {
+        ModelManifest manifest = CreateManifest(maximumLongEdge: 64);
+        ImageFrame image = new(
+            new ImageSize(2, 2),
+            PixelFormat.Bgr24,
+            stride: 6,
+            new byte[2 * 2 * 3]);
+
+        ArgumentOutOfRangeException exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => CenterFacePreprocessor.Preprocess(
+                image,
+                manifest,
+                multipleOf,
+                maxLongEdge,
+                CancellationToken.None));
+
+        Assert.Equal(parameter, exception.ParamName);
+    }
+
     [Fact]
     public void Parser_decodes_box_and_reorders_five_landmarks()
     {
