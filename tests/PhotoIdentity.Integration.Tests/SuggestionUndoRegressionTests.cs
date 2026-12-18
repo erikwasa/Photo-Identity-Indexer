@@ -63,19 +63,19 @@ public sealed class SuggestionUndoRegressionTests
                     $"/api/review/faces/{faceId}/suggestions") ?? [];
             Assert.Equal("pending", Assert.Single(suggestions).Status);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(
                 1,
                 await ReadInt64Async(
                     connection,
-                    "SELECT COUNT(*) FROM review_actions WHERE face_occurrence_id = $face_id AND action_kind = 'assign' AND reversed_at_utc IS NOT NULL;",
-                    ("$face_id", faceId)));
+                    "SELECT COUNT(*) FROM review_actions WHERE face_occurrence_id = @face_id::uuid AND action_kind = 'assign' AND reversed_at_utc IS NOT NULL;",
+                    ("face_id", faceId)));
             Assert.Equal(
                 1,
                 await ReadInt64Async(
                     connection,
-                    "SELECT COUNT(*) FROM identity_suggestions WHERE id = $suggestion_id AND status = 'pending';",
-                    ("$suggestion_id", suggestionId)));
+                    "SELECT COUNT(*) FROM identity_suggestions WHERE id = @suggestion_id AND status = 'pending';",
+                    ("suggestion_id", suggestionId)));
         }
         finally
         {
@@ -96,84 +96,84 @@ public sealed class SuggestionUndoRegressionTests
         string assetId = Guid.NewGuid().ToString();
         string revisionId = Guid.NewGuid().ToString();
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using (PostgresCompatibilityCommand command = connection.CreateCommand())
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using (NpgsqlCommand command = connection.CreateCommand())
         {
             command.CommandText = """
                 INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', $source_root, $created_at_utc);
+                VALUES (@source_id::uuid, 'local-folder', @source_root, @created_at_utc::timestamptz);
 
                 INSERT INTO assets (id, source_id, source_key, created_at_utc)
-                VALUES ($asset_id, $source_id, 'family/private-photo.jpg', $created_at_utc);
+                VALUES (@asset_id::uuid, @source_id::uuid, 'family/private-photo.jpg', @created_at_utc::timestamptz);
 
                 INSERT INTO asset_revisions (
                     id, asset_id, content_sha256, size_bytes, observed_at_utc,
                     media_type, width, height)
                 VALUES (
-                    $revision_id, $asset_id, $revision_hash, 3, $created_at_utc,
+                    @revision_id::uuid, @asset_id::uuid, @revision_hash, 3, @created_at_utc::timestamptz,
                     'image/jpeg', 1200, 800);
 
                 INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($face_id, $revision_id, 0, $created_at_utc);
+                VALUES (@face_id::uuid, @revision_id::uuid, 0, @created_at_utc::timestamptz);
 
                 INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
-                VALUES ($person_id, 'Verification Person', $created_at_utc, NULL);
+                VALUES (@person_id::uuid, 'Verification Person', @created_at_utc::timestamptz, NULL);
 
                 INSERT INTO identity_suggestions (
                     face_occurrence_id, suggested_person_id, model_id, model_hash,
                     score, status, created_at_utc)
                 VALUES (
-                    $face_id, $person_id, $model_id, $model_hash,
-                    0.91, 'pending', $created_at_utc);
+                    @face_id::uuid, @person_id::uuid, @model_id, @model_hash,
+                    0.91, 'pending', @created_at_utc::timestamptz);
 
                 INSERT INTO identity_suggestion_rankings (
                     face_occurrence_id, model_id, model_hash, rank,
                     suggestion_id, score_margin, generated_at_utc)
                 SELECT
-                    $face_id, $model_id, $model_hash, 1,
-                    id, 0.12, $created_at_utc
+                    @face_id::uuid, @model_id, @model_hash, 1,
+                    id, 0.12, @created_at_utc::timestamptz
                 FROM identity_suggestions
-                WHERE face_occurrence_id = $face_id
-                  AND suggested_person_id = $person_id
-                  AND model_id = $model_id
-                  AND model_hash = $model_hash;
+                WHERE face_occurrence_id = @face_id::uuid
+                  AND suggested_person_id = @person_id::uuid
+                  AND model_id = @model_id
+                  AND model_hash = @model_hash;
                 """;
-            command.Parameters.AddWithValue("$source_id", sourceId);
-            command.Parameters.AddWithValue("$source_root", sourceRoot);
-            command.Parameters.AddWithValue("$asset_id", assetId);
-            command.Parameters.AddWithValue("$revision_id", revisionId);
-            command.Parameters.AddWithValue("$revision_hash", new string('a', 64));
-            command.Parameters.AddWithValue("$face_id", faceId);
-            command.Parameters.AddWithValue("$person_id", personId);
-            command.Parameters.AddWithValue("$model_id", modelId);
-            command.Parameters.AddWithValue("$model_hash", modelHash);
-            command.Parameters.AddWithValue("$created_at_utc", now);
+            command.Parameters.AddWithValue("source_id", sourceId);
+            command.Parameters.AddWithValue("source_root", sourceRoot);
+            command.Parameters.AddWithValue("asset_id", assetId);
+            command.Parameters.AddWithValue("revision_id", revisionId);
+            command.Parameters.AddWithValue("revision_hash", new string('a', 64));
+            command.Parameters.AddWithValue("face_id", faceId);
+            command.Parameters.AddWithValue("person_id", personId);
+            command.Parameters.AddWithValue("model_id", modelId);
+            command.Parameters.AddWithValue("model_hash", modelHash);
+            command.Parameters.AddWithValue("created_at_utc", now);
             await command.ExecuteNonQueryAsync();
         }
 
-        using PostgresCompatibilityCommand read = connection.CreateCommand();
+        using NpgsqlCommand read = connection.CreateCommand();
         read.CommandText = """
             SELECT id
             FROM identity_suggestions
-            WHERE face_occurrence_id = $face_id
-              AND suggested_person_id = $person_id
-              AND model_id = $model_id
-              AND model_hash = $model_hash;
+            WHERE face_occurrence_id = @face_id::uuid
+              AND suggested_person_id = @person_id::uuid
+              AND model_id = @model_id
+              AND model_hash = @model_hash;
             """;
-        read.Parameters.AddWithValue("$face_id", faceId);
-        read.Parameters.AddWithValue("$person_id", personId);
-        read.Parameters.AddWithValue("$model_id", modelId);
-        read.Parameters.AddWithValue("$model_hash", modelHash);
+        read.Parameters.AddWithValue("face_id", faceId);
+        read.Parameters.AddWithValue("person_id", personId);
+        read.Parameters.AddWithValue("model_id", modelId);
+        read.Parameters.AddWithValue("model_hash", modelHash);
         object? value = await read.ExecuteScalarAsync();
         return Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static async Task<long> ReadInt64Async(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         string sql,
         params (string Name, object Value)[] parameters)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         foreach ((string name, object value) in parameters)
         {

@@ -281,8 +281,8 @@ public sealed class ReviewApplicationTests
                 storedCropPath.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(cropPath)!);
 
-            await using PostgresCompatibilityConnection runConnection = await database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand runCommand = runConnection.CreateCommand();
+            await using NpgsqlConnection runConnection = await database.OpenConnectionAsync();
+            using NpgsqlCommand runCommand = runConnection.CreateCommand();
             runCommand.CommandText = """
                 INSERT INTO processing_runs (
                     id,
@@ -291,11 +291,11 @@ public sealed class ReviewApplicationTests
                     started_at_utc,
                     completed_at_utc)
                 VALUES (
-                    $run_id,
+                    @run_id,
                     'completed',
-                    $configuration_json,
-                    $created_at_utc,
-                    $created_at_utc);
+                    @configuration_json::jsonb,
+                    @created_at_utc,
+                    @created_at_utc);
 
                 INSERT INTO processing_jobs (
                     id,
@@ -308,24 +308,24 @@ public sealed class ReviewApplicationTests
                     completed_at_utc,
                     idempotency_key)
                 VALUES (
-                    $job_id,
-                    $run_id,
-                    $revision_id,
+                    @job_id,
+                    @run_id,
+                    @revision_id,
                     'succeeded',
                     1,
-                    $created_at_utc,
-                    $created_at_utc,
-                    $created_at_utc,
-                    $idempotency_key);
+                    @created_at_utc,
+                    @created_at_utc,
+                    @created_at_utc,
+                    @idempotency_key);
                 """;
-            runCommand.Parameters.AddWithValue("$run_id", runId.ToString());
+            runCommand.Parameters.AddWithValue("run_id", runId);
             runCommand.Parameters.AddWithValue(
-                "$configuration_json",
+                "configuration_json",
                 JsonSerializer.Serialize(new { outputRoot }));
-            runCommand.Parameters.AddWithValue("$created_at_utc", now.ToString("O"));
-            runCommand.Parameters.AddWithValue("$job_id", Guid.NewGuid().ToString());
-            runCommand.Parameters.AddWithValue("$revision_id", persistedRevision.Id.ToString());
-            runCommand.Parameters.AddWithValue("$idempotency_key", $"review-test:{runId}:{persistedRevision.Id}");
+            runCommand.Parameters.AddWithValue("created_at_utc", now);
+            runCommand.Parameters.AddWithValue("job_id", Guid.NewGuid());
+            runCommand.Parameters.AddWithValue("revision_id", persistedRevision.Id.Value);
+            runCommand.Parameters.AddWithValue("idempotency_key", $"review-test:{runId}:{persistedRevision.Id}");
             await runCommand.ExecuteNonQueryAsync();
         }
         else
@@ -339,11 +339,11 @@ public sealed class ReviewApplicationTests
         await File.WriteAllBytesAsync(cropPath, cropBytes);
         string cropHash = Convert.ToHexString(SHA256.HashData(cropBytes)).ToLowerInvariant();
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-            VALUES ($face_id, $revision_id, 0, $created_at_utc);
+            VALUES (@face_id, @revision_id, 0, @created_at_utc);
 
             INSERT INTO face_observations (
                 face_occurrence_id,
@@ -354,13 +354,13 @@ public sealed class ReviewApplicationTests
                 landmarks_json,
                 observed_at_utc)
             VALUES (
-                $face_id,
+                @face_id,
                 'test-detector',
-                $model_hash,
+                @model_hash,
                 0.97,
                 '[0.25,0.20,0.40,0.60]',
                 '[]',
-                $created_at_utc);
+                @created_at_utc);
 
             INSERT INTO face_crops (
                 id,
@@ -372,22 +372,22 @@ public sealed class ReviewApplicationTests
                 height,
                 created_at_utc)
             VALUES (
-                $crop_id,
-                $face_id,
+                @crop_id,
+                @face_id,
                 'review-test',
-                $crop_hash,
-                $crop_path,
+                @crop_hash,
+                @crop_path,
                 112,
                 112,
-                $created_at_utc);
+                @created_at_utc);
             """;
-        command.Parameters.AddWithValue("$face_id", occurrenceId.ToString());
-        command.Parameters.AddWithValue("$revision_id", persistedRevision.Id.ToString());
-        command.Parameters.AddWithValue("$created_at_utc", now.ToString("O"));
-        command.Parameters.AddWithValue("$model_hash", new string('b', 64));
-        command.Parameters.AddWithValue("$crop_id", FaceCropId.New().ToString());
-        command.Parameters.AddWithValue("$crop_hash", cropHash);
-        command.Parameters.AddWithValue("$crop_path", storedCropPath);
+        command.Parameters.AddWithValue("face_id", occurrenceId.Value);
+        command.Parameters.AddWithValue("revision_id", persistedRevision.Id.Value);
+        command.Parameters.AddWithValue("created_at_utc", now);
+        command.Parameters.AddWithValue("model_hash", new string('b', 64));
+        command.Parameters.AddWithValue("crop_id", FaceCropId.New().Value);
+        command.Parameters.AddWithValue("crop_hash", cropHash);
+        command.Parameters.AddWithValue("crop_path", storedCropPath);
         await command.ExecuteNonQueryAsync();
 
         return new SeededReviewFace(
