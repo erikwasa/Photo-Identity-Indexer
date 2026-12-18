@@ -4,6 +4,7 @@ using System.Text.Json;
 using Npgsql;
 using PhotoIdentity.Cli;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -82,10 +83,7 @@ public sealed class ArchiveCaseAliasPilotCommandTests
     [Fact]
     public async Task Disposable_preview_apply_and_restore_are_bounded_and_preserve_history()
     {
-        string? adminString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminString))
-            return;
+        string adminString = PostgresTestDatabaseLease.AdminConnectionString;
 
         string dbName = "photoidentity_alias_cli_" + Guid.NewGuid().ToString("N");
         string quoted = '"' + dbName.Replace("\"", "\"\"") + '"';
@@ -107,7 +105,8 @@ public sealed class ArchiveCaseAliasPilotCommandTests
         {
             NpgsqlConnectionStringBuilder builder = new(adminString)
             {
-                Database = dbName, Pooling = false
+                Database = dbName,
+                Pooling = false
             };
             Environment.SetEnvironmentVariable(environment, builder.ConnectionString);
             // Dispose migration connection pool before the operator write
@@ -200,23 +199,31 @@ public sealed class ArchiveCaseAliasPilotCommandTests
                 .ToLowerInvariant();
             File.WriteAllText(metadataPath, JsonSerializer.Serialize(new
             {
-                schemaVersion = 1, status = "preview-only",
+                schemaVersion = 1,
+                status = "preview-only",
                 expectedDatabaseSchemaVersion = PostgresCatalogueDatabase.CurrentSchemaVersion,
                 generatedAtUtc = DateTimeOffset.UtcNow,
-                pilotPairs = 1, privatePilotManifestSha256 = digest,
-                applyEnabled = false, approvalRequired = true,
-                sourceFilesToDelete = 0, databaseRowsToDelete = 0
+                pilotPairs = 1,
+                privatePilotManifestSha256 = digest,
+                applyEnabled = false,
+                approvalRequired = true,
+                sourceFilesToDelete = 0,
+                databaseRowsToDelete = 0
             }));
             // Only a synthetic test receipt. Production operator must use the
             // independently checked verify-postgres-backup-restore.ps1 report.
             File.WriteAllText(backupPath, "synthetic-disposable-backup-marker");
             File.WriteAllText(reportPath, JsonSerializer.Serialize(new
             {
-                passed = true, sourceDatabase = dbName, cleanupStatus = "removed",
-                cleanupRequired = false, backupPath,
+                passed = true,
+                sourceDatabase = dbName,
+                cleanupStatus = "removed",
+                cleanupRequired = false,
+                backupPath,
                 sourceEvidence = new { schemaVersion = PostgresCatalogueDatabase.CurrentSchemaVersion },
                 restoredEvidence = new { schemaVersion = PostgresCatalogueDatabase.CurrentSchemaVersion },
-                backupSha256 = new string('b', 64), capturedAtUtc = DateTimeOffset.UtcNow
+                backupSha256 = new string('b', 64),
+                capturedAtUtc = DateTimeOffset.UtcNow
             }));
 
             string[] common = [
@@ -396,9 +403,12 @@ public sealed class ArchiveCaseAliasPilotCommandTests
                 retirementPolicy = "fideli-lowercase-canonical-v1",
                 expectedDatabaseSchemaVersion = PostgresCatalogueDatabase.CurrentSchemaVersion,
                 generatedAtUtc = DateTimeOffset.UtcNow,
-                pilotPairs = 1, privatePilotManifestSha256 = canonicalDigest,
-                applyEnabled = false, approvalRequired = true,
-                sourceFilesToDelete = 0, databaseRowsToDelete = 0
+                pilotPairs = 1,
+                privatePilotManifestSha256 = canonicalDigest,
+                applyEnabled = false,
+                approvalRequired = true,
+                sourceFilesToDelete = 0,
+                databaseRowsToDelete = 0
             }));
             string[] canonicalCommon = [
                 "--manifest", canonicalPath, "--metadata", canonicalMetadata,

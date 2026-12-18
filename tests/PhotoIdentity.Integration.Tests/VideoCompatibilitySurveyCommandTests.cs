@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Npgsql;
+using PhotoIdentity.Cli;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
-using PhotoIdentity.Cli;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -154,9 +154,6 @@ public sealed class VideoCompatibilitySurveyCommandTests
     [Fact]
     public async Task Disposable_postgres_census_uses_latest_nonexcluded_video_and_never_writes()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
-
         await using PostgresTestDatabaseLease lease = PostgresTestDatabaseLease.Create();
         await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
         await database.InitializeAsync();

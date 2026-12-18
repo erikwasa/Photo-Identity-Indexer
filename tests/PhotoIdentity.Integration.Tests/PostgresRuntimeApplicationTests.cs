@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -15,12 +16,7 @@ public sealed class PostgresRuntimeApplicationTests
     [Fact]
     public async Task PostgreSQL_selected_host_starts_without_registering_or_creating_SQLite_catalogue_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        string adminConnectionString = PostgresTestDatabaseLease.AdminConnectionString;
 
         string databaseName = $"photoidentity_runtime_{Guid.NewGuid():N}";
         string quotedDatabaseName = QuoteIdentifier(databaseName);

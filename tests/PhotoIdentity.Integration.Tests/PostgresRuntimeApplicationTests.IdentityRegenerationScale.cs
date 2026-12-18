@@ -5,6 +5,7 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Review;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.Worker;
 using Xunit;
 
@@ -19,12 +20,7 @@ public sealed class PostgresRuntimeApplicationTests_IdentityRegenerationScale
     [Fact]
     public async Task Identity_regeneration_advances_in_bounded_batches_while_status_reads_stay_responsive_WhenLivePostgresIsConfigured()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        string adminConnectionString = PostgresTestDatabaseLease.AdminConnectionString;
 
         string databaseName = $"photoidentity_regen_scale_{Guid.NewGuid():N}";
         string quotedDatabaseName = QuoteIdentifier(databaseName);

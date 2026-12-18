@@ -2,6 +2,7 @@ using System.Text.Json;
 using Npgsql;
 using PhotoIdentity.Cli;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -77,9 +78,7 @@ public sealed class VideoFrameEvidenceAuditTests
     [Fact]
     public async Task Read_only_audit_tracks_current_revision_and_exclusion_purge()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string name = "photoidentity_frame_audit_" + Guid.NewGuid().ToString("N");
         string env = "PHOTOIDENTITY_WI0190_FRAME_AUDIT_TEST";
         string? previous = Environment.GetEnvironmentVariable(env);
@@ -95,7 +94,8 @@ public sealed class VideoFrameEvidenceAuditTests
         {
             var config = new NpgsqlConnectionStringBuilder(admin)
             {
-                Database = name, Pooling = false
+                Database = name,
+                Pooling = false
             };
             Environment.SetEnvironmentVariable(env, config.ConnectionString);
             await using PostgresCatalogueDatabase database = new(config.ConnectionString);

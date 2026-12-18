@@ -2,6 +2,7 @@ using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -15,9 +16,7 @@ public sealed class VideoTechnicalMetadataRefreshPostgresTests
     [Fact]
     public async Task Refresh_fills_missing_values_audits_once_and_preserves_existing_data()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
 
         string databaseName = "photoidentity_refresh_" + Guid.NewGuid().ToString("N");
         await using NpgsqlConnection server = new(

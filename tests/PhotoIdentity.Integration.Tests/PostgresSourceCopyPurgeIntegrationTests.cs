@@ -3,6 +3,7 @@ using PhotoIdentity.Api;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity.Integration.Tests;
@@ -12,12 +13,7 @@ public sealed class PostgresRuntimeApplicationTests_SourceCopyPurge
     [Fact]
     public async Task Purge_removes_real_derivatives_and_photo_state_while_preserving_shared_person_and_other_photo()
     {
-        string? adminConnectionString = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminConnectionString))
-        {
-            return;
-        }
+        string adminConnectionString = PostgresTestDatabaseLease.AdminConnectionString;
 
         string databaseName = $"photoidentity_purge_integration_{Guid.NewGuid():N}";
         string quotedDatabaseName = QuoteIdentifier(databaseName);

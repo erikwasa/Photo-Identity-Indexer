@@ -1,9 +1,10 @@
 using Npgsql;
 using PhotoIdentity.Cli;
-using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.Video;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -78,9 +79,7 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducerTests
     [Fact]
     public async Task Only_current_local_published_proxy_is_selected_for_exact_revision()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string name = "photoidentity_frame_proxy_selection_" + Guid.NewGuid().ToString("N");
         await using NpgsqlConnection administrator = new(
             new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
