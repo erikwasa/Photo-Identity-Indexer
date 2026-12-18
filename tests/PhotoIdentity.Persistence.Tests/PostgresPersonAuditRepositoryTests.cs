@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
@@ -305,6 +306,6 @@ public sealed class PostgresPersonAuditRepositoryTests
         command.Parameters.AddWithValue("model_hash", modelHash);
         command.Parameters.AddWithValue("score", score);
         command.Parameters.AddWithValue("created_at_utc", createdAtUtc.ToUniversalTime());
-        return Convert.ToInt64(await command.ExecuteScalarAsync());
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 }

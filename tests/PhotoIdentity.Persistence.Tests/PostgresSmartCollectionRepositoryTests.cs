@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
@@ -153,7 +154,7 @@ public sealed class PostgresSmartCollectionRepositoryTests
         await verificationConnection.OpenAsync();
         await using NpgsqlCommand countDefinitions = verificationConnection.CreateCommand();
         countDefinitions.CommandText = "SELECT COUNT(*) FROM smart_collections;";
-        Assert.Equal(0L, Convert.ToInt64(await countDefinitions.ExecuteScalarAsync()));
+        Assert.Equal(0L, Convert.ToInt64(await countDefinitions.ExecuteScalarAsync(), CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -512,7 +513,7 @@ public sealed class PostgresSmartCollectionRepositoryTests
         seed.Parameters.AddWithValue("tag", NpgsqlDbType.Text, tag);
         seed.Parameters.AddWithValue("tag_display", NpgsqlDbType.Text, tag);
         seed.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, now);
-        long tagId = Convert.ToInt64(await seed.ExecuteScalarAsync());
+        long tagId = Convert.ToInt64(await seed.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
 
         await using NpgsqlCommand seedRemainder = connection.CreateCommand();
         seedRemainder.CommandText =
@@ -534,7 +535,7 @@ public sealed class PostgresSmartCollectionRepositoryTests
         seedRemainder.Parameters.AddWithValue("place", NpgsqlDbType.Text, place);
         seedRemainder.Parameters.AddWithValue("place_display", NpgsqlDbType.Text, place);
         seedRemainder.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, now);
-        long placeTagId = Convert.ToInt64(await seedRemainder.ExecuteScalarAsync());
+        long placeTagId = Convert.ToInt64(await seedRemainder.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
 
         await using NpgsqlCommand seedMetadata = connection.CreateCommand();
         seedMetadata.CommandText =

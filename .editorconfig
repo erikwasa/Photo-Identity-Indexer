@@ -21,6 +21,12 @@ csharp_style_var_elsewhere = false:suggestion
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
 
+# Persistence tests call each Postgres repository through its Core interface on
+# purpose, so they exercise the contract the app depends on; CA1859's concrete-type
+# suggestion would weaken that.
+[tests/PhotoIdentity.Persistence.Tests/**.cs]
+dotnet_diagnostic.CA1859.severity = none
+
 # The selected one-shot commands throw from `finally` on purpose: when the
 # processing grant cannot be disarmed, that fail-closed error must replace any
 # exception from the attempt so the operator sees the lane is still armed.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Collections;
@@ -142,7 +143,7 @@ public sealed class PostgresPhotoListCollectionRepositoryTests
             smartCollectionCount.CommandText = "SELECT COUNT(*) FROM smart_collections;";
             Assert.Equal(
                 0L,
-                Convert.ToInt64(await smartCollectionCount.ExecuteScalarAsync()));
+                Convert.ToInt64(await smartCollectionCount.ExecuteScalarAsync(), CultureInfo.InvariantCulture));
         }
 
         Assert.True(await repository.DeleteAsync(created.Id));

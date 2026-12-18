@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
@@ -85,7 +86,7 @@ public sealed class PostgresVideoPosterPublicationTests
                 SELECT count(*) FROM video_still_posters WHERE asset_revision_id = @revision;
                 """;
             verify.Parameters.AddWithValue("revision", revisionId);
-            Assert.Equal(1L, Convert.ToInt64(await verify.ExecuteScalarAsync()));
+            Assert.Equal(1L, Convert.ToInt64(await verify.ExecuteScalarAsync(), CultureInfo.InvariantCulture));
         }
 
         bool invokedAfterExclusion = false;
