@@ -33,12 +33,12 @@ internal static class CollectionShadowScenarioProxyMapCommand
                 if (i + 1 >= args.Length || !options.TryAdd(args[i], args[++i]))
                     throw new ArgumentException("Unexpected or repeated option.");
             }
-            if (options.Count != 2 || !options.ContainsKey("--scenarios") ||
-                !options.ContainsKey("--output"))
+            if (options.Count != 2 || !options.TryGetValue("--scenarios", out string? sourceArgument) ||
+                !options.TryGetValue("--output", out string? outputArgument))
                 throw new ArgumentException("Provide both --scenarios and --output.");
 
-            string source = RedundancyCandidateExportCommand.PrivatePath(options["--scenarios"]);
-            string output = RedundancyCandidateExportCommand.PrivatePath(options["--output"]);
+            string source = RedundancyCandidateExportCommand.PrivatePath(sourceArgument);
+            string output = RedundancyCandidateExportCommand.PrivatePath(outputArgument);
             if (source == output || File.Exists(output))
                 throw new IOException("Private output must be new and distinct.");
             byte[] original = await File.ReadAllBytesAsync(source);

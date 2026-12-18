@@ -127,10 +127,10 @@ public partial class Slideshow : IAsyncDisposable
     private string ProgressStyle => string.Create(
         CultureInfo.InvariantCulture,
         $"width: {Playback.ProgressFraction * 100d:F1}%");
-    private string ProtectionTuningStyle =>
+    private static string ProtectionTuningStyle =>
         $"--parent-zone-size: {SlideshowProtectionTuning.ParentZoneSizeCss}; " +
         $"--parent-zone-inset: {SlideshowProtectionTuning.ParentZoneInsetCss};";
-    private double ExitHoldSeconds => SlideshowProtectionTuning.ExitHold.TotalSeconds;
+    private static double ExitHoldSeconds => SlideshowProtectionTuning.ExitHold.TotalSeconds;
     private string ParentControlsHeading => Protection.RecoveryReason switch
     {
         SlideshowRecoveryReason.BrowserBack => "Back navigation was blocked",
@@ -1565,5 +1565,6 @@ public partial class Slideshow : IAsyncDisposable
 
         _dotNetReference?.Dispose();
         _timerCancellation.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

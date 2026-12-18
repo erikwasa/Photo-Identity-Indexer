@@ -32,12 +32,12 @@ internal static class CollectionShadowProxyMapCommand
                 if (i + 1 >= args.Length || !options.TryAdd(args[i], args[++i]))
                     throw new ArgumentException("Unknown/duplicate CLI argument.");
             }
-            if (options.Count != 2 || !options.ContainsKey("--blind") ||
-                !options.ContainsKey("--output"))
+            if (options.Count != 2 || !options.TryGetValue("--blind", out string? blindArgument) ||
+                !options.TryGetValue("--output", out string? outputArgument))
                 throw new ArgumentException("Required shadow arguments missing.");
 
-            string blindPath = RedundancyCandidateExportCommand.PrivatePath(options["--blind"]);
-            string outputPath = RedundancyCandidateExportCommand.PrivatePath(options["--output"]);
+            string blindPath = RedundancyCandidateExportCommand.PrivatePath(blindArgument);
+            string outputPath = RedundancyCandidateExportCommand.PrivatePath(outputArgument);
             if (blindPath == outputPath || File.Exists(outputPath))
                 throw new IOException("Shadow proxy output must be a new private file.");
             byte[] bytes = await File.ReadAllBytesAsync(blindPath);

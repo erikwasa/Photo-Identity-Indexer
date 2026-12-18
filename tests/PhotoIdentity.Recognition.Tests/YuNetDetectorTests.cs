@@ -83,7 +83,7 @@ public sealed class YuNetDetectorTests
         Assert.Empty(detections);
     }
 
-    private static IReadOnlyDictionary<string, YuNetTensor> CreateOutputs(float classScore = 0.81f)
+    private static Dictionary<string, YuNetTensor> CreateOutputs(float classScore = 0.81f)
     {
         Dictionary<string, YuNetTensor> outputs = new(StringComparer.Ordinal);
         foreach (int stride in new[] { 8, 16, 32 })

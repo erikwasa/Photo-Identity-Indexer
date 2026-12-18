@@ -36,7 +36,7 @@ public static class DetectorEvaluationManifestCsv
         }
 
         char delimiter = CountUnquoted(headerLine, ';') > CountUnquoted(headerLine, ',') ? ';' : ',';
-        IReadOnlyList<IReadOnlyList<string>> rows = ParseRows(string.Join("\n", lines), delimiter);
+        List<IReadOnlyList<string>> rows = ParseRows(string.Join("\n", lines), delimiter);
         if (rows.Count < 2)
         {
             throw new FormatException("The CSV contains no manifest rows.");
@@ -166,7 +166,7 @@ public static class DetectorEvaluationManifestCsv
         return count;
     }
 
-    private static IReadOnlyList<IReadOnlyList<string>> ParseRows(string value, char delimiter)
+    private static List<IReadOnlyList<string>> ParseRows(string value, char delimiter)
     {
         List<IReadOnlyList<string>> rows = [];
         List<string> row = [];

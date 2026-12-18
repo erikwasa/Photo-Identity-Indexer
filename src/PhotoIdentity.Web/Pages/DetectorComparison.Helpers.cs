@@ -43,16 +43,16 @@ public partial class DetectorComparison
         void Cell(string value) { builder.OpenElement(sequence++, "td"); builder.AddContent(sequence++, value); builder.CloseElement(); }
     };
 
-    private static IReadOnlyList<DetectorEvaluationComparisonGroundTruthFaceResponse> ExceptionGroundTruthFaces(DetectorEvaluationComparisonPhotoResponse photo) =>
+    private static DetectorEvaluationComparisonGroundTruthFaceResponse[] ExceptionGroundTruthFaces(DetectorEvaluationComparisonPhotoResponse photo) =>
         photo.ExceptionComponents.SelectMany(component => component.GroundTruthFaces)
             .DistinctBy(face => face.Id, StringComparer.OrdinalIgnoreCase).OrderBy(face => face.Id, StringComparer.Ordinal).ToArray();
 
-    private static IReadOnlyList<DetectorEvaluationComparisonCandidateDetectionResponse> ExceptionCandidates(DetectorEvaluationComparisonPhotoResponse photo) =>
+    private static DetectorEvaluationComparisonCandidateDetectionResponse[] ExceptionCandidates(DetectorEvaluationComparisonPhotoResponse photo) =>
         photo.ExceptionComponents.SelectMany(component => component.CandidateDetections)
             .DistinctBy(candidate => candidate.Id, StringComparer.OrdinalIgnoreCase).OrderBy(candidate => candidate.FaceNumber).ThenBy(candidate => candidate.Id, StringComparer.Ordinal).ToArray();
 
-    private static IReadOnlyList<string> AutomaticMissedGroundTruthFaceIds(DetectorEvaluationComparisonPhotoResponse photo) =>
-        ExceptionCandidates(photo).Count == 0
+    private static string[] AutomaticMissedGroundTruthFaceIds(DetectorEvaluationComparisonPhotoResponse photo) =>
+        ExceptionCandidates(photo).Length == 0
             ? ExceptionGroundTruthFaces(photo).Select(face => face.Id).ToArray()
             : [];
 
@@ -62,7 +62,7 @@ public partial class DetectorComparison
     private static bool IsAutomaticMissComponent(
         DetectorEvaluationComparisonPhotoResponse photo,
         DetectorEvaluationComparisonExceptionComponentResponse component) =>
-        ExceptionCandidates(photo).Count == 0 && IsReferenceOnlyComponent(component);
+        ExceptionCandidates(photo).Length == 0 && IsReferenceOnlyComponent(component);
 
     private static string CandidateAction(PhotoCorrectionDraft draft, string candidateId) =>
         draft.CandidateActions.TryGetValue(candidateId, out string? action) ? action : string.Empty;
@@ -85,8 +85,8 @@ public partial class DetectorComparison
 
     private static int ReferenceFaceNumber(DetectorEvaluationComparisonPhotoResponse photo, string groundTruthId)
     {
-        IReadOnlyList<DetectorEvaluationComparisonGroundTruthFaceResponse> faces = ExceptionGroundTruthFaces(photo);
-        for (int index = 0; index < faces.Count; index++)
+        DetectorEvaluationComparisonGroundTruthFaceResponse[] faces = ExceptionGroundTruthFaces(photo);
+        for (int index = 0; index < faces.Length; index++)
         {
             if (string.Equals(faces[index].Id, groundTruthId, StringComparison.OrdinalIgnoreCase)) return index + 1;
         }
@@ -139,7 +139,7 @@ public partial class DetectorComparison
     }
 
     private static int TotalDecisionCount(DetectorEvaluationComparisonPhotoResponse photo) =>
-        ExceptionCandidates(photo).Count + ExceptionGroundTruthFaces(photo).Count;
+        ExceptionCandidates(photo).Length + ExceptionGroundTruthFaces(photo).Length;
 
     private static bool IsDraftResolved(DetectorEvaluationComparisonPhotoResponse photo, PhotoCorrectionDraft draft) =>
         CompletedDecisionCount(photo, draft) == TotalDecisionCount(photo);

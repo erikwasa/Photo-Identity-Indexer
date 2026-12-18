@@ -19,7 +19,7 @@ public enum SlideshowArrivalKind
 
 public sealed class SlideshowPlaybackState
 {
-    private IReadOnlyList<string> _revisionIds = [];
+    private string[] _revisionIds = [];
     private bool _resetTimerWhenReady;
     private bool _compactVisualSequence;
     private SlideshowPresentationEvidence _currentEvidence = SlideshowPresentationEvidence.Unavailable;
@@ -27,8 +27,8 @@ public sealed class SlideshowPlaybackState
     public SlideshowSettings Settings { get; private set; } = SlideshowSettings.Defaults;
     public int CurrentIndex { get; private set; }
     public string? CurrentRevisionId =>
-        CurrentIndex >= 0 && CurrentIndex < _revisionIds.Count ? _revisionIds[CurrentIndex] : null;
-    public int Count => _revisionIds.Count;
+        CurrentIndex >= 0 && CurrentIndex < _revisionIds.Length ? _revisionIds[CurrentIndex] : null;
+    public int Count => _revisionIds.Length;
     public SlideshowArrivalKind CurrentArrivalKind { get; private set; } = SlideshowArrivalKind.Initial;
     public bool IsPlaying { get; private set; }
     public bool IsImageReady { get; private set; }
@@ -68,8 +68,8 @@ public sealed class SlideshowPlaybackState
         CurrentTiming = SlideshowTimingDecision.Fallback(Settings.ImageDurationSeconds);
         Remaining = CurrentTiming.EffectiveDuration;
         IsImageReady = false;
-        _resetTimerWhenReady = _revisionIds.Count > 0;
-        IsPlaying = _revisionIds.Count > 0 && Settings.Autoplay;
+        _resetTimerWhenReady = _revisionIds.Length > 0;
+        IsPlaying = _revisionIds.Length > 0 && Settings.Autoplay;
     }
 
     public void ApplySettings(SlideshowSettings settings)
@@ -196,7 +196,7 @@ public sealed class SlideshowPlaybackState
 
     public SlideshowAdvanceResult PreviousManual()
     {
-        if (!Settings.ManualNavigation || _revisionIds.Count == 0 || CurrentIndex <= 0)
+        if (!Settings.ManualNavigation || _revisionIds.Length == 0 || CurrentIndex <= 0)
         {
             return SlideshowAdvanceResult.None;
         }
@@ -227,7 +227,7 @@ public sealed class SlideshowPlaybackState
 
     public IReadOnlyList<string> GetPrefetchRevisionIds(int window = 1)
     {
-        if (window < 1 || _revisionIds.Count <= 1)
+        if (window < 1 || _revisionIds.Length <= 1)
         {
             return [];
         }
@@ -243,8 +243,8 @@ public sealed class SlideshowPlaybackState
 
             if (loop)
             {
-                previous = Mod(previous, _revisionIds.Count);
-                next = Mod(next, _revisionIds.Count);
+                previous = Mod(previous, _revisionIds.Length);
+                next = Mod(next, _revisionIds.Length);
             }
 
             AddIndex(previous);
@@ -255,7 +255,7 @@ public sealed class SlideshowPlaybackState
 
         void AddIndex(int index)
         {
-            if (index < 0 || index >= _revisionIds.Count || index == CurrentIndex || !indices.Add(index))
+            if (index < 0 || index >= _revisionIds.Length || index == CurrentIndex || !indices.Add(index))
             {
                 return;
             }
@@ -266,12 +266,12 @@ public sealed class SlideshowPlaybackState
 
     private SlideshowAdvanceResult AdvanceFromCurrent(SlideshowArrivalKind arrivalKind)
     {
-        if (_revisionIds.Count == 0)
+        if (_revisionIds.Length == 0)
         {
             return SlideshowAdvanceResult.None;
         }
 
-        if (CurrentIndex < _revisionIds.Count - 1)
+        if (CurrentIndex < _revisionIds.Length - 1)
         {
             MoveTo(CurrentIndex + 1, arrivalKind);
             return SlideshowAdvanceResult.Moved;
@@ -287,7 +287,7 @@ public sealed class SlideshowPlaybackState
 
     private SlideshowAdvanceResult LoopFromEnd(SlideshowArrivalKind arrivalKind)
     {
-        if (_revisionIds.Count == 1)
+        if (_revisionIds.Length == 1)
         {
             Remaining = CurrentTiming.EffectiveDuration;
             IsImageReady = true;

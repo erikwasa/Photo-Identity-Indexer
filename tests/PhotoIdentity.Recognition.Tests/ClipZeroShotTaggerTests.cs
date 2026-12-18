@@ -45,6 +45,24 @@ public sealed class ClipZeroShotTaggerTests
     }
 
     [Fact]
+    public void Tokenizer_rejects_maximum_length_below_two()
+    {
+        ClipBpeTokenizer tokenizer = ClipBpeTokenizer.CreateForTests(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["<|startoftext|>"] = 100,
+                ["<|endoftext|>"] = 101,
+            },
+            []);
+
+        ArgumentOutOfRangeException exception = Assert.Throws<ArgumentOutOfRangeException>(
+            () => tokenizer.Encode("a", maximumLength: 1));
+
+        Assert.Equal("maximumLength", exception.ParamName);
+        Assert.Equal([100, 101], tokenizer.Encode("", maximumLength: 2));
+    }
+
+    [Fact]
     public void Tokenizer_decodes_html_before_controlled_prompt_tokenization()
     {
         ClipBpeTokenizer tokenizer = ClipBpeTokenizer.CreateForTests(

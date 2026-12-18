@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
@@ -154,6 +155,6 @@ public sealed class PostgresFaceInspectionRepositoryTests
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         command.Parameters.AddWithValue("revision", revisionId);
-        return Convert.ToInt64(await command.ExecuteScalarAsync());
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 }

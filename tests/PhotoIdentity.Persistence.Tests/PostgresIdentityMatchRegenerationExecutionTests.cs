@@ -59,7 +59,7 @@ public sealed class PostgresIdentityMatchRegenerationExecutionTests
             target,
             modelId,
             modelHash,
-            new float[] { 1f, 0f },
+            [1f, 0f],
             embeddingId: 101,
             seededAt);
         await SeedFaceAsync(
@@ -68,7 +68,7 @@ public sealed class PostgresIdentityMatchRegenerationExecutionTests
             exemplarA,
             modelId,
             modelHash,
-            new float[] { 1f, 0f },
+            [1f, 0f],
             embeddingId: 102,
             seededAt);
         await SeedFaceAsync(
@@ -77,7 +77,7 @@ public sealed class PostgresIdentityMatchRegenerationExecutionTests
             exemplarB,
             modelId,
             modelHash,
-            new float[] { 0f, 1f },
+            [0f, 1f],
             embeddingId: 103,
             seededAt);
 
