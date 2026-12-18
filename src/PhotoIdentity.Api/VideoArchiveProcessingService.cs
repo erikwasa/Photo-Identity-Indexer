@@ -16,13 +16,14 @@ namespace PhotoIdentity.Api;
 /// photo work has drained. Never deletes originals or touches photo tables.
 /// No periodic/background video worker is registered separately.
 /// </summary>
-public sealed class VideoArchiveProcessingService(
+public sealed partial class VideoArchiveProcessingService(
     PostgresCatalogueDatabase database,
     VideoProcessingPreferencesStore preferences,
     IConfiguration configuration,
     IOneDriveFilesOnDemandPlatform oneDrive,
     VideoManagedHydrationCoordinator managedHydration,
     VideoManagedHydrationRecovery hydrationRecovery,
+    ArchiveOperatorConfiguration operatorConfiguration,
     ILogger<VideoArchiveProcessingService> logger)
 {
     private const long MaxSourceBytes = 256L * 1024 * 1024;
@@ -212,6 +213,18 @@ public sealed class VideoArchiveProcessingService(
                         coverage, ffmpegHash,
                         preferences.Current.IncludeOnlineOnly,
                         quality.Version, fullRangeConversion.Version, token);
+            }
+            if (candidate is null && discovery == VideoDiscoveryOutcome.None)
+            {
+                // No proxy work this cycle: suggest faces for one local video.
+                string? faces = await TryProcessNextFacesAsync(
+                    coverage, ffmpeg, ffmpegHash, token);
+                if (faces is not null)
+                {
+                    Volatile.Write(ref _lastResult, faces);
+                    Volatile.Write(ref _lastActivityResult, faces);
+                    return true;
+                }
             }
             if (candidate is null)
             {
@@ -1062,7 +1075,7 @@ public static class VideoFirstInspectionAdmission
 /// <summary>A catalogue video revision and optional existing queued job.</summary>
 public sealed record VideoArchiveCandidate(
     Guid RevisionId, Guid SourceId, string Root, string Key, long Size,
-    Guid? JobId = null, bool IsFullRange = false);
+    Guid? JobId = null, bool IsFullRange = false, long DurationMilliseconds = 0);
 
 /// <summary>
 /// Shared local-first selection for the queued and newly inspected lanes.

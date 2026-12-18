@@ -164,6 +164,7 @@ Important distinctions:
 - First-time online-only sources may need temporary bounded hydration before their first revision exists.
 - Ordinary collection browsing uses proxies and must not hydrate originals.
 - Explicit original viewing uses the separate hydrate/status/view/release lifecycle.
+- **Video faces (#971):** when the video step has no proxy to make, it suggests faces for one video whose original is already local. It never downloads an online-only video, even with the online-only video setting on. It needs the configured FFmpeg and the YuNet and SFace models (`./models/install-models.ps1`). It reads up to 64 frames (one per second, at least 8), keeps only the faces to review, and gives each up to three suggested names. Open them from the video's **Faces** review, which is on whenever the video library is. Nothing is assigned until you confirm it.
 
 ## 7. Review, collections and metadata
 

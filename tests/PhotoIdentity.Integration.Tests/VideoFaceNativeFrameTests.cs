@@ -1,4 +1,3 @@
-using PhotoIdentity.Cli;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
@@ -53,7 +52,8 @@ public sealed class VideoFaceNativeFrameTests
         Assert.DoesNotContain(args, s => s.Contains("crop=", StringComparison.Ordinal));
         Assert.DoesNotContain("-s", args);
         Assert.Equal(Path.Combine(root, VideoFaceNativeFrameProfile.OutputName), args[^1]);
-        Assert.True(args.ToList().IndexOf("-i") < args.ToList().IndexOf("-ss"));
+        // Seek before decoding: -ss is an input option.
+        Assert.True(args.ToList().IndexOf("-ss") < args.ToList().IndexOf("-i"));
         Assert.Contains("-protocol_whitelist", args);
         Assert.Equal(1, args.Count(a => a == "-i"));
 
@@ -138,7 +138,7 @@ public sealed class VideoFaceNativeFrameTests
             new FakeDetector(Enumerable.Repeat(Face(), 33).ToArray()),
             new FakeAligner(), new FakeEmbedder());
         InvalidDataException overLimit = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            huge.AnalyzeAsync(Frame(64, 64), 0, 1000));
+            huge.AnalyzeAsync(Frame(), 0, 1000));
         Assert.Equal("face-detection-overflow", VideoFaceFailureEvidence.Read(overLimit));
         VideoAttemptFailureDiagnostic capacity = VideoAttemptFailureDiagnostics
             .Sanitize(VideoAttemptFailureDiagnostics.FromException(overLimit));
@@ -161,7 +161,42 @@ public sealed class VideoFaceNativeFrameTests
             new FakeDetector([]), new FakeAligner(), new FakeEmbedder());
         Assert.Empty(await normal.AnalyzeAsync(Frame(64, 64), 0, 1000));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            normal.AnalyzeAsync(Frame(64, 64), 4, 1000));
+            normal.AnalyzeAsync(Frame(64, 64),
+                VideoFaceEvidenceLeaseIdentity.MaximumFrames, 1000));
+    }
+
+    [Fact]
+    public async Task Only_usable_faces_are_embedded()
+    {
+        // On a 1000 px square frame, a 0.0319 box is 31.9 px and 0.032 is 32 px.
+        var detector = new FakeDetector([
+            Face(.032, .99), Face(.0319, .99), Face(.05, .80), Face(.05, .79)]);
+        var embedder = new FakeEmbedder();
+        var analyzer = new VideoFaceNativeFrameAnalyzer(detector, new FakeAligner(), embedder);
+
+        IReadOnlyList<VideoFaceEmbeddingObservation> found =
+            await analyzer.AnalyzeAsync(Frame(1000, 1000), 0, 0);
+
+        Assert.Equal([.032, .05], found.Select(f => f.Width).ToArray());
+        Assert.Equal([.99, .80], found.Select(f => f.Confidence).ToArray());
+        Assert.Equal(2, embedder.Calls);
+    }
+
+    [Fact]
+    public void Faces_to_review_are_best_first_without_near_duplicates()
+    {
+        // Same person (similarity 1) in two frames: the larger face is kept.
+        VideoFaceEmbeddingObservation small = Observation(0, .05, .99, Unit(0));
+        VideoFaceEmbeddingObservation large = Observation(1, .10, .99, Unit(0));
+        // Similarity exactly 0.50 counts as the same face; just below is kept.
+        VideoFaceEmbeddingObservation half = Observation(2, .04, .99, HalfwayToAxisZero());
+        VideoFaceEmbeddingObservation other = Observation(3, .04, .99, Mix(0.49));
+
+        IReadOnlyList<VideoFaceEmbeddingObservation> kept =
+            VideoFacesToReview.Select([small, half, other, large]);
+
+        Assert.Equal([large, other], kept);
+        Assert.Empty(VideoFacesToReview.Select([]));
     }
 
     [Theory]
@@ -230,6 +265,41 @@ public sealed class VideoFaceNativeFrameTests
             1000, 100000000, 2, 0);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             producer.ProduceAsync(leased));
+    }
+
+    private static DetectedFaceCandidate Face(double size, double confidence) =>
+        new(new NormalizedBoundingBox(.1, .1, size, size),
+            new NormalizedFaceLandmarks(
+                new NormalizedPoint(.11, .11), new NormalizedPoint(.12, .11),
+                new NormalizedPoint(.115, .115),
+                new NormalizedPoint(.11, .12), new NormalizedPoint(.12, .12)), confidence);
+
+    private static VideoFaceEmbeddingObservation Observation(
+        int frame, double size, double confidence, EmbeddingVector vector) =>
+        new(frame, frame * 1000L, 0, 1000, 1000, .1, .1, size, size, vector, confidence);
+
+    private static EmbeddingVector Unit(int axis)
+    {
+        float[] data = new float[128];
+        data[axis] = 1f;
+        return new EmbeddingVector(data);
+    }
+
+    /// <summary>Cosine similarity to axis 0 is exactly 1/2.</summary>
+    private static EmbeddingVector HalfwayToAxisZero()
+    {
+        float[] data = new float[128];
+        data[0] = data[1] = data[2] = data[3] = 1f;
+        return new EmbeddingVector(data);
+    }
+
+    /// <summary>A unit vector whose cosine similarity to axis 0 is <paramref name="similarity"/>.</summary>
+    private static EmbeddingVector Mix(double similarity)
+    {
+        float[] data = new float[128];
+        data[0] = (float)similarity;
+        data[1] = (float)Math.Sqrt(1 - similarity * similarity);
+        return new EmbeddingVector(data);
     }
 
     private sealed class FakeDetector(IReadOnlyList<DetectedFaceCandidate> faces)

@@ -133,6 +133,27 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
+      # #971: video face frame rules on clips generated at test time, with a
+      # pinned FFmpeg build and the pinned YuNet/SFace models. No real media.
+      - name: Verify video face rules on generated clips
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip'
+          $expected = '60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba'
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "FFmpeg archive digest mismatch: $actual" }
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ffmpeg')
+          $env:PHOTOIDENTITY_TEST_FFMPEG = (Get-ChildItem (Join-Path $env:RUNNER_TEMP 'ffmpeg') -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
+          $env:PHOTOIDENTITY_TEST_FACE_MODEL_DIRECTORY = Join-Path $env:RUNNER_TEMP 'face-models'
+          ./models/install-models.ps1 -Id yunet-2023mar-fp32,sface-2021dec-fp32 -ModelDirectory $env:PHOTOIDENTITY_TEST_FACE_MODEL_DIRECTORY
+          dotnet test tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~VideoFaceGeneratedClipTests" --logger "console;verbosity=detailed" 2>&1 | Tee-Object -FilePath video-face-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $timing = Select-String -Path video-face-tests.log -Pattern 'VIDEO-FACE-4K-TIMING: .*' | Select-Object -First 1
+          if ($null -eq $timing) { throw 'The 4K clip test did not run.' }
+          "### Video faces: 4K processing time`n`n$($timing.Matches[0].Value)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
       - name: Upload test diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

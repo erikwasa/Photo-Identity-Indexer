@@ -80,7 +80,8 @@ public sealed class VideoFacePersistedReviewWebContractTests
         Assert.Contains("/play", page);
         Assert.Contains("preload=\"none\"", page);
         Assert.Contains("FaceReviewAvailable", details);
-        Assert.Contains("PhotoIdentity:VideoFaceReviewEnabled", api);
+        Assert.Contains("PhotoIdentity:VideoLibraryEnabled", api);
+        Assert.DoesNotContain("PhotoIdentity:VideoFaceReviewEnabled", api);
         Assert.Contains("NoStore(context)", api);
         Assert.DoesNotContain("PublishAsync", page);
         Assert.DoesNotContain("video_person_actions", page);

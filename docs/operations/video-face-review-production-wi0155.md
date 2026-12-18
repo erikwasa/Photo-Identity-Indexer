@@ -1,6 +1,8 @@
 # WI-0155 production video-face review storage and admission
 
-**Current checkpoint (2026-11-22):** Read the [single WI-0155 handover](video-face-wi0155-handover.md) first. PRs through #862 have merged: the v46, explicitly selected native FaceEvidence producer and source-fenced persisted review/presence flows exist, **default-off**. The first authorized real video has failed two selected attempts without publishing a batch; production readiness and automatic assignment are **not** accepted.
+**Current state (#971):** Faces now run in the Archive run for local videos, and the review page is on whenever `VideoLibraryEnabled` is. `VideoFaceReviewEnabled` and `--max-frames` no longer exist: mentions of them below are historical. See the [handover](video-face-wi0155-handover.md#current-state-971).
+
+**Checkpoint (2026-11-22):** Read the [single WI-0155 handover](video-face-wi0155-handover.md) first. PRs through #862 have merged: the v46, explicitly selected native FaceEvidence producer and source-fenced persisted review/presence flows exist, **default-off**. The first authorized real video has failed two selected attempts without publishing a batch; production readiness and automatic assignment are **not** accepted.
 
 **Historical v42 design introduction (2026-11-19):** The architecture sketch and early "next" tasks below are retained as an implementation record. Later dated sections describe what was actually delivered. The historical V06 package/CSV remains private experimental review, never an authoritative production batch.
 
@@ -61,11 +63,10 @@ video revision, and use production exemplar scoring before invoking it.
 
 ### API routes (both disabled by default)
 
-Enable only with both settings:
+Enabled with the video library:
 
 ```text
 PhotoIdentity:VideoLibraryEnabled=true
-PhotoIdentity:VideoFaceReviewEnabled=true
 ```
 
 GET `/api/videos/{revisionId}/face-review` returns only current
@@ -391,8 +392,7 @@ $arguments = @(
   '--scratch-root',$scratch,
   '--ffmpeg',$ffmpeg,'--ffmpeg-sha256',$ffmpegSha256,
   '--manifest-directory',(Join-Path (Get-Location) 'models\manifests'),
-  '--model-directory',(Join-Path (Get-Location) 'models\files'),
-  '--max-frames','2'
+  '--model-directory',(Join-Path (Get-Location) 'models\files')
 )
 dotnet run --project .\src\PhotoIdentity.Cli -c Release -- @arguments
 if ($LASTEXITCODE -ne 0) { throw 'Selected face dry-run refused; inspect fixed reasonCode.' }

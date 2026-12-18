@@ -23,8 +23,7 @@ public sealed class VideoFaceSelectedOneShotTests
         "--ffmpeg", exe,
         "--ffmpeg-sha256", new string('a', 64),
         "--manifest-directory", root,
-        "--model-directory", root,
-        "--max-frames", "2"
+        "--model-directory", root
     ];
 
     [Fact]
@@ -37,19 +36,9 @@ public sealed class VideoFaceSelectedOneShotTests
         Assert.False(options.Apply);
         Assert.False(options.AcknowledgePrivateProcessing);
         Assert.False(options.AcknowledgeModelRights);
-        Assert.Equal(2, options.Frames);
         Assert.Equal("photoidentity_synthetic", options.DatabaseName);
         Assert.Equal("wi0155-selected-native-face-one-shot-v1",
             VideoFaceSelectedOneShotCommandRunner.Protocol);
-        Assert.Equal(4,
-            VideoFaceNativeFrameAnalyzer.MaximumFramesPerAttempt);
-
-        string[] four = Valid(root, exe);
-        four[^1] = "4";
-        Assert.Equal(4, VideoFaceSelectedOneShotOptions.Parse(four).Frames);
-        string[] one = Valid(root, exe);
-        one[^1] = "1";
-        Assert.Equal(1, VideoFaceSelectedOneShotOptions.Parse(one).Frames);
 
         Assert.True(VideoFaceSelectedOneShotOptions.Parse(
             [.. Valid(root, exe), "--apply",
@@ -66,8 +55,6 @@ public sealed class VideoFaceSelectedOneShotTests
             new[] { "--proxy-job-id", Guid.NewGuid().ToString() },
             new[] { "--mode", "automatic" },
             new[] { "--ollama-base-url", "https://example.com" },
-            new[] { "--max-frames", "0" },
-            new[] { "--max-frames", "5" },
             new[] { "--max-frames", "2" },
             new[] { "--ffmpeg-sha256", "invalid" },
             new[] { "--apply", "--apply" },
@@ -235,7 +222,7 @@ public sealed class VideoFaceSelectedOneShotTests
                 "--scratch-root", scratch, "--ffmpeg", executable,
                 "--ffmpeg-sha256", digest,
                 "--manifest-directory", scratch,
-                "--model-directory", scratch, "--max-frames", "2"
+                "--model-directory", scratch
             ];
 
             VideoFaceSelectedOneShotOptions preview =

@@ -6,7 +6,7 @@ namespace PhotoIdentity.Api;
 /// <summary>
 /// Human review of already-published, revision-bound video-face observations.
 /// No media upload, inference, evidence publication or video-person tagging.
-/// Disabled unless explicitly enabled with PhotoIdentity:VideoFaceReviewEnabled.
+/// Available whenever the video library is enabled (#971).
 /// </summary>
 public static class VideoFaceReviewEndpoints
 {
@@ -31,8 +31,6 @@ public static class VideoFaceReviewEndpoints
 
     private static bool Enabled(IConfiguration settings) =>
         string.Equals(settings["PhotoIdentity:VideoLibraryEnabled"], "true",
-            StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(settings["PhotoIdentity:VideoFaceReviewEnabled"], "true",
             StringComparison.OrdinalIgnoreCase);
 
     // Separate operator approval from review or native crop access.
