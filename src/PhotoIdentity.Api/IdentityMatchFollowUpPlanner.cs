@@ -255,7 +255,7 @@ public sealed class IdentityMatchFollowUpPlanner : IIdentityMatchFollowUpPlanner
             QueuedAfterActiveRun: latest?.IsActive == true);
     }
 
-    private ReviewIdentityMatchEvidenceVersion ExpectedEvidence(
+    private static ReviewIdentityMatchEvidenceVersion ExpectedEvidence(
         ReviewIdentityMatchRegenerationRun? latest)
     {
         if (latest is null)

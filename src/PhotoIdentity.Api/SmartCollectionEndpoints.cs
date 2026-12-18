@@ -1,3 +1,4 @@
+using System.Globalization;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Places;
@@ -596,8 +597,8 @@ public static class SmartCollectionEndpoints
         filter.Taken is null
             ? null
             : new SmartCollectionDateRangeResponse(
-                filter.Taken.From.ToString("yyyy-MM-dd"),
-                filter.Taken.To.ToString("yyyy-MM-dd")),
+                filter.Taken.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                filter.Taken.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
         filter.Age is null
             ? null
             : new SmartCollectionAgeRequest(

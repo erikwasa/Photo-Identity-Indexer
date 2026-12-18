@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace PhotoIdentity.Api;
 
 internal static class DetectorEvaluationMatching
@@ -258,15 +260,15 @@ internal static class DetectorEvaluationMatching
 
     private static string ComponentSortKey(
         ComponentBuilder component,
-        IReadOnlyList<StoredDetectorGroundTruthFace> groundTruthFaces,
-        IReadOnlyList<StoredDetectorEvaluationCandidateDetection> candidates)
+        StoredDetectorGroundTruthFace[] groundTruthFaces,
+        StoredDetectorEvaluationCandidateDetection[] candidates)
     {
         string groundTruthKey = component.GroundTruthIndices.Count == 0
             ? "~"
             : component.GroundTruthIndices.Select(index => groundTruthFaces[index].Id).OrderBy(value => value, StringComparer.Ordinal).First();
         string candidateKey = component.CandidateIndices.Count == 0
             ? "9999999999"
-            : component.CandidateIndices.Select(index => candidates[index].FaceNumber).Min().ToString("D10");
+            : component.CandidateIndices.Select(index => candidates[index].FaceNumber).Min().ToString("D10", CultureInfo.InvariantCulture);
         return $"{groundTruthKey}|{candidateKey}";
     }
 

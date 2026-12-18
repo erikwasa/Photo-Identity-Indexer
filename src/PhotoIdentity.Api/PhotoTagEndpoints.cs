@@ -114,7 +114,7 @@ public static class PhotoTagEndpoints
         return endpoints;
     }
 
-    private static IReadOnlyList<CatalogueManualPhotoTag> NonPlaceTags(
+    private static CatalogueManualPhotoTag[] NonPlaceTags(
         IReadOnlyList<CatalogueManualPhotoTag> tags) =>
         tags.Where(tag => !PhotoPlacePath.IsReservedNormalizedTagValue(tag.NormalizedValue)).ToArray();
 

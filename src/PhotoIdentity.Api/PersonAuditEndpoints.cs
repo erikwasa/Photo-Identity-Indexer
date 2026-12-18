@@ -37,8 +37,7 @@ public static class PersonAuditEndpoints
 
         try
         {
-            IAssignmentAuditRepository repository =
-                new PostgresAssignmentAuditRepository(database);
+            PostgresAssignmentAuditRepository repository = new(database);
             AssignmentAuditPage page = await repository.GetAssignmentsAsync(
                 source,
                 fromUtc,

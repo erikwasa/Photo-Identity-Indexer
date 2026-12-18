@@ -56,8 +56,8 @@ public static class PhotoSearchEndpoints
         PhotoSearchRequest request,
         PhotoSearchService search,
         PhotoSearchScopeResolver scopes,
-        CancellationToken cancellationToken,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
     {
         ILogger logger = loggerFactory.CreateLogger("PhotoSearch.Scope");
         Stopwatch scopeTimer = Stopwatch.StartNew();

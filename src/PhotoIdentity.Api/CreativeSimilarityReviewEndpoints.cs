@@ -38,7 +38,7 @@ public static class CreativeSimilarityReviewEndpoints
             async token =>
             {
                 CreativeCollectionMaterialization? materialized =
-                    await materializer.MaterializeAsync(recipe, token, includeSimilarityReview: true);
+                    await materializer.MaterializeAsync(recipe, includeSimilarityReview: true, cancellationToken: token);
                 if (materialized is null) return Results.NotFound();
                 PhotoVisualRedundancyResult review = materialized.SimilarityReviewRedundancy
                     ?? throw new InvalidOperationException("Similarity review evidence was not materialized.");
@@ -110,7 +110,7 @@ public static class CreativeSimilarityReviewEndpoints
             async token =>
             {
                 CreativeCollectionMaterialization? current =
-                    await materializer.MaterializeAsync(recipe, token, includeSimilarityReview: true);
+                    await materializer.MaterializeAsync(recipe, includeSimilarityReview: true, cancellationToken: token);
                 if (current is null) return Results.NotFound();
                 PhotoVisualRedundancyResult review = current.SimilarityReviewRedundancy
                     ?? throw new InvalidOperationException("Similarity review evidence was not materialized.");

@@ -350,7 +350,7 @@ public partial class Program
         await app.RunAsync();
     }
 
-    private static string? ParseOptionalSha256(IConfiguration configuration, string key)
+    private static string? ParseOptionalSha256(ConfigurationManager configuration, string key)
     {
         string? value = configuration[key];
         if (string.IsNullOrWhiteSpace(value))
@@ -367,7 +367,7 @@ public partial class Program
         return value;
     }
 
-    private static long? ParseOptionalLong(IConfiguration configuration, string key)
+    private static long? ParseOptionalLong(ConfigurationManager configuration, string key)
     {
         string? value = configuration[key];
         if (string.IsNullOrWhiteSpace(value))
@@ -383,7 +383,7 @@ public partial class Program
         throw new InvalidOperationException($"Configuration '{key}' must be an integer byte count.");
     }
 
-    private static int? ParseOptionalInt(IConfiguration configuration, string key)
+    private static int? ParseOptionalInt(ConfigurationManager configuration, string key)
     {
         string? value = configuration[key];
         if (string.IsNullOrWhiteSpace(value))
@@ -399,7 +399,7 @@ public partial class Program
         throw new InvalidOperationException($"Configuration '{key}' must be an integer.");
     }
 
-    private static bool? ParseOptionalBool(IConfiguration configuration, string key)
+    private static bool? ParseOptionalBool(ConfigurationManager configuration, string key)
     {
         string? value = configuration[key];
         if (string.IsNullOrWhiteSpace(value))

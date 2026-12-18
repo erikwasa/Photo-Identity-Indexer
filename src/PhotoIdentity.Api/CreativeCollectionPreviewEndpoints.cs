@@ -122,7 +122,7 @@ public static class CreativeCollectionPreviewEndpoints
             CreativeCollectionMaterialization? materialized = await materializer.MaterializeAsync(
                 collectionId,
                 settings!,
-                token);
+                cancellationToken: token);
             return materialized is null
                 ? Results.NotFound()
                 : Results.Ok(ToPreviewResponse(materialized));
@@ -157,7 +157,7 @@ public static class CreativeCollectionPreviewEndpoints
             CreativeCollectionMaterialization? materialized = await materializer.MaterializeAsync(
                 collectionId,
                 settings!,
-                token);
+                cancellationToken: token);
             return materialized is null
                 ? Results.NotFound()
                 : Results.Ok(ToSnapshotResponse(materialized, timeProvider.GetUtcNow().ToUniversalTime()));

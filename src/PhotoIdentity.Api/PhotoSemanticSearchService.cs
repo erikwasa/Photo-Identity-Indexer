@@ -300,7 +300,7 @@ public sealed class PhotoSearchService
             await EnsureEmbeddingsLoadedAsync(descriptor, cancellationToken);
             ClipEmbeddingResult? queryEmbedding =
                 await _model.EncodeTextAsync(normalizedQuery, cancellationToken);
-            if (queryEmbedding is not null && _embeddings.Count > 0)
+            if (queryEmbedding is not null && !_embeddings.IsEmpty)
             {
                 semanticHits = PhotoSearchSemanticRanker.Find(
                     _embeddings,

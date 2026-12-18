@@ -1,3 +1,4 @@
+using System.Globalization;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.People;
@@ -270,8 +271,8 @@ public static class PhotoDetailsEndpoints
         }
 
         return new PhotoCaptureDateResponse(
-            state.EffectiveRange?.From.ToString("yyyy-MM-dd"),
-            state.EffectiveRange?.To.ToString("yyyy-MM-dd"),
+            state.EffectiveRange?.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            state.EffectiveRange?.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             state.EffectiveSource,
             precision,
             state.ManualDate?.ToString(),

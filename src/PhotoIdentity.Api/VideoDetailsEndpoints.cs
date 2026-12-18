@@ -64,8 +64,8 @@ public static class VideoDetailsEndpoints
 
     private static async Task<IResult> ApplyAsync(
         string revisionId, PostgresVideoDetailsRepository repository,
-        IConfiguration settings, HttpContext context, CancellationToken cancellationToken,
-        Func<AssetRevisionId, Task> mutate)
+        IConfiguration settings, HttpContext context, Func<AssetRevisionId, Task> mutate,
+        CancellationToken cancellationToken)
     {
         NoStore(context);
         if (!Enabled(settings)) return Results.NotFound();
@@ -108,15 +108,17 @@ public static class VideoDetailsEndpoints
         if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out DateTimeOffset parsed))
             return Task.FromResult(Invalid());
-        return ApplyAsync(revisionId, repository, settings, context, token,
-            id => repository.SetCaptureDateAsync(id, parsed, Actor, token));
+        return ApplyAsync(revisionId, repository, settings, context,
+            id => repository.SetCaptureDateAsync(id, parsed, Actor, token),
+            token);
     }
 
     private static Task<IResult> ClearCaptureAsync(
         string revisionId, PostgresVideoDetailsRepository repository,
         IConfiguration settings, HttpContext context, CancellationToken token) =>
-        ApplyAsync(revisionId, repository, settings, context, token,
-            id => repository.SetCaptureDateAsync(id, null, Actor, token));
+        ApplyAsync(revisionId, repository, settings, context,
+            id => repository.SetCaptureDateAsync(id, null, Actor, token),
+            token);
 
     private static Task<IResult> AddPersonAsync(
         string revisionId, VideoPersonRequest request,
@@ -125,8 +127,9 @@ public static class VideoDetailsEndpoints
     {
         if (!Guid.TryParse(request.PersonId, out Guid person) || person == Guid.Empty)
             return Task.FromResult(Invalid());
-        return ApplyAsync(revisionId, repository, settings, context, token,
-            id => repository.SetPersonAsync(id, person, true, Actor, token));
+        return ApplyAsync(revisionId, repository, settings, context,
+            id => repository.SetPersonAsync(id, person, true, Actor, token),
+            token);
     }
 
     private static Task<IResult> RemovePersonAsync(
@@ -136,30 +139,34 @@ public static class VideoDetailsEndpoints
     {
         if (!Guid.TryParse(personId, out Guid person) || person == Guid.Empty)
             return Task.FromResult(Invalid());
-        return ApplyAsync(revisionId, repository, settings, context, token,
-            id => repository.SetPersonAsync(id, person, false, Actor, token));
+        return ApplyAsync(revisionId, repository, settings, context,
+            id => repository.SetPersonAsync(id, person, false, Actor, token),
+            token);
     }
 
     private static Task<IResult> SetPlaceAsync(
         string revisionId, VideoPlaceRequest request,
         PostgresVideoDetailsRepository repository, IConfiguration settings,
         HttpContext context, CancellationToken token) =>
-        ApplyAsync(revisionId, repository, settings, context, token,
+        ApplyAsync(revisionId, repository, settings, context,
             id => repository.SetPlaceAsync(id, request.Value, "manual", Actor,
-                cancellationToken: token));
+                cancellationToken: token),
+            token);
 
     private static Task<IResult> ClearPlaceAsync(
         string revisionId, PostgresVideoDetailsRepository repository,
         IConfiguration settings, HttpContext context, CancellationToken token) =>
-        ApplyAsync(revisionId, repository, settings, context, token,
+        ApplyAsync(revisionId, repository, settings, context,
             id => repository.SetPlaceAsync(id, null, "manual", Actor,
-                cancellationToken: token));
+                cancellationToken: token),
+            token);
 
     private static Task<IResult> RestoreGpsPlaceAsync(
         string revisionId, PostgresVideoDetailsRepository repository,
         IConfiguration settings, HttpContext context, CancellationToken token) =>
-        ApplyAsync(revisionId, repository, settings, context, token,
-            id => repository.RestoreGpsPlaceAsync(id, Actor, token));
+        ApplyAsync(revisionId, repository, settings, context,
+            id => repository.RestoreGpsPlaceAsync(id, Actor, token),
+            token);
 
     private static async Task<IResult> ResolvePlaceAsync(
         string revisionId, PostgresVideoDetailsRepository repository,

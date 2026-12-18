@@ -349,8 +349,11 @@ public static class VideoProcessingEndpoints
                 "This video job is not a retryable failed/cancelled current revision."));
     }
 
+    private static readonly string[] ToolSettingKeys =
+        ["FfmpegPath", "FfmpegSha256", "FfprobePath", "FfprobeSha256"];
+
     private static bool ToolsConfigured(IConfiguration configuration) =>
-        new[] { "FfmpegPath", "FfmpegSha256", "FfprobePath", "FfprobeSha256" }
+        ToolSettingKeys
             .All(key => !string.IsNullOrWhiteSpace(
                 configuration["PhotoIdentity:VideoProcessing:" + key]));
 

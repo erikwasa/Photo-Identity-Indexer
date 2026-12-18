@@ -73,10 +73,7 @@ public sealed class SourceCopyPurgeService
         int maximumAttempts = 4,
         CancellationToken cancellationToken = default)
     {
-        if (maximumAttempts <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maximumAttempts));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumAttempts);
 
         DateTimeOffset now = _timeProvider.GetUtcNow();
         IReadOnlyList<SourceCopyExclusionState> all = await _exclusions.ListAsync(

@@ -143,8 +143,8 @@ public sealed class CreativeCollectionMaterializationService
     public async Task<CreativeCollectionMaterialization?> MaterializeAsync(
         SmartCollectionId collectionId,
         CreativeCollectionRecipeSettings settings,
-        CancellationToken cancellationToken = default,
-        bool includeSimilarityReview = false)
+        bool includeSimilarityReview = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
         settings.ValidateSupported();
@@ -174,14 +174,14 @@ public sealed class CreativeCollectionMaterializationService
             searchScope: null,
             searchAnchorHits: [],
             anchorTimer.ElapsedMilliseconds,
-            cancellationToken,
-            includeSimilarityReview);
+            includeSimilarityReview,
+            cancellationToken);
     }
 
     public async Task<CreativeCollectionMaterialization?> MaterializeAsync(
         CreativeCollectionRecipe recipe,
-        CancellationToken cancellationToken = default,
-        bool includeSimilarityReview = false)
+        bool includeSimilarityReview = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(recipe);
         recipe.ValidateAnchorSupported();
@@ -197,7 +197,7 @@ public sealed class CreativeCollectionMaterializationService
 
         if (recipe.AnchorCollectionId is SmartCollectionId smartAnchor)
         {
-            return await MaterializeAsync(smartAnchor, settings, cancellationToken, includeSimilarityReview);
+            return await MaterializeAsync(smartAnchor, settings, includeSimilarityReview, cancellationToken);
         }
 
         CreativeCollectionSearchAnchor searchAnchor = recipe.SearchAnchor
@@ -235,8 +235,8 @@ public sealed class CreativeCollectionMaterializationService
             search.Scope,
             admittedHits,
             anchorTimer.ElapsedMilliseconds,
-            cancellationToken,
-            includeSimilarityReview);
+            includeSimilarityReview,
+            cancellationToken);
     }
 
     private async Task<CreativeCollectionMaterialization> MaterializeResolvedAsync(
@@ -249,8 +249,8 @@ public sealed class CreativeCollectionMaterializationService
         PhotoSearchScopeSummary? searchScope,
         IReadOnlyList<PhotoSearchExecutionItem> searchAnchorHits,
         long anchorResolutionMilliseconds,
-        CancellationToken cancellationToken,
-        bool includeSimilarityReview)
+        bool includeSimilarityReview,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
         settings.ValidateSupported();
@@ -357,8 +357,8 @@ public sealed class CreativeCollectionMaterializationService
             VisualRedundancyBuild visual = await BuildAcceptedVisualRedundancyAsync(
                 generated.Candidates,
                 moments,
-                cancellationToken,
-                includeSimilarityReview);
+                includeSimilarityReview,
+                cancellationToken);
             visualMilliseconds = phase.ElapsedMilliseconds;
 
             ReportPhase("preferences-and-exposure");
@@ -482,8 +482,8 @@ public sealed class CreativeCollectionMaterializationService
     private async Task<VisualRedundancyBuild> BuildAcceptedVisualRedundancyAsync(
         IReadOnlyList<CreativeCollectionCandidate> candidates,
         PhotoMomentClusteringResult moments,
-        CancellationToken cancellationToken,
-        bool includeSimilarityReview)
+        bool includeSimilarityReview,
+        CancellationToken cancellationToken)
     {
         PhotoVisualRedundancyPolicy policy = PhotoVisualRedundancyPolicy.AcceptedCreativeV1;
         // On explicit review only, admit candidate neighbors over the longer

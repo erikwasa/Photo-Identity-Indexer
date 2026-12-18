@@ -203,7 +203,7 @@ public sealed class QualitySuggestionWorkspace
             throw new ArgumentException("Invalid suggestion review filters.");
 
         bool enabled = snapshot.EnabledScopes.GetValueOrDefault(scope);
-        IReadOnlyList<QualitySuggestionCandidate> visible = !enabled
+        QualitySuggestionCandidate[] visible = !enabled
             ? []
             : snapshot.Candidates.Where(candidate =>
                 (reason == "all" || candidate.Reasons.Contains(reason)) &&
@@ -217,7 +217,7 @@ public sealed class QualitySuggestionWorkspace
         return new QualitySuggestionPage(
             snapshot.Scanned, snapshot.GeneratedAtUtc, snapshot.Candidates.Count,
             snapshot.EnabledScopes, scope, enabled, reason, filter,
-            visible.Count, offset, visible.Skip(offset).Take(limit)
+            visible.Length, offset, visible.Skip(offset).Take(limit)
                 .Select(candidate => new QualitySuggestionView(
                     candidate.RevisionId,
                     candidate.Reasons.Select(code => new QualitySuggestionReason(
