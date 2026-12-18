@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
@@ -892,7 +893,7 @@ public sealed class PostgresPersonMaintenanceRepository :
             reversible);
 
         return Convert.ToInt64(
-            await command.ExecuteScalarAsync(cancellationToken));
+            await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static PersonMaintenanceAction ReadAction(

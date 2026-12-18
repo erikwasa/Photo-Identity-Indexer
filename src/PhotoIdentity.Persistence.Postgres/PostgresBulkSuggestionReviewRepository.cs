@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
@@ -236,7 +237,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
     private static async Task<SuggestionScope> ReadScopeAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        IReadOnlyList<long> requestedIds,
+        long[] requestedIds,
         ModelId modelId,
         Sha256Digest modelHash,
         CancellationToken cancellationToken)
@@ -286,7 +287,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
             "model_hash",
             modelHash.ToString());
 
-        for (int index = 0; index < requestedIds.Count; index++)
+        for (int index = 0; index < requestedIds.Length; index++)
         {
             command.Parameters.AddWithValue(
                 parameterNames[index][1..],
@@ -313,7 +314,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
                 reader.GetBoolean(5)));
         }
 
-        if (rows.Count != requestedIds.Count)
+        if (rows.Count != requestedIds.Length)
         {
             throw new InvalidOperationException(
                 "One or more selected suggestions are no longer rank-one matches for the exact model revision. Refresh the group before previewing.");
@@ -349,7 +350,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
     private static async Task LockFacesAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        IReadOnlyList<FaceOccurrenceId> faceIds,
+        FaceOccurrenceId[] faceIds,
         CancellationToken cancellationToken)
     {
         string[] parameterNames = faceIds
@@ -368,7 +369,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
             FOR UPDATE;
             """;
 
-        for (int index = 0; index < faceIds.Count; index++)
+        for (int index = 0; index < faceIds.Length; index++)
         {
             command.Parameters.AddWithValue(
                 parameterNames[index][1..],
@@ -383,7 +384,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
             locked++;
         }
 
-        if (locked != faceIds.Count)
+        if (locked != faceIds.Length)
         {
             throw new InvalidOperationException(
                 "One or more selected suggestion faces no longer exist. Refresh the group before committing.");
@@ -393,7 +394,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
     private static async Task LockSuggestionsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        IReadOnlyList<long> suggestionIds,
+        long[] suggestionIds,
         CancellationToken cancellationToken)
     {
         string[] parameterNames = suggestionIds
@@ -412,7 +413,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
             FOR UPDATE;
             """;
 
-        for (int index = 0; index < suggestionIds.Count; index++)
+        for (int index = 0; index < suggestionIds.Length; index++)
         {
             command.Parameters.AddWithValue(
                 parameterNames[index][1..],
@@ -427,7 +428,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
             locked++;
         }
 
-        if (locked != suggestionIds.Count)
+        if (locked != suggestionIds.Length)
         {
             throw new InvalidOperationException(
                 "One or more selected suggestions no longer exist. Refresh the group before committing.");
@@ -538,7 +539,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
         AddNullableText(command, "note", note);
 
         return Convert.ToInt64(
-            await command.ExecuteScalarAsync(cancellationToken));
+            await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static async Task<long> InsertAssignmentActionAsync(
@@ -595,7 +596,7 @@ public sealed class PostgresBulkSuggestionReviewRepository :
             createdAtUtc);
 
         return Convert.ToInt64(
-            await command.ExecuteScalarAsync(cancellationToken));
+            await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static async Task AcceptSuggestionAsync(

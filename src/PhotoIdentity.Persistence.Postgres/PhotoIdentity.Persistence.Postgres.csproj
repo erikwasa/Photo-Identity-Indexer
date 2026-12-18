@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <WarningsNotAsErrors>CA1001;CA1068;CA1305;CA1512;CA1826;CA1848;CA1859;CA1862;CA1863</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Npgsql" />

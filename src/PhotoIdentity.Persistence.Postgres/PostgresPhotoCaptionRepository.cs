@@ -90,10 +90,7 @@ public sealed class PostgresPhotoCaptionRepository : IPhotoCaptionRepository
         ArgumentException.ThrowIfNullOrWhiteSpace(promptVersion);
         ArgumentException.ThrowIfNullOrWhiteSpace(imageMode);
         string normalizedLanguage = PhotoCaptionLanguages.Normalize(language);
-        if (contextTokens <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(contextTokens));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(contextTokens);
         if (limit is < 1 or > 100)
         {
             throw new ArgumentOutOfRangeException(nameof(limit));

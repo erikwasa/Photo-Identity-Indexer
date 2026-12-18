@@ -301,8 +301,9 @@ public sealed class PostgresVideoDetailsRepository(
 
     public async Task SetPlaceAsync(
         AssetRevisionId revisionId, string? value, string source,
-        string actor, string? provider = null, CancellationToken cancellationToken = default,
-        double? expectedLatitude = null, double? expectedLongitude = null)
+        string actor, string? provider = null,
+        double? expectedLatitude = null, double? expectedLongitude = null,
+        CancellationToken cancellationToken = default)
     {
         if (source is not ("manual" or "automatic"))
             throw new ArgumentException("Invalid Place source.", nameof(source));

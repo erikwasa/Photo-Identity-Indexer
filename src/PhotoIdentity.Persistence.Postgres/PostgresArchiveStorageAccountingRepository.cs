@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
@@ -56,7 +57,7 @@ public sealed class PostgresArchiveStorageAccountingRepository :
 
         object? value =
             await command.ExecuteScalarAsync(cancellationToken);
-        return Convert.ToInt64(value ?? 0L);
+        return Convert.ToInt64(value ?? 0L, CultureInfo.InvariantCulture);
     }
 
     public async Task<long> GetReviewProxyBytesAsync(
@@ -83,6 +84,6 @@ public sealed class PostgresArchiveStorageAccountingRepository :
 
         object? value =
             await command.ExecuteScalarAsync(cancellationToken);
-        return Convert.ToInt64(value ?? 0L);
+        return Convert.ToInt64(value ?? 0L, CultureInfo.InvariantCulture);
     }
 }

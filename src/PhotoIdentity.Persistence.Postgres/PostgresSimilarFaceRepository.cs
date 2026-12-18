@@ -311,10 +311,10 @@ public sealed class PostgresSimilarFaceRepository : ISimilarFaceRepository
 
     private static async Task<IReadOnlyDictionary<FaceOccurrenceId, CatalogueReviewFace>> ReadFacesAsync(
         NpgsqlConnection connection,
-        IReadOnlyList<FaceOccurrenceId> faceOccurrenceIds,
+        FaceOccurrenceId[] faceOccurrenceIds,
         CancellationToken cancellationToken)
     {
-        if (faceOccurrenceIds.Count == 0)
+        if (faceOccurrenceIds.Length == 0)
         {
             return new Dictionary<FaceOccurrenceId, CatalogueReviewFace>();
         }

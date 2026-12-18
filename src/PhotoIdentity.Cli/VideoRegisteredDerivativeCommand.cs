@@ -127,7 +127,7 @@ public static class VideoRegisteredDerivativeCommandRunner
 
         VideoRegisteredMaintenanceReport report = await maintenance.SweepAsync(
             options.CacheRoot!, options.MaximumRecords, options.QuotaMiB,
-            options.MinimumQuotaAge, options.VerifyHashes, options.Apply, token);
+            options.MinimumQuotaAge, options.VerifyHashes, options.Apply, token: token);
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0188-registered-derivative-maintenance-v1",

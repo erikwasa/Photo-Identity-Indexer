@@ -164,8 +164,7 @@ public sealed class PostgresVideoFrameProxyPilotSource(PostgresCatalogueDatabase
                 FileAccess.Read, FileShare.Read, 65536,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
             if (staged.Length != size ||
-                Convert.ToHexString(await SHA256.HashDataAsync(staged, token))
-                    .ToLowerInvariant() != sha256)
+                Convert.ToHexStringLower(await SHA256.HashDataAsync(staged, token)) != sha256)
                 throw new InvalidDataException("Proxy bytes no longer match registered SHA-256.");
             await transaction.CommitAsync(token);
             // No original is accessed. No revision/job/source identifier is

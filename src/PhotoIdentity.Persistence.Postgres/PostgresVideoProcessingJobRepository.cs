@@ -272,9 +272,10 @@ public sealed class PostgresVideoProcessingJobRepository(PostgresCatalogueDataba
     /// </summary>
     public async Task<VideoProcessingJobLease?> TryClaimNextAsync(
         VideoProcessingBudget budget, bool photoWorkActive,
-        CancellationToken token = default, Guid? selectedJobId = null,
+        Guid? selectedJobId = null,
         bool requireArchiveCoverage = false,
-        string? requiredDerivativeKind = null)
+        string? requiredDerivativeKind = null,
+        CancellationToken token = default)
     {
         if (requiredDerivativeKind is not null and not ("PlayableProxy" or "FrameEvidence" or "FaceEvidence"))
             throw new ArgumentException("Only an approved derivative kind can restrict a claim.", nameof(requiredDerivativeKind));

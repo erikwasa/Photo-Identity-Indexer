@@ -32,10 +32,7 @@ public sealed class PostgresPhotoMetadataBackfillRepository :
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
-        if (currentVersion <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(currentVersion));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(currentVersion);
 
         await using NpgsqlConnection connection =
             await _database.OpenConnectionAsync(cancellationToken);

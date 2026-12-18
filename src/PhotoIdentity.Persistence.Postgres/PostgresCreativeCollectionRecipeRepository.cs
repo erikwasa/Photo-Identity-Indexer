@@ -51,7 +51,7 @@ public sealed class PostgresCreativeCollectionRecipeRepository : ICreativeCollec
         await EnsureNamedSchemaAsync(cancellationToken);
         IReadOnlyList<CreativeCollectionRecipe> recipes =
             await ListCoreAsync(anchorCollectionId, cancellationToken);
-        return recipes.FirstOrDefault();
+        return recipes.Count > 0 ? recipes[0] : null;
     }
 
     public async Task<CreativeCollectionRecipe> CreateAsync(
@@ -238,8 +238,9 @@ public sealed class PostgresCreativeCollectionRecipeRepository : ICreativeCollec
         CancellationToken cancellationToken = default)
     {
         await EnsureNamedSchemaAsync(cancellationToken);
-        CreativeCollectionRecipe? existing =
-            (await ListCoreAsync(anchorCollectionId, cancellationToken)).FirstOrDefault();
+        IReadOnlyList<CreativeCollectionRecipe> recipes =
+            await ListCoreAsync(anchorCollectionId, cancellationToken);
+        CreativeCollectionRecipe? existing = recipes.Count > 0 ? recipes[0] : null;
         if (existing is not null)
         {
             return await UpdateAsync(existing.Id, existing.Name, settings, cancellationToken);
@@ -257,8 +258,9 @@ public sealed class PostgresCreativeCollectionRecipeRepository : ICreativeCollec
         CancellationToken cancellationToken = default)
     {
         await EnsureNamedSchemaAsync(cancellationToken);
-        CreativeCollectionRecipe? existing =
-            (await ListCoreAsync(anchorCollectionId, cancellationToken)).FirstOrDefault();
+        IReadOnlyList<CreativeCollectionRecipe> recipes =
+            await ListCoreAsync(anchorCollectionId, cancellationToken);
+        CreativeCollectionRecipe? existing = recipes.Count > 0 ? recipes[0] : null;
         return existing is not null && await DeleteAsync(existing.Id, cancellationToken);
     }
 

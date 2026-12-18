@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Catalogue;
@@ -10,6 +11,8 @@ namespace PhotoIdentity.Persistence.Postgres;
 
 public sealed class PostgresCollectionQueryRepository : ICollectionQueryRepository
 {
+    private static readonly CompositeFormat MatchingFaceCtesFormat = CompositeFormat.Parse(MatchingFaceCtes);
+
     private const string MatchingFaceCtes = """
         WITH latest_action AS (
             SELECT
@@ -214,7 +217,7 @@ public sealed class PostgresCollectionQueryRepository : ICollectionQueryReposito
             : "COUNT(DISTINCT person_id) >= 1";
         string ctes = string.Format(
             CultureInfo.InvariantCulture,
-            MatchingFaceCtes,
+            MatchingFaceCtesFormat,
             string.Join(", ", personParameters),
             having);
 
@@ -340,19 +343,19 @@ public sealed class PostgresCollectionQueryRepository : ICollectionQueryReposito
 
     private static void AddParameters(
         NpgsqlCommand command,
-        IReadOnlyList<PersonId> personIds,
+        PersonId[] personIds,
         CollectionSuggestionPolicy? suggestionPolicy,
         string reviewState,
         DateTimeOffset? fromUtc,
         DateTimeOffset? toUtc,
         double? minimumConfidence)
     {
-        for (int index = 0; index < personIds.Count; index++)
+        for (int index = 0; index < personIds.Length; index++)
         {
             command.Parameters.AddWithValue($"person_{index}", NpgsqlDbType.Uuid, Guid.Parse(personIds[index].ToString()));
         }
 
-        command.Parameters.AddWithValue("person_count", NpgsqlDbType.Integer, personIds.Count);
+        command.Parameters.AddWithValue("person_count", NpgsqlDbType.Integer, personIds.Length);
         command.Parameters.AddWithValue(
             "include_assigned",
             NpgsqlDbType.Boolean,

@@ -26,8 +26,9 @@ public sealed class VideoDerivativeFilePublisher(PostgresCatalogueDatabase datab
     /// </summary>
     public async Task<bool> PublishAsync(
         VideoProcessingJobLease lease, string privateCacheRoot,
-        string completedToolOutput, CancellationToken token = default,
-        VideoProxyRetentionLimits? publicationQuota = null)
+        string completedToolOutput,
+        VideoProxyRetentionLimits? publicationQuota = null,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(lease);
         publicationQuota?.Validate();
@@ -85,8 +86,8 @@ public sealed class VideoDerivativeFilePublisher(PostgresCatalogueDatabase datab
         try
         {
             committed = await new PostgresVideoPublishedDerivativeRepository(database)
-                .TryCommitAsync(lease, relative, sha, size, token,
-                    publicationQuota);
+                .TryCommitAsync(lease, relative, sha, size,
+                    publicationQuota, token);
         }
         catch (VideoProxyPublicationQuotaExceededException)
         {

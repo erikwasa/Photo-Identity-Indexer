@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
@@ -335,7 +336,7 @@ public sealed class PostgresReviewSuggestionRepository :
         command.Parameters.AddWithValue("assigned_at_utc", createdAtUtc);
         AddNullableText(command, "note", note);
         return Convert.ToInt64(
-            await command.ExecuteScalarAsync(cancellationToken));
+            await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static async Task<long> InsertAssignmentActionAsync(
@@ -386,7 +387,7 @@ public sealed class PostgresReviewSuggestionRepository :
         AddNullableText(command, "note", note);
         command.Parameters.AddWithValue("created_at_utc", createdAtUtc);
         return Convert.ToInt64(
-            await command.ExecuteScalarAsync(cancellationToken));
+            await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static async Task UpdateStatusAsync(
@@ -454,7 +455,7 @@ public sealed class PostgresReviewSuggestionRepository :
         AddNullableText(command, "note", note);
         command.Parameters.AddWithValue("created_at_utc", createdAtUtc);
         return Convert.ToInt64(
-            await command.ExecuteScalarAsync(cancellationToken));
+            await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static ReviewIdentitySuggestion ReadSuggestion(

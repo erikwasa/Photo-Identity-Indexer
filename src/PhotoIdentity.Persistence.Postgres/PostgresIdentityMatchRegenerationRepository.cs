@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
@@ -28,10 +29,7 @@ public sealed class PostgresIdentityMatchRegenerationRepository :
         DateTimeOffset requestedAtUtc,
         CancellationToken cancellationToken = default)
     {
-        if (policyVersion < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(policyVersion));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(policyVersion, 1);
 
         string actor = Required(requestedBy, nameof(requestedBy));
         DateTimeOffset now = requestedAtUtc.ToUniversalTime();
@@ -351,10 +349,7 @@ public sealed class PostgresIdentityMatchRegenerationRepository :
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default)
     {
-        if (suggestionCount < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(suggestionCount));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(suggestionCount);
 
         await CompleteTargetCoreAsync(
             runId,
@@ -387,10 +382,7 @@ public sealed class PostgresIdentityMatchRegenerationRepository :
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default)
     {
-        if (automaticallyAssignedCount < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(automaticallyAssignedCount));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(automaticallyAssignedCount);
 
         DateTimeOffset now = nowUtc.ToUniversalTime();
         await using NpgsqlConnection connection =
@@ -423,7 +415,7 @@ public sealed class PostgresIdentityMatchRegenerationRepository :
                 "running_status",
                 ReviewIdentityMatchRegenerationTargetStatuses.Running);
             long count = Convert.ToInt64(
-                await remaining.ExecuteScalarAsync(cancellationToken));
+                await remaining.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
             if (count != 0)
             {
                 throw new InvalidOperationException(

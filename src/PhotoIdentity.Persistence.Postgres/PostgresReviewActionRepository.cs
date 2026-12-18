@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
@@ -136,7 +137,7 @@ public sealed class PostgresReviewActionRepository :
 
             object? value =
                 await label.ExecuteScalarAsync(cancellationToken);
-            labelId = Convert.ToInt64(value);
+            labelId = Convert.ToInt64(value, CultureInfo.InvariantCulture);
         }
 
         long actionId =
@@ -520,7 +521,7 @@ public sealed class PostgresReviewActionRepository :
 
         object? value =
             await command.ExecuteScalarAsync(cancellationToken);
-        return Convert.ToInt64(value);
+        return Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
     private static async Task<ReviewAction?> GetLatestActiveActionAsync(

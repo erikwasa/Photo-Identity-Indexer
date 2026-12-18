@@ -298,7 +298,7 @@ public static class VideoFaceSelectedOneShotCommandRunner
         VideoScopedAttemptGrant? grant = await scoped.ArmAsync(
             job, options.Producer.FfmpegSha256,
             VideoFaceEvidenceLeaseIdentity.PresetVersion, AuthorizationWindow,
-            token, derivativeKind: VideoFaceEvidenceLeaseIdentity.Kind);
+            derivativeKind: VideoFaceEvidenceLeaseIdentity.Kind, token: token);
         if (grant is null)
         {
             Write(output, false, false, false, "selected-job-not-queued");

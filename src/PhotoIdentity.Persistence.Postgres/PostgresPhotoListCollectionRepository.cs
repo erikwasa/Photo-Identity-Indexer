@@ -327,10 +327,10 @@ public sealed class PostgresPhotoListCollectionRepository : IPhotoListCollection
     private static async Task ValidateAvailableRevisionsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        IReadOnlyList<AssetRevisionId> revisionIds,
+        AssetRevisionId[] revisionIds,
         CancellationToken cancellationToken)
     {
-        if (revisionIds.Count == 0)
+        if (revisionIds.Length == 0)
         {
             return;
         }
@@ -371,7 +371,7 @@ public sealed class PostgresPhotoListCollectionRepository : IPhotoListCollection
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         PhotoListCollectionId collectionId,
-        IReadOnlyList<AssetRevisionId> revisionIds,
+        AssetRevisionId[] revisionIds,
         bool deleteExisting,
         CancellationToken cancellationToken)
     {
@@ -388,7 +388,7 @@ public sealed class PostgresPhotoListCollectionRepository : IPhotoListCollection
             await delete.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        if (revisionIds.Count == 0)
+        if (revisionIds.Length == 0)
         {
             return;
         }
