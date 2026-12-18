@@ -47,15 +47,12 @@ public sealed class CataloguePersistenceCompositionTests
             typeof(ISmartCollectionRepository).Assembly,
             typeof(IPhotoCaptionRepository).Assembly,
         ];
-        Type[] registeredContracts = services
+        Type[] authoritativeContracts = services
             .Select(descriptor => descriptor.ServiceType)
             .Where(serviceType => serviceType.IsInterface)
             .Distinct()
             .ToArray();
-        Assert.All(registeredContracts, contract => Assert.Contains(contract.Assembly, domainAssemblies));
-        Type[] authoritativeContracts = registeredContracts
-            .Where(contract => domainAssemblies.Contains(contract.Assembly))
-            .ToArray();
+        Assert.All(authoritativeContracts, contract => Assert.Contains(contract.Assembly, domainAssemblies));
         Assert.True(authoritativeContracts.Length >= 60, $"Expected at least 60 domain contracts, found {authoritativeContracts.Length}.");
 
         Assembly[] testAssemblies =
