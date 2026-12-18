@@ -58,13 +58,16 @@ public sealed class CataloguePersistenceCompositionTests
             .ToArray();
         Assert.True(authoritativeContracts.Length >= 60, $"Expected at least 60 domain contracts, found {authoritativeContracts.Length}.");
 
+        Assembly[] testAssemblies =
+        [
+            typeof(PostgresTestCatalogueDatabase).Assembly,
+            typeof(CataloguePersistenceCompositionTests).Assembly,
+        ];
         await using ServiceProvider provider = services.BuildServiceProvider();
         foreach (Type contract in authoritativeContracts)
         {
             object resolved = provider.GetRequiredService(contract);
-            Assert.NotEqual(
-                typeof(PostgresTestCatalogueDatabase).Assembly,
-                resolved.GetType().Assembly);
+            Assert.DoesNotContain(resolved.GetType().Assembly, testAssemblies);
         }
 
         Assert.Same(database, provider.GetRequiredService<PostgresCatalogueDatabase>());
