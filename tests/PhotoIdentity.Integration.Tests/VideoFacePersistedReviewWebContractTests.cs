@@ -39,6 +39,24 @@ public sealed class VideoFacePersistedReviewWebContractTests
     }
 
     [Fact]
+    public void Moment_format_is_stable_across_cultures_and_clamped()
+    {
+        System.Globalization.CultureInfo original = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("fi-FI");
+            Assert.Equal("0:01.000", VideoFaceReviewPresentation.Moment(1000));
+            Assert.Equal("1:02:03.004", VideoFaceReviewPresentation.Moment(3_723_004));
+            Assert.Equal("0:00.000", VideoFaceReviewPresentation.Moment(-5));
+            Assert.Equal("0:00:00.000", VideoFaceReviewPresentation.Moment(long.MaxValue));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    [Fact]
     public void App_review_is_revision_bound_and_never_automatically_assigns_people()
     {
         string root = Root();
