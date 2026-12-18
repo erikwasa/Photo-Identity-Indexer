@@ -17,7 +17,13 @@ public static class PostgresTestContainer
     // Keep in step with infra/postgres/compose.yaml.
     private const string Image = "docker.io/library/postgres:18";
 
-    private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(StartAsync);
+    // Task.Run keeps the start off the caller's synchronization context, so the synchronous
+    // AdminConnectionString below cannot deadlock a single-threaded test runner.
+    private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(() => Task.Run(StartAsync));
+
+    /// <summary>Admin connection string of the container, starting it on first use.</summary>
+    public static string AdminConnectionString =>
+        Container.Value.GetAwaiter().GetResult().GetConnectionString();
 
     public static async Task<PostgresTestDatabaseLease> CreateDatabaseAsync()
     {
@@ -27,7 +33,16 @@ public static class PostgresTestContainer
 
     private static async Task<PostgreSqlContainer> StartAsync()
     {
-        PostgreSqlContainer container = new PostgreSqlBuilder(Image).Build();
+        // The integration suite keeps hundreds of keyed test databases and API hosts alive per
+        // process; the image defaults (100 connections, 64 MiB /dev/shm) are too small for it.
+        PostgreSqlContainer container = new PostgreSqlBuilder(Image)
+            .WithCommand("-c", "max_connections=1000")
+            .WithCreateParameterModifier(parameters =>
+            {
+                parameters.HostConfig ??= new();
+                parameters.HostConfig.ShmSize = 1L << 30;
+            })
+            .Build();
         await container.StartAsync();
         return container;
     }

@@ -3,6 +3,7 @@ using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 
@@ -89,9 +90,7 @@ public sealed class VideoWorkerAttemptCoordinatorTests
     [Fact]
     public async Task Worker_cycle_fails_closed_on_publish_claim_and_supports_retryable_failures()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
 
         string name = "photoidentity_video_worker_cycle_" + Guid.NewGuid().ToString("N");
         await using NpgsqlConnection adminConnection = new(
@@ -107,7 +106,8 @@ public sealed class VideoWorkerAttemptCoordinatorTests
         {
             var config = new NpgsqlConnectionStringBuilder(admin)
             {
-                Database = name, Pooling = false
+                Database = name,
+                Pooling = false
             };
             await using PostgresCatalogueDatabase db = new(config.ConnectionString);
             await db.InitializeAsync();
@@ -211,9 +211,7 @@ public sealed class VideoWorkerAttemptCoordinatorTests
     [Fact]
     public async Task Selected_video_claim_rechecks_live_included_folders()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
 
         string name = "photoidentity_video_scope_" + Guid.NewGuid().ToString("N");
         await using NpgsqlConnection adminConnection = new(
@@ -228,7 +226,8 @@ public sealed class VideoWorkerAttemptCoordinatorTests
         {
             var config = new NpgsqlConnectionStringBuilder(admin)
             {
-                Database = name, Pooling = false
+                Database = name,
+                Pooling = false
             };
             await using PostgresCatalogueDatabase db = new(config.ConnectionString);
             await db.InitializeAsync();

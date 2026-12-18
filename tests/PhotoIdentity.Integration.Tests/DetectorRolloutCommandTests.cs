@@ -1,4 +1,5 @@
 using PhotoIdentity.Cli;
+using PhotoIdentity.Testing.Postgres;
 
 namespace PhotoIdentity_Integration_Tests;
 
@@ -29,8 +30,7 @@ public sealed class DetectorRolloutCommandTests
     [Fact]
     public async Task Status_and_apply_use_only_selected_postgres_catalogue_when_live_postgres_is_configured()
     {
-        string? adminString = Environment.GetEnvironmentVariable("PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(adminString)) return;
+        string adminString = PostgresTestDatabaseLease.AdminConnectionString;
         string name = $"photoidentity_cli_{Guid.NewGuid():N}";
         string variable = $"PHOTOIDENTITY_CLI_{Guid.NewGuid():N}";
         await using Npgsql.NpgsqlConnection admin = new(new Npgsql.NpgsqlConnectionStringBuilder(adminString) { Pooling = false }.ConnectionString);

@@ -1,6 +1,7 @@
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -14,9 +15,7 @@ public sealed class VideoDetailsPostgresTests
     [Fact]
     public async Task Metadata_manual_people_places_current_revision_and_exclusion_are_isolated()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
 
         string name = "photoidentity_wi0212_" + Guid.NewGuid().ToString("N");
         await using NpgsqlConnection server = new(

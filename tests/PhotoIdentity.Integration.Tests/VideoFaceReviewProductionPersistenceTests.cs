@@ -1,6 +1,7 @@
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -26,9 +27,7 @@ public sealed class VideoFaceReviewProductionPersistenceTests
     [Fact]
     public async Task Face_evidence_and_review_are_revision_fenced_audited_and_exclusion_purged()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string name = "photoidentity_face_review_" + Guid.NewGuid().ToString("N");
         await using NpgsqlConnection server = new(
             new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
@@ -98,17 +97,20 @@ public sealed class VideoFaceReviewProductionPersistenceTests
             await Assert.ThrowsAsync<KeyNotFoundException>(() =>
                 repository.PublishAsync(evidence with { RevisionId = AssetRevisionId.From(photo) }));
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                repository.PublishAsync(evidence with {
+                repository.PublishAsync(evidence with
+                {
                     Observations = [evidence.Observations[0], evidence.Observations[0]]
                 }));
             await Assert.ThrowsAsync<ArgumentException>(() =>
-                repository.PublishAsync(evidence with {
+                repository.PublishAsync(evidence with
+                {
                     Observations = [evidence.Observations[0] with {
                         Suggestions = [new(alice, double.NaN)]
                     }]
                 }));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                repository.PublishAsync(evidence with {
+                repository.PublishAsync(evidence with
+                {
                     Observations = [evidence.Observations[0] with {
                         Suggestions = [new(merged, .95)]
                     }]
@@ -118,7 +120,8 @@ public sealed class VideoFaceReviewProductionPersistenceTests
             Assert.NotEqual(Guid.Empty, batchId);
             Assert.Equal(batchId, await repository.PublishAsync(evidence)); // Safe retry.
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                repository.PublishAsync(evidence with {
+                repository.PublishAsync(evidence with
+                {
                     Observations = [evidence.Observations[0]]
                 })); // Conflicting evidence must not replace reviewed faces.
             VideoFaceReviewBatch batch = Assert.IsType<VideoFaceReviewBatch>(

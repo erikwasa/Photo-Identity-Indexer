@@ -5,13 +5,14 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using PhotoIdentity.Api;
 using Npgsql;
+using PhotoIdentity.Api;
 using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 
@@ -43,9 +44,7 @@ public sealed class VideoFaceLeasedPublicationTests
     [Fact]
     public async Task Selected_FaceEvidence_job_atomically_publishes_and_consumes_live_lease_without_assignments()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string name = "photoidentity_face_lease_" + Guid.NewGuid().ToString("N");
 
         await using NpgsqlConnection administrator = new(

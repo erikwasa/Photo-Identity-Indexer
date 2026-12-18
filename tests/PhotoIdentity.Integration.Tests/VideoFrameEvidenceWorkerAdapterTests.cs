@@ -3,6 +3,7 @@ using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 
@@ -42,9 +43,7 @@ public sealed class VideoFrameEvidenceWorkerAdapterTests
     [Fact]
     public async Task Frame_worker_claims_only_frame_jobs_and_publishes_fenced_full_batch()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin)) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
 
         string dbName = "photoidentity_frame_cycle_" + Guid.NewGuid().ToString("N");
         await using NpgsqlConnection administrator = new(

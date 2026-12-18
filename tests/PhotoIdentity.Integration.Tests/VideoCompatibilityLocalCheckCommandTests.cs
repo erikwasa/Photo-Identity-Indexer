@@ -105,9 +105,7 @@ public sealed class VideoCompatibilityLocalCheckCommandTests
     [Fact]
     public async Task Disposable_postgres_audit_filters_current_excluded_and_nonmatching_rows()
     {
-        if (!OperatingSystem.IsWindows() ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
-                "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING"))) return;
+        if (!OperatingSystem.IsWindows()) return;
 
         string root = Path.Combine(Path.GetTempPath(),
             "wi0210-local-audit-test-" + Guid.NewGuid().ToString("N"));

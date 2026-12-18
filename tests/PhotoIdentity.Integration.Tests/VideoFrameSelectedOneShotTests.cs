@@ -1,9 +1,10 @@
 using System.Security.Cryptography;
 using Npgsql;
 using PhotoIdentity.Cli;
-using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -118,9 +119,8 @@ public sealed class VideoFrameSelectedOneShotTests
     [Fact]
     public async Task Current_proxy_dry_run_does_not_enqueue_or_arm_control()
     {
-        string? admin = Environment.GetEnvironmentVariable(
-            "PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(admin) || !OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) return;
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string dbName = "photoidentity_frame_preflight_" + Guid.NewGuid().ToString("N");
         string temp = Path.GetTempPath();
         string cache = Path.Combine(temp, "photoidentity-frame-cache-" +
