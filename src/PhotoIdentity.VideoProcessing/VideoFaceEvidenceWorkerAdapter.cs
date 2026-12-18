@@ -4,7 +4,7 @@ using PhotoIdentity.Persistence.Postgres;
 namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
-/// A testable, explicitly selected (not hosted) native face producer contract.
+/// A testable native face producer contract.
 /// Unlike FrameEvidence, FaceEvidence requires local YuNet/SFace models and
 /// never invokes CLIP or caption inference.
 /// </summary>
@@ -15,11 +15,11 @@ public interface IVideoFaceEmbeddingProducer
 }
 
 /// <summary>
-/// Explicitly selected one-lease FaceEvidence adapter. Keeps the video lease
+/// One-lease FaceEvidence adapter. Keeps the video lease
 /// heartbeat and photo-priority safety probe active across BOTH native source
 /// analysis and the full all-photo-exemplar scorer-to-PostgreSQL transaction.
-/// No hosted registration, HTTP inference route or unattended processing.
-/// The only invocation is the explicit selected one-video CLI command.
+/// Used by the Archive run (local videos only) and the selected one-shot CLI.
+/// No HTTP inference route.
 /// No photo identity or video-person assignments are made.
 /// </summary>
 public sealed class VideoFaceEvidenceWorkerAdapter(
@@ -66,7 +66,7 @@ public sealed class VideoFaceEvidenceWorkerAdapter(
                 return new(false, false,
                     new("output-validation", "no-faces-found"));
             if (evidence.RevisionId != lease.RevisionId ||
-                evidence.Observations is not { Count: >= 0 and <= 128 } ||
+                evidence.Observations is not { Count: >= 0 and <= 256 } ||
                 evidence.Observations.Any(face =>
                     face.FrameOrdinal < 0 || face.FrameOrdinal >= lease.RequestedFrames))
                 return new(false, false,

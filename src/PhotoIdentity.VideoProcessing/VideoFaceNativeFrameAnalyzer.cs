@@ -1,5 +1,6 @@
 using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
 
@@ -15,7 +16,6 @@ public sealed class VideoFaceNativeFrameAnalyzer(
     IFaceDetector detector, IFaceAligner aligner, IFaceEmbedder embedder)
 {
     public const int MaximumFacesPerFrame = 32;
-    public const int MaximumFramesPerAttempt = 4;
 
     public static void ValidateModels(
         ModelDescriptor detector, ModelDescriptor embedder)
@@ -46,7 +46,7 @@ public sealed class VideoFaceNativeFrameAnalyzer(
         ArgumentNullException.ThrowIfNull(embedder);
         VideoFaceNativeFrameProfile.ValidateDecodedImage(nativeFrame);
         ValidateModels(detector.Descriptor, embedder.Descriptor);
-        if (frameOrdinal is < 0 or >= MaximumFramesPerAttempt ||
+        if (frameOrdinal is < 0 or >= VideoFaceEvidenceLeaseIdentity.MaximumFrames ||
             timestampMs is < 0 or > 3_600_000)
             throw new ArgumentOutOfRangeException(nameof(frameOrdinal));
 
@@ -60,7 +60,17 @@ public sealed class VideoFaceNativeFrameAnalyzer(
             VideoFaceFailureEvidence.Mark(error, "face-detector");
             throw;
         }
-        if (faces is null || faces.Count > MaximumFacesPerFrame)
+        // Only usable faces are aligned and embedded: confidence ≥ 0.80 and a
+        // shortest side of at least 32 native pixels.
+        if (faces is null)
+            throw VideoFaceFailureEvidence.Mark(
+                new InvalidDataException("Detector returned no face list."),
+                "face-observation-validation");
+        faces = faces.Where(face => face is null || VideoFacesToReview.IsUsable(
+            face.Confidence,
+            Math.Min(face.BoundingBox.Width * nativeFrame.Size.Width,
+                face.BoundingBox.Height * nativeFrame.Size.Height))).ToArray();
+        if (faces.Count > MaximumFacesPerFrame)
             throw VideoFaceFailureEvidence.Mark(new InvalidDataException(
                 "Native video frame exceeded the approved 32-face observation limit."),
                 "face-detection-overflow");
@@ -103,7 +113,7 @@ public sealed class VideoFaceNativeFrameAnalyzer(
             observations.Add(new VideoFaceEmbeddingObservation(
                 frameOrdinal, timestampMs, ordinal,
                 nativeFrame.Size.Width, nativeFrame.Size.Height,
-                box.X, box.Y, box.Width, box.Height, vector));
+                box.X, box.Y, box.Width, box.Height, vector, face.Confidence));
         }
 
         return observations;

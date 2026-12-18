@@ -7,12 +7,17 @@ namespace PhotoIdentity.Persistence.Postgres;
 /// <summary>
 /// An individual YuNet-detected video face with an in-memory SFace vector.
 /// No frames, face images, file paths or embeddings are written to the catalogue.
+/// Confidence is used only to choose the faces to review; it is not stored.
 /// </summary>
 public sealed record VideoFaceEmbeddingObservation(
     int FrameOrdinal, long TimestampMs, int FaceOrdinal,
     int FrameWidth, int FrameHeight,
     double X, double Y, double Width, double Height,
-    EmbeddingVector Embedding);
+    EmbeddingVector Embedding, double Confidence = 1)
+{
+    public double ShortestSidePixels =>
+        Math.Min(Width * FrameWidth, Height * FrameHeight);
+}
 
 /// <summary>
 /// Producer-authorized, exact-model SFace evidence for a current video revision.

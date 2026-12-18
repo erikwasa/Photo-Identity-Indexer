@@ -2,6 +2,10 @@
 
 **Work-item status: closed** as a finished feasibility study (V-01, issue #883). Work continues in #884 (V-02).
 
+## Current state (#971)
+
+V-02 (#884) was accepted, and #971 turns it on. The Archive run suggests faces for local videos: 8–64 frames (one per second), input seeking, tiled YuNet at 0.80 confidence, faces of at least 32 px, and only the faces to review (best first, skipping similarity ≥ 0.50). Each face gets up to three names from the best-exemplar scorer. A failed or timed-out frame is skipped. Online-only videos are skipped and never downloaded. The review page is on whenever the video library is (the `VideoFaceReviewEnabled` switch is gone). Presence still needs its own approval, and nothing is assigned automatically. The selected one-shot CLI has no `--max-frames`; it uses the same frame rule. CI checks these rules on generated clips, including the processing time for a 4K clip. Where the sections below disagree, this section applies.
+
 ## V-01 outcome
 
 - The production video-face code stays in `main`, switched off. The third production attempt is **not** used.

@@ -137,6 +137,13 @@ public sealed class VideoFaceLeasedPublicationTests
                 await seed.ExecuteNonQueryAsync();
             }
 
+            // #971: the Archive face lane sees the current video before
+            // publication, with its duration, and not the photo.
+            VideoArchiveCandidate pending = Assert.Single(
+                await VideoArchiveProcessingService.ReadFaceCandidatesAsync(
+                    database, ToolSha, CancellationToken.None));
+            Assert.Equal((videoId, 8000L), (pending.RevisionId, pending.DurationMilliseconds));
+
             AssetRevisionId revision = AssetRevisionId.From(videoId);
             VideoFaceEmbeddingPublication proposal = Evidence(revision);
             var budget = new VideoProcessingBudget(
@@ -202,6 +209,9 @@ public sealed class VideoFaceLeasedPublicationTests
 
             Assert.True(await review.HasCurrentJobReceiptAsync(faceJob, revision));
             Assert.False(await review.HasCurrentJobReceiptAsync(frameJob, revision));
+            // A published batch is never processed again by the Archive face lane.
+            Assert.Empty(await VideoArchiveProcessingService.ReadFaceCandidatesAsync(
+                database, ToolSha, CancellationToken.None));
             var stored = Assert.IsType<VideoFaceReviewBatch>(await review.GetCurrentAsync(revision));
             var observation = Assert.Single(stored.Observations);
             var lead = Assert.Single(observation.Suggestions);
@@ -281,7 +291,8 @@ public sealed class VideoFaceLeasedPublicationTests
 
             AssetRevisionId emptyRevision = AssetRevisionId.From(emptyVideo);
             VideoFaceEmbeddingPublication emptyEvidence = Evidence(emptyRevision)
-                with { Observations = [] };
+                with
+            { Observations = [] };
             // An unleased caller must never mint a zero-face receipt.
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 publisher.PublishAsync(emptyEvidence));
@@ -522,7 +533,6 @@ public sealed class VideoFaceLeasedPublicationTests
         WebApplicationBuilder builder = WebApplication.CreateBuilder([]);
         builder.WebHost.UseTestServer();
         builder.Configuration["PhotoIdentity:VideoLibraryEnabled"] = "false";
-        builder.Configuration["PhotoIdentity:VideoFaceReviewEnabled"] = "false";
         builder.Configuration["PhotoIdentity:VideoFaceNativeCropEnabled"] = "false";
         builder.Configuration["PhotoIdentity:VideoFacePresencePromotionEnabled"] = "false";
         builder.Services.AddSingleton(database);
@@ -556,8 +566,11 @@ public sealed class VideoFaceLeasedPublicationTests
 
         async Task<HttpResponseMessage> Promote(bool approved, string? personChoice = null) =>
             await client.PostAsJsonAsync(presenceUrl,
-                new { personId = personChoice ?? personId.ToString("D"),
-                      explicitlyApproved = approved });
+                new
+                {
+                    personId = personChoice ?? personId.ToString("D"),
+                    explicitlyApproved = approved
+                });
 
         // Before any opt-in, all five review/crop/mutation paths must fail
         // closed, regardless of persisted FaceEvidence in PostgreSQL.
@@ -577,7 +590,6 @@ public sealed class VideoFaceLeasedPublicationTests
         // Opening review alone may not activate the promotion or
         // original-media native-crop path.
         builder.Configuration["PhotoIdentity:VideoLibraryEnabled"] = "true";
-        builder.Configuration["PhotoIdentity:VideoFaceReviewEnabled"] = "true";
         using (HttpResponseMessage get = await client.GetAsync(root))
         {
             Assert.Equal(HttpStatusCode.OK, get.StatusCode);

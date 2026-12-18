@@ -43,13 +43,15 @@ public static class VideoFaceNativeFrameProfile
         // Output is presentation-oriented (autorotate). No scale, pad, crop
         // or upsample filter is permitted. Native coded sizes above the
         // bounded decoder contract fail closed rather than being resized.
+        // -ss before -i seeks in the input, so only frames near the
+        // timestamp are decoded.
         return [
             "-nostdin", "-hide_banner", "-loglevel", "error",
             "-protocol_whitelist", "file", "-threads", "1",
             "-filter_threads", "1", "-autorotate",
-            "-i", stagedLocalFile,
             "-ss", (frame.TimestampMilliseconds / 1_000m)
                 .ToString("0.000", CultureInfo.InvariantCulture),
+            "-i", stagedLocalFile,
             "-map", "0:v:0", "-frames:v", "1",
             "-an", "-sn", "-dn", "-vf", "format=yuv420p",
             "-q:v", "3", "-f", "image2",

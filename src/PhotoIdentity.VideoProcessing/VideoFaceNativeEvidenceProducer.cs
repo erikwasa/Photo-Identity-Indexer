@@ -10,10 +10,15 @@ using PhotoIdentity.Source.OneDriveSync;
 
 namespace PhotoIdentity.VideoProcessing;
 
+/// <summary>Frame counts and the faces chosen for review; nothing is persisted here.</summary>
+public sealed record VideoFaceFrameRun(
+    int FramesRequested, int FramesFailed,
+    IReadOnlyList<VideoFaceEmbeddingObservation> FacesToReview);
+
 /// <summary>
-/// Operator-authorized inputs only. Invoked only by the explicit selected
-/// video faces one-shot CLI after a time-limited FaceEvidence lease is claimed.
-/// Never registered as a hosted worker or available through a public API.
+/// Operator-configured inputs only. Used by the Archive run and the selected
+/// one-shot CLI after a time-limited FaceEvidence lease is claimed.
+/// Not available through a public API.
 /// </summary>
 public sealed record VideoFaceNativeProducerOptions(
     string ScratchRoot, string FfmpegPath, string FfmpegSha256,
@@ -38,7 +43,7 @@ public sealed record VideoFaceNativeProducerOptions(
 }
 
 /// <summary>
-/// Unregistered single-lease native video face *producer*. Stages only
+/// Single-lease native video face *producer*. Stages only
 /// source-verified current local video bytes; invokes digest-pinned FFmpeg
 /// with Windows Job Object limits, and runs approved YuNet/SFace in memory.
 ///
@@ -58,7 +63,8 @@ public sealed class VideoFaceNativeEvidenceProducer(
         MaximumTemporaryEntries: 12,
         InspectionInterval: TimeSpan.FromMilliseconds(200),
         WindowsJobLimits: new WindowsVideoJobLimits(
-            MaximumJobMemoryMiB: 768, MaximumProcesses: 1,
+            // 768 MiB is too little to decode one 4K frame (FFmpeg ENOMEM).
+            MaximumJobMemoryMiB: 1536, MaximumProcesses: 1,
             MaximumCpuPercent: 20));
 
     public async Task<VideoFaceEmbeddingPublication?> ProduceAsync(
@@ -72,7 +78,8 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 lease.DerivativeKind, lease.PolicyVersion,
                 lease.PresetVersion, lease.RequestedFrames) ||
             lease.ToolSha256 != options.FfmpegSha256 ||
-            lease.RequestedFrames is < 1 or > VideoFaceNativeFrameAnalyzer.MaximumFramesPerAttempt ||
+            lease.RequestedFrames is < VideoFaceEvidenceLeaseIdentity.MinimumFrames
+                or > VideoFaceEvidenceLeaseIdentity.MaximumFrames ||
             lease.SourceBytes is < 1 or > 1024L * 1024 * 1024 ||
             lease.TemporaryBytes < lease.SourceBytes + FrameBudget.MaximumTemporaryBytes)
             throw new InvalidOperationException(
@@ -101,7 +108,10 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 throw new InvalidOperationException(
                     "Native face processing requires inspected bounded Rec.709 source geometry.");
 
-            decimal duration = inspection.DurationSeconds.Value;
+            long durationMs = DurationMilliseconds(inspection.DurationSeconds.Value);
+            if (VideoFaceEvidenceLeaseIdentity.FrameTimestamps(durationMs).Count !=
+                lease.RequestedFrames)
+                throw new InvalidOperationException("Face frame count does not match the lease.");
 
             // Resolve SHA evidence from the registered catalogue, never
             // from an operator-supplied source filename or manifest.
@@ -132,70 +142,13 @@ public sealed class VideoFaceNativeEvidenceProducer(
             await verifier.VerifyOrThrowAsync(sfaceFile, sface);
             await RequirePermit(work.Token);
 
-            using YuNetFaceDetector detector = new(yunet, yunetFile);
+            using YuNetFaceDetector detector = new(yunet, yunetFile, DetectorOptions);
             using SFaceFaceEmbedder embedder = new(sface, sfaceFile);
             var analyzer = new VideoFaceNativeFrameAnalyzer(
                 detector, new OpenCvFaceAligner(), embedder);
-            VideoFrameSamplingPlan plan = VideoFrameSamplingPlanner.Plan(
-                new VideoFrameSamplingRequest(duration,
-                    MaximumFrames: lease.RequestedFrames,
-                    MaximumReservedDecodeMilliseconds: 12000,
-                    ReservedDecodeMillisecondsPerFrame: 3000));
-            if (plan.Samples.Count != lease.RequestedFrames)
-                throw new InvalidOperationException("Face sampling plan is not bounded.");
-
-            List<VideoFaceEmbeddingObservation> observations = [];
-            var supervisor = new VideoToolProcessSupervisor();
-            for (int i = 0; i < plan.Samples.Count; i++)
-            {
-                work.Token.ThrowIfCancellationRequested();
-                await RequirePermit(work.Token);
-                ImageFrame? frame = null;
-                VideoFrameSample sample = plan.Samples[i];
-                VideoToolExecutionResult result;
-                try
-                {
-                    result = await supervisor.RunAsync(
-                        options.FfmpegPath, options.FfmpegSha256, root,
-                        workspace => VideoFaceNativeFrameProfile.BuildArguments(
-                            staged.FilePath, workspace, sample,
-                            plan.DurationMilliseconds),
-                        FrameBudget, work.Token,
-                        afterSuccessfulExit: async (workspace, ct) =>
-                        {
-                            try
-                            {
-                                frame = await VideoFaceNativeFrameProfile.ReadValidatedFrameAsync(
-                                    Path.Combine(workspace, VideoFaceNativeFrameProfile.OutputName), ct);
-                            }
-                            catch (InvalidDataException error)
-                            {
-                                VideoFaceFailureEvidence.Mark(error, "native-frame-validation");
-                                throw;
-                            }
-                        });
-                }
-                catch (InvalidDataException error)
-                {
-                    // Respect any more specific checkpoint added in the callback.
-                    VideoFaceFailureEvidence.Mark(error, "native-frame-extraction");
-                    throw;
-                }
-                if (result.ExitCode != 0 || frame is null)
-                    throw VideoFaceFailureEvidence.Mark(
-                        new InvalidDataException("Native video face frame extraction was incomplete."),
-                        "native-frame-extraction",
-                        result.ExitCode);
-
-                await RequirePermit(work.Token);
-                using CancellationTokenSource boundedInference =
-                    CancellationTokenSource.CreateLinkedTokenSource(work.Token);
-                boundedInference.CancelAfter(TimeSpan.FromSeconds(90));
-                IReadOnlyList<VideoFaceEmbeddingObservation> faces =
-                    await analyzer.AnalyzeAsync(frame, i,
-                        sample.TimestampMilliseconds, boundedInference.Token);
-                observations.AddRange(faces);
-            }
+            VideoFaceFrameRun run = await AnalyzeFramesAsync(
+                options.FfmpegPath, options.FfmpegSha256, root, staged.FilePath,
+                durationMs, analyzer, RequirePermit, FrameTimeout, work.Token);
 
             await RequirePermit(work.Token);
             // Even a complete, all-empty sampling pass must produce a
@@ -208,7 +161,7 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 "wi0155-native-face-evidence-v1",
                 yunet.ModelId, yunet.Sha256,
                 sface.ModelId, sface.Sha256,
-                "sface-five-point-v1", observations);
+                "sface-five-point-v1", run.FacesToReview);
         }
         finally
         {
@@ -223,6 +176,85 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 throw new OperationCanceledException(
                     "Native video face source/lease authorization was revoked.", ct);
         }
+    }
+
+    /// <summary>YuNet tiled mode at 0.80 confidence, as measured in #884.</summary>
+    public static YuNetDetectorOptions DetectorOptions => new()
+    {
+        ConfidenceThreshold = VideoFacesToReview.MinimumConfidence,
+        PipelineMode = YuNetDetectorPipelineMode.MultiScale,
+        TileSize = 1024,
+        TileOverlap = 0.20,
+        MergeNmsThreshold = 0.30,
+    };
+
+    /// <summary>Extraction plus inference for one frame.</summary>
+    public static readonly TimeSpan FrameTimeout = TimeSpan.FromSeconds(120);
+
+    public static long DurationMilliseconds(decimal seconds) =>
+        (long)decimal.Round(seconds * 1_000m, 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Extracts and analyses the evenly spaced frames one at a time. A frame
+    /// that fails or times out is skipped; the run fails only when every
+    /// frame fails. Each frame's temporary JPEG lives in a supervisor
+    /// workspace that is deleted when FFmpeg exits, also on failure.
+    /// Cancellation of <paramref name="token"/> still aborts the run.
+    /// </summary>
+    public static async Task<VideoFaceFrameRun> AnalyzeFramesAsync(
+        string ffmpegPath, string ffmpegSha256, string scratchRoot,
+        string stagedFile, long durationMs,
+        VideoFaceNativeFrameAnalyzer analyzer,
+        Func<CancellationToken, Task> beforeEachFrame,
+        TimeSpan frameTimeout, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(analyzer);
+        ArgumentNullException.ThrowIfNull(beforeEachFrame);
+        IReadOnlyList<long> timestamps =
+            VideoFaceEvidenceLeaseIdentity.FrameTimestamps(durationMs);
+        var supervisor = new VideoToolProcessSupervisor();
+        List<VideoFaceEmbeddingObservation> faces = [];
+        int failed = 0;
+        for (int i = 0; i < timestamps.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            await beforeEachFrame(token);
+            using CancellationTokenSource frameWork =
+                CancellationTokenSource.CreateLinkedTokenSource(token);
+            frameWork.CancelAfter(frameTimeout);
+            try
+            {
+                var sample = new VideoFrameSample(timestamps[i], null);
+                ImageFrame? frame = null;
+                VideoToolExecutionResult result = await supervisor.RunAsync(
+                    ffmpegPath, ffmpegSha256, scratchRoot,
+                    workspace => VideoFaceNativeFrameProfile.BuildArguments(
+                        stagedFile, workspace, sample, durationMs),
+                    FrameBudget, frameWork.Token,
+                    afterSuccessfulExit: async (workspace, ct) =>
+                        frame = await VideoFaceNativeFrameProfile.ReadValidatedFrameAsync(
+                            Path.Combine(workspace, VideoFaceNativeFrameProfile.OutputName), ct));
+                if (result.ExitCode != 0 || frame is null)
+                {
+                    failed++;
+                    continue;
+                }
+                faces.AddRange(await analyzer.AnalyzeAsync(
+                    frame, i, sample.TimestampMilliseconds, frameWork.Token));
+            }
+            catch (Exception error) when (
+                !token.IsCancellationRequested &&
+                (error is not OperationCanceledException || frameWork.IsCancellationRequested))
+            {
+                failed++;
+            }
+        }
+
+        if (failed == timestamps.Count)
+            throw VideoFaceFailureEvidence.Mark(
+                new InvalidDataException("No video frame could be analysed."),
+                "native-frame-extraction");
+        return new(timestamps.Count, failed, VideoFacesToReview.Select(faces));
     }
 
     private static async Task MonitorLeaseAsync(

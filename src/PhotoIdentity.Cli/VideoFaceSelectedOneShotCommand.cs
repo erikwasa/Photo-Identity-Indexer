@@ -19,7 +19,7 @@ namespace PhotoIdentity.Cli;
 /// </summary>
 public sealed record VideoFaceSelectedOneShotOptions(
     string ConnectionEnv, string DatabaseName, Guid RevisionId,
-    VideoFaceNativeProducerOptions Producer, int Frames,
+    VideoFaceNativeProducerOptions Producer,
     bool Apply, bool AcknowledgePrivateProcessing, bool AcknowledgeModelRights)
 {
     public static VideoFaceSelectedOneShotOptions Parse(string[] args)
@@ -42,7 +42,7 @@ public sealed record VideoFaceSelectedOneShotOptions(
             if (key is not (
                 "--postgres-connection-env" or "--database" or "--revision-id" or
                 "--scratch-root" or "--ffmpeg" or "--ffmpeg-sha256" or
-                "--manifest-directory" or "--model-directory" or "--max-frames") ||
+                "--manifest-directory" or "--model-directory") ||
                 i + 1 >= args.Length ||
                 args[i + 1].StartsWith("--", StringComparison.Ordinal) ||
                 !fields.TryAdd(key, args[++i]))
@@ -60,13 +60,9 @@ public sealed record VideoFaceSelectedOneShotOptions(
         if (!Regex.IsMatch(env, @"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant) ||
             !Regex.IsMatch(db, @"^[a-z][a-z0-9_]{0,62}$", RegexOptions.CultureInvariant) ||
             !Guid.TryParse(Required("--revision-id"), out Guid revision) ||
-            revision == Guid.Empty ||
-            !int.TryParse(Required("--max-frames"),
-                System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out int frames) ||
-            frames is < 1 or > VideoFaceEvidenceLeaseIdentity.MaximumFrames)
+            revision == Guid.Empty)
             throw new ArgumentException(
-                "A local database, exact video revision UUID and 1–4 frames are required.");
+                "A local database and an exact video revision UUID are required.");
 
         if (apply != (biometric && rights) || (!apply && (biometric || rights)))
             throw new ArgumentException(
@@ -88,7 +84,7 @@ public sealed record VideoFaceSelectedOneShotOptions(
             Required("--ffmpeg-sha256"),
             Absolute("--manifest-directory"), Absolute("--model-directory"));
         producer.Validate();
-        return new(env, db, revision, producer, frames, apply, biometric, rights);
+        return new(env, db, revision, producer, apply, biometric, rights);
     }
 }
 
@@ -104,7 +100,7 @@ public static class VideoFaceSelectedOneShotCommandRunner
     public const long MaximumSourceBytes = 256L * 1024 * 1024;
     public const long MaximumScratchBytes = 320L * 1024 * 1024;
     private const long ScratchOverheadBytes = 64L * 1024 * 1024;
-    private const int MaximumJobSeconds = 13 * 60;
+    private const int MaximumJobSeconds = 30 * 60;
     private static readonly TimeSpan AuthorizationWindow = TimeSpan.FromMinutes(15);
     public const string Protocol = "wi0155-selected-native-face-one-shot-v1";
 
@@ -118,7 +114,6 @@ public static class VideoFaceSelectedOneShotCommandRunner
             throw new InvalidOperationException(
                 "Native face processing requires Windows Job Object containment.");
         if (options.RevisionId == Guid.Empty ||
-            options.Frames is < 1 or > VideoFaceEvidenceLeaseIdentity.MaximumFrames ||
             (options.Apply !=
                 (options.AcknowledgePrivateProcessing && options.AcknowledgeModelRights)))
             throw new ArgumentException("Exact bounded single-video authorization is required.");
@@ -207,16 +202,8 @@ public static class VideoFaceSelectedOneShotCommandRunner
             sourceKey = reader.GetString(4);
         }
 
-        VideoFrameSamplingPlan plan = VideoFrameSamplingPlanner.Plan(
-            new VideoFrameSamplingRequest(duration,
-                MaximumFrames: options.Frames,
-                MaximumReservedDecodeMilliseconds: 12000,
-                ReservedDecodeMillisecondsPerFrame: 3000));
-        if (plan.Samples.Count != options.Frames)
-        {
-            Write(output, !options.Apply, false, false, "sampling-incomplete");
-            return 1;
-        }
+        int frames = VideoFaceEvidenceLeaseIdentity.FrameTimestamps(
+            VideoFaceNativeEvidenceProducer.DurationMilliseconds(duration)).Count;
 
         VideoProcessingControlState control =
             await new PostgresVideoProcessingControlRepository(db).GetAsync(token);
@@ -298,7 +285,7 @@ public static class VideoFaceSelectedOneShotCommandRunner
             IsCurrentRevision: true, IsExcluded: false, IsLocallyAvailable: true,
             HasSupportedInspection: true, SourceBytes: sourceBytes,
             ExpectedTemporaryBytes: sourceBytes + ScratchOverheadBytes,
-            RequestedFrames: options.Frames);
+            RequestedFrames: frames);
         var identity = new VideoDerivativeJobIdentity(
             AssetRevisionId.From(options.RevisionId), VideoDerivativeKind.FaceEvidence,
             VideoFaceEvidenceLeaseIdentity.PolicyVersion,

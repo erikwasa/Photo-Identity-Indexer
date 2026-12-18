@@ -8,8 +8,10 @@ public static class VideoFaceEvidenceLeaseIdentity
 {
     public const string Kind = "FaceEvidence";
     public const string PolicyVersion = VideoFrameSamplingPlanner.PolicyVersion;
-    public const string PresetVersion = "wi0155-native-sdr-face-jpeg-v1";
-    public const int MaximumFrames = 4;
+    // v2: input seeking, 8–64 frames, tiled YuNet and faces to review (#971).
+    public const string PresetVersion = "wi0155-native-sdr-face-jpeg-v2";
+    public const int MinimumFrames = 8;
+    public const int MaximumFrames = 64;
     public const string DetectorModelId = "yunet-2023mar-fp32";
     public const string DetectorSha256 =
         "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4";
@@ -22,4 +24,17 @@ public static class VideoFaceEvidenceLeaseIdentity
         string? kind, string? policy, string? preset, int frames) =>
         kind == Kind && policy == PolicyVersion &&
         preset == PresetVersion && frames is >= 1 and <= MaximumFrames;
+
+    /// <summary>One frame per second, at least 8 and at most 64, evenly spaced.</summary>
+    public static IReadOnlyList<long> FrameTimestamps(long durationMilliseconds)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(durationMilliseconds, 1);
+        int count = (int)Math.Clamp(
+            Math.Round(durationMilliseconds / 1000d, MidpointRounding.AwayFromZero),
+            MinimumFrames, MaximumFrames);
+        return Enumerable.Range(0, count)
+            .Select(i => Math.Min(durationMilliseconds - 1,
+                (2L * i + 1) * durationMilliseconds / (2L * count)))
+            .ToArray();
+    }
 }
