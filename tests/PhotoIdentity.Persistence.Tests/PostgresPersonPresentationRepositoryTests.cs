@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
@@ -136,7 +137,7 @@ public sealed class PostgresPersonPresentationRepositoryTests
         seed.Parameters.AddWithValue("bob_id", NpgsqlDbType.Uuid, bob.Value);
         seed.Parameters.AddWithValue("alice_face_id", NpgsqlDbType.Uuid, aliceFace.Value);
         seed.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, now);
-        long labelId = Convert.ToInt64(await seed.ExecuteScalarAsync());
+        long labelId = Convert.ToInt64(await seed.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
 
         await using NpgsqlCommand actions = connection.CreateCommand();
         actions.CommandText =

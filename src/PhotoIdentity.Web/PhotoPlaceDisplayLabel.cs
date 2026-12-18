@@ -41,12 +41,12 @@ public static class PhotoPlaceDisplayLabel
             : $"{parent} · {specific}";
     }
 
-    private static string? FindProviderAwareCity(IReadOnlyList<string> segments)
+    private static string? FindProviderAwareCity(string[] segments)
     {
         // Country is first and the populated locality is last. Administrative depth in between
         // varies by country, so look for provider-derived city/municipality semantics rather than
         // assuming a fixed segment position.
-        for (int index = segments.Count - 2; index >= 1; index--)
+        for (int index = segments.Length - 2; index >= 1; index--)
         {
             string segment = segments[index].Trim();
 
@@ -80,11 +80,11 @@ public static class PhotoPlaceDisplayLabel
     }
 
     private static bool HasSiblingAdministrativePrefix(
-        IReadOnlyList<string> segments,
+        string[] segments,
         int cityIndex,
         string cityWithGenitiveS)
     {
-        for (int index = 1; index < segments.Count - 1; index++)
+        for (int index = 1; index < segments.Length - 1; index++)
         {
             if (index == cityIndex)
             {

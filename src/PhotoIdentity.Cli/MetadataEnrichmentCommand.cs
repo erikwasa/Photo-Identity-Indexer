@@ -334,7 +334,7 @@ internal static partial class MetadataEnrichmentPlanner
         }
     }
 
-    private static IReadOnlyList<MetadataPlaceRule> ParsePlaceRules(
+    private static List<MetadataPlaceRule> ParsePlaceRules(
         IReadOnlyList<MetadataPlaceRuleDefinition> definitions)
     {
         List<MetadataPlaceRule> rules = [];
@@ -568,6 +568,13 @@ internal static class MetadataEnrichmentCommandRunner
         return 0;
     }
 
+    private static readonly JsonSerializerOptions RulesJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
     private static async Task<MetadataEnrichmentRuleSet> LoadRulesAsync(
         string path,
         CancellationToken cancellationToken)
@@ -575,12 +582,7 @@ internal static class MetadataEnrichmentCommandRunner
         await using FileStream stream = File.OpenRead(path);
         MetadataEnrichmentRuleSet? rules = await JsonSerializer.DeserializeAsync<MetadataEnrichmentRuleSet>(
             stream,
-            new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true,
-                ReadCommentHandling = JsonCommentHandling.Skip,
-                AllowTrailingCommas = true,
-            },
+            RulesJsonOptions,
             cancellationToken);
         return rules ?? throw new ArgumentException("The metadata-enrichment rules file is empty.");
     }
@@ -754,7 +756,7 @@ internal static class MetadataEnrichmentCommandRunner
         await JsonSerializer.SerializeAsync(
             stream,
             report,
-            new JsonSerializerOptions { WriteIndented = true },
+            CliJsonOptions.Indented,
             cancellationToken);
     }
 }

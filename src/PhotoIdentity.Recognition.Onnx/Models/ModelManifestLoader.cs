@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -14,6 +15,10 @@ public sealed class ModelManifestLoader
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
+    [SuppressMessage(
+        "Performance",
+        "CA1822:Mark members as static",
+        Justification = "Public instance method used by CLI, worker, tools and tests through loader instances; making it static would change the public API.")]
     public async Task<ModelManifest> LoadAsync(
         string path,
         CancellationToken cancellationToken = default)

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace PhotoIdentity.Web.Contracts;
 
 /// <summary>
@@ -50,7 +52,7 @@ public static class VideoFaceReviewPresentation
     public static string Moment(long milliseconds)
     {
         TimeSpan time = TimeSpan.FromMilliseconds(Math.Clamp(milliseconds, 0, 86_400_000));
-        return time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss\.fff")
-                                   : time.ToString(@"m\:ss\.fff");
+        return time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss\.fff", CultureInfo.InvariantCulture)
+                                   : time.ToString(@"m\:ss\.fff", CultureInfo.InvariantCulture);
     }
 }

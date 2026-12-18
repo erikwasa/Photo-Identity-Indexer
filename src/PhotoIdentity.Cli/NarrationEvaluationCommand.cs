@@ -248,9 +248,9 @@ internal static class NarrationEvaluationCommandRunner
             await captionClient.GetInstalledModelAsync(cancellationToken);
 
         await using PostgresCatalogueDatabase database = new(connectionString);
-        ISmartCollectionRepository definitions =
+        PostgresSmartCollectionRepository definitions =
             new PostgresSmartCollectionRepository(database, TimeProvider.System);
-        ISmartCollectionQueryRepository query =
+        PostgresSmartCollectionQueryRepository query =
             new PostgresSmartCollectionQueryRepository(
                 database,
                 definitions,
@@ -485,7 +485,7 @@ internal static class NarrationEvaluationCommandRunner
                 reportPath,
                 JsonSerializer.Serialize(
                     report,
-                    new JsonSerializerOptions { WriteIndented = true }),
+                    CliJsonOptions.Indented),
                 cancellationToken);
             output.WriteLine($"report: {Path.GetFileName(reportPath)}");
         }
@@ -765,7 +765,7 @@ internal static class NarrationEvaluationCommandRunner
     }
 
     private static void IncrementFailure(
-        IDictionary<string, int> counts,
+        Dictionary<string, int> counts,
         string key)
     {
         counts[key] = counts.TryGetValue(key, out int current)
@@ -774,16 +774,16 @@ internal static class NarrationEvaluationCommandRunner
     }
 
     private static double Percentile(
-        IReadOnlyList<double> ordered,
+        double[] ordered,
         double percentile)
     {
-        if (ordered.Count == 0)
+        if (ordered.Length == 0)
         {
             return 0;
         }
 
-        int index = (int)Math.Ceiling(percentile * ordered.Count) - 1;
-        return ordered[Math.Clamp(index, 0, ordered.Count - 1)];
+        int index = (int)Math.Ceiling(percentile * ordered.Length) - 1;
+        return ordered[Math.Clamp(index, 0, ordered.Length - 1)];
     }
 
     private sealed record NarrationReviewItem(

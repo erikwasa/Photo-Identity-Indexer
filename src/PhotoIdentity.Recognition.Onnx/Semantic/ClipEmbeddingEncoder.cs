@@ -149,10 +149,10 @@ public sealed class ClipEmbeddingEncoder : IDisposable
         return (inputIds, attentionMask);
     }
 
-    private static float[] Normalize(IReadOnlyList<float> vector)
+    private static float[] Normalize(float[] vector)
     {
         ArgumentNullException.ThrowIfNull(vector);
-        if (vector.Count == 0 || vector.Any(value => !float.IsFinite(value)))
+        if (vector.Length == 0 || vector.Any(value => !float.IsFinite(value)))
         {
             throw new ClipOutputException(
                 "CLIP embedding output must contain finite values.");

@@ -328,7 +328,7 @@ public sealed record SmartCollectionFilter
     public SmartCollectionRelationshipCriterion? Relationship { get; }
     public string Orientation { get; }
 
-    private static IReadOnlyList<string> NormalizeLocationPlaces(
+    private static List<string> NormalizeLocationPlaces(
         IEnumerable<string> values,
         string parameterName)
     {

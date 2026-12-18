@@ -233,13 +233,13 @@ internal static class PhotoQualityBenchmarkCommand
                 .Count());
     }
 
-    private static IReadOnlyDictionary<string, int> CountBy(IEnumerable<string> values) =>
+    private static Dictionary<string, int> CountBy(IEnumerable<string> values) =>
         values
             .GroupBy(value => value, StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
 
-    private static IReadOnlyDictionary<AssetRevisionId, string> BuildNearDuplicateGroups(
+    private static Dictionary<AssetRevisionId, string> BuildNearDuplicateGroups(
         IReadOnlyDictionary<AssetRevisionId, PhotoPerceptualHash64> hashes,
         int maximumHammingDistance)
     {

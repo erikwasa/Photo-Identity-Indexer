@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Npgsql;
@@ -90,7 +91,7 @@ public static class VideoJobsCommandRunner
                 SELECT COALESCE(MAX(version), 0)
                 FROM photo_identity_schema_migrations;
                 """;
-            int actual = Convert.ToInt32(await version.ExecuteScalarAsync(cancellationToken));
+            int actual = Convert.ToInt32(await version.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
             if (actual != PostgresCatalogueDatabase.CurrentSchemaVersion)
                 throw new InvalidOperationException(
                     "Video job control requires the current PostgreSQL schema; do not upgrade through this command.");
@@ -116,7 +117,7 @@ public static class VideoJobsCommandRunner
                 executionEnabled = false, // no background worker is registered
                 photoPriority,
                 control, overview, recent
-            }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+            }, CliJsonOptions.CamelCase));
             return 0;
         }
 
@@ -135,7 +136,7 @@ public static class VideoJobsCommandRunner
                 {
                     protocol = "wi0188-video-lease-recovery-v1",
                     dryRun = true, visibleExpiredLeases = before.ExpiredLeases
-                }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+                }, CliJsonOptions.CamelCase));
                 return 0;
             }
 
@@ -145,7 +146,7 @@ public static class VideoJobsCommandRunner
             {
                 protocol = "wi0188-video-lease-recovery-v1",
                 dryRun = false, recovered = recoveredCount
-            }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+            }, CliJsonOptions.CamelCase));
             return 0;
         }
 
@@ -157,7 +158,7 @@ public static class VideoJobsCommandRunner
             {
                 output.WriteLine("Dry run: no video lane control was changed. Add --apply to request the action.");
                 output.WriteLine(JsonSerializer.Serialize(currentControl,
-                    new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+                    CliJsonOptions.CamelCase));
                 return 0;
             }
 
@@ -165,7 +166,7 @@ public static class VideoJobsCommandRunner
             {
                 VideoStopResult stopped = await control.StopAsync(cancellationToken);
                 output.WriteLine(JsonSerializer.Serialize(stopped,
-                    new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+                    CliJsonOptions.CamelCase));
                 return 0;
             }
 
@@ -173,7 +174,7 @@ public static class VideoJobsCommandRunner
                 ? await control.PauseAsync(cancellationToken)
                 : await control.ResumeAsync(cancellationToken);
             output.WriteLine(JsonSerializer.Serialize(updated,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+                CliJsonOptions.CamelCase));
             return 0;
         }
 
