@@ -104,27 +104,27 @@ public sealed class ReviewSuggestionApplicationTests
             Assert.Equal("human:test", action.Actor);
             Assert.Equal("Identity confirmed.", action.Note);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(
                 1,
                 await ReadInt64Async(
                     connection,
-                    "SELECT COUNT(*) FROM person_labels WHERE face_occurrence_id = $face_id AND person_id = $person_id AND label_kind = 'manual';",
-                    ("$face_id", faceId),
-                    ("$person_id", personId)));
+                    "SELECT COUNT(*) FROM person_labels WHERE face_occurrence_id = @face_id::uuid AND person_id = @person_id::uuid AND label_kind = 'manual';",
+                    ("face_id", faceId),
+                    ("person_id", personId)));
             Assert.Equal(
                 1,
                 await ReadInt64Async(
                     connection,
-                    "SELECT COUNT(*) FROM review_actions WHERE face_occurrence_id = $face_id AND person_id = $person_id AND action_kind = 'assign';",
-                    ("$face_id", faceId),
-                    ("$person_id", personId)));
+                    "SELECT COUNT(*) FROM review_actions WHERE face_occurrence_id = @face_id::uuid AND person_id = @person_id::uuid AND action_kind = 'assign';",
+                    ("face_id", faceId),
+                    ("person_id", personId)));
             Assert.Equal(
                 1,
                 await ReadInt64Async(
                     connection,
-                    "SELECT COUNT(*) FROM identity_suggestion_review_actions WHERE suggestion_id = $suggestion_id AND action_kind = 'accept' AND review_action_id IS NOT NULL;",
-                    ("$suggestion_id", suggestionId)));
+                    "SELECT COUNT(*) FROM identity_suggestion_review_actions WHERE suggestion_id = @suggestion_id AND action_kind = 'accept' AND review_action_id IS NOT NULL;",
+                    ("suggestion_id", suggestionId)));
         }
         finally
         {
@@ -179,19 +179,19 @@ public sealed class ReviewSuggestionApplicationTests
             Assert.Equal("unreviewed", details.Face.State);
             Assert.Empty(details.Actions);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(
                 1,
                 await ReadInt64Async(
                     connection,
-                    "SELECT COUNT(*) FROM identity_suggestions WHERE id = $suggestion_id AND status = 'rejected';",
-                    ("$suggestion_id", suggestionId)));
+                    "SELECT COUNT(*) FROM identity_suggestions WHERE id = @suggestion_id AND status = 'rejected';",
+                    ("suggestion_id", suggestionId)));
             Assert.Equal(
                 1,
                 await ReadInt64Async(
                     connection,
-                    "SELECT COUNT(*) FROM identity_suggestion_review_actions WHERE suggestion_id = $suggestion_id AND action_kind = 'reject' AND review_action_id IS NULL;",
-                    ("$suggestion_id", suggestionId)));
+                    "SELECT COUNT(*) FROM identity_suggestion_review_actions WHERE suggestion_id = @suggestion_id AND action_kind = 'reject' AND review_action_id IS NULL;",
+                    ("suggestion_id", suggestionId)));
             Assert.Equal(0, await ReadInt64Async(connection, "SELECT COUNT(*) FROM review_actions;"));
             Assert.Equal(0, await ReadInt64Async(connection, "SELECT COUNT(*) FROM person_labels;"));
         }
@@ -213,15 +213,15 @@ public sealed class ReviewSuggestionApplicationTests
         string assetId = Guid.NewGuid().ToString();
         string revisionId = Guid.NewGuid().ToString();
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using (PostgresCompatibilityCommand command = connection.CreateCommand())
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using (NpgsqlCommand command = connection.CreateCommand())
         {
             command.CommandText = """
                 INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', $source_root, $created_at_utc);
+                VALUES (@source_id::uuid, 'local-folder', @source_root, @created_at_utc::timestamptz);
 
                 INSERT INTO assets (id, source_id, source_key, created_at_utc)
-                VALUES ($asset_id, $source_id, 'family/secret-photo.jpg', $created_at_utc);
+                VALUES (@asset_id::uuid, @source_id::uuid, 'family/secret-photo.jpg', @created_at_utc::timestamptz);
 
                 INSERT INTO asset_revisions (
                     id,
@@ -233,20 +233,20 @@ public sealed class ReviewSuggestionApplicationTests
                     width,
                     height)
                 VALUES (
-                    $revision_id,
-                    $asset_id,
-                    $revision_hash,
+                    @revision_id::uuid,
+                    @asset_id::uuid,
+                    @revision_hash,
                     3,
-                    $created_at_utc,
+                    @created_at_utc::timestamptz,
                     'image/jpeg',
                     1200,
                     800);
 
                 INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($face_id, $revision_id, 0, $created_at_utc);
+                VALUES (@face_id::uuid, @revision_id::uuid, 0, @created_at_utc::timestamptz);
 
                 INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
-                VALUES ($person_id, 'Ada Lovelace', $created_at_utc, NULL);
+                VALUES (@person_id::uuid, 'Ada Lovelace', @created_at_utc::timestamptz, NULL);
 
                 INSERT INTO identity_suggestions (
                     face_occurrence_id,
@@ -257,13 +257,13 @@ public sealed class ReviewSuggestionApplicationTests
                     status,
                     created_at_utc)
                 VALUES (
-                    $face_id,
-                    $person_id,
+                    @face_id::uuid,
+                    @person_id::uuid,
                     'sface-baseline',
-                    $model_hash,
+                    @model_hash,
                     0.91,
                     'pending',
-                    $created_at_utc);
+                    @created_at_utc::timestamptz);
 
                 INSERT INTO identity_suggestion_rankings (
                     face_occurrence_id,
@@ -274,53 +274,53 @@ public sealed class ReviewSuggestionApplicationTests
                     score_margin,
                     generated_at_utc)
                 SELECT
-                    $face_id,
+                    @face_id::uuid,
                     'sface-baseline',
-                    $model_hash,
+                    @model_hash,
                     1,
                     id,
                     0.12,
-                    $created_at_utc
+                    @created_at_utc::timestamptz
                 FROM identity_suggestions
-                WHERE face_occurrence_id = $face_id
-                  AND suggested_person_id = $person_id
+                WHERE face_occurrence_id = @face_id::uuid
+                  AND suggested_person_id = @person_id::uuid
                   AND model_id = 'sface-baseline'
-                  AND model_hash = $model_hash;
+                  AND model_hash = @model_hash;
                 """;
-            command.Parameters.AddWithValue("$source_id", sourceId);
-            command.Parameters.AddWithValue("$source_root", sourceRoot);
-            command.Parameters.AddWithValue("$asset_id", assetId);
-            command.Parameters.AddWithValue("$revision_id", revisionId);
-            command.Parameters.AddWithValue("$revision_hash", new string('a', 64));
-            command.Parameters.AddWithValue("$face_id", faceId);
-            command.Parameters.AddWithValue("$person_id", personId);
-            command.Parameters.AddWithValue("$model_hash", modelHash);
-            command.Parameters.AddWithValue("$created_at_utc", now);
+            command.Parameters.AddWithValue("source_id", sourceId);
+            command.Parameters.AddWithValue("source_root", sourceRoot);
+            command.Parameters.AddWithValue("asset_id", assetId);
+            command.Parameters.AddWithValue("revision_id", revisionId);
+            command.Parameters.AddWithValue("revision_hash", new string('a', 64));
+            command.Parameters.AddWithValue("face_id", faceId);
+            command.Parameters.AddWithValue("person_id", personId);
+            command.Parameters.AddWithValue("model_hash", modelHash);
+            command.Parameters.AddWithValue("created_at_utc", now);
             await command.ExecuteNonQueryAsync();
         }
 
-        using PostgresCompatibilityCommand read = connection.CreateCommand();
+        using NpgsqlCommand read = connection.CreateCommand();
         read.CommandText = """
             SELECT id
             FROM identity_suggestions
-            WHERE face_occurrence_id = $face_id
-              AND suggested_person_id = $person_id
+            WHERE face_occurrence_id = @face_id::uuid
+              AND suggested_person_id = @person_id::uuid
               AND model_id = 'sface-baseline'
-              AND model_hash = $model_hash;
+              AND model_hash = @model_hash;
             """;
-        read.Parameters.AddWithValue("$face_id", faceId);
-        read.Parameters.AddWithValue("$person_id", personId);
-        read.Parameters.AddWithValue("$model_hash", modelHash);
+        read.Parameters.AddWithValue("face_id", faceId);
+        read.Parameters.AddWithValue("person_id", personId);
+        read.Parameters.AddWithValue("model_hash", modelHash);
         object? value = await read.ExecuteScalarAsync();
         return Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static async Task<long> ReadInt64Async(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         string sql,
         params (string Name, object Value)[] parameters)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         foreach ((string name, object value) in parameters)
         {

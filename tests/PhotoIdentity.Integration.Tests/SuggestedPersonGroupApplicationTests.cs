@@ -117,42 +117,42 @@ public sealed class SuggestedPersonGroupApplicationTests
         string revisionHash = new('c', 64);
         string now = new DateTimeOffset(2026, 9, 13, 15, 0, 0, TimeSpan.Zero).ToString("O");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', 'C:/private/photos', $now);
+                VALUES (@source_id::uuid, 'local-folder', 'C:/private/photos', @now::timestamptz);
             INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
-                VALUES ($asset_id, $source_id, 'group.jpg', $now, $now);
+                VALUES (@asset_id::uuid, @source_id::uuid, 'group.jpg', @now::timestamptz, @now::timestamptz);
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
-                VALUES ($revision_id, $asset_id, $revision_hash, 100, $now, 'image/jpeg', 1000, 800);
+                VALUES (@revision_id::uuid, @asset_id::uuid, @revision_hash, 100, @now::timestamptz, 'image/jpeg', 1000, 800);
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
                 VALUES
-                    ($ada_person_id, 'Ada', $now, NULL),
-                    ($bob_person_id, 'Bob', $now, NULL),
-                    ($cara_person_id, 'Cara', $now, NULL);
+                    (@ada_person_id::uuid, 'Ada', @now::timestamptz, NULL),
+                    (@bob_person_id::uuid, 'Bob', @now::timestamptz, NULL),
+                    (@cara_person_id::uuid, 'Cara', @now::timestamptz, NULL);
             INSERT INTO person_favorites (person_id, favorited_at_utc)
-                VALUES ($ada_person_id, $now);
+                VALUES (@ada_person_id::uuid, @now::timestamptz);
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
                 VALUES
-                    ($ada_high_face_id, $revision_id, 0, $now),
-                    ($ada_medium_face_id, $revision_id, 1, $now),
-                    ($bob_low_face_id, $revision_id, 2, $now),
-                    ($bob_rejected_face_id, $revision_id, 3, $now),
-                    ($cara_reviewed_face_id, $revision_id, 4, $now),
-                    ($other_model_face_id, $revision_id, 5, $now);
+                    (@ada_high_face_id::uuid, @revision_id::uuid, 0, @now::timestamptz),
+                    (@ada_medium_face_id::uuid, @revision_id::uuid, 1, @now::timestamptz),
+                    (@bob_low_face_id::uuid, @revision_id::uuid, 2, @now::timestamptz),
+                    (@bob_rejected_face_id::uuid, @revision_id::uuid, 3, @now::timestamptz),
+                    (@cara_reviewed_face_id::uuid, @revision_id::uuid, 4, @now::timestamptz),
+                    (@other_model_face_id::uuid, @revision_id::uuid, 5, @now::timestamptz);
             INSERT INTO identity_suggestions (
                 face_occurrence_id, suggested_person_id, model_id, model_hash,
                 score, status, created_at_utc)
                 VALUES
-                    ($ada_high_face_id, $ada_person_id, 'sface', $model_hash, 0.91, 'pending', $now),
-                    ($ada_medium_face_id, $ada_person_id, 'sface', $model_hash, 0.60, 'pending', $now),
-                    ($bob_low_face_id, $bob_person_id, 'sface', $model_hash, 0.40, 'pending', $now),
-                    ($bob_rejected_face_id, $bob_person_id, 'sface', $model_hash, 0.95, 'rejected', $now),
-                    ($cara_reviewed_face_id, $cara_person_id, 'sface', $model_hash, 0.96, 'pending', $now),
-                    ($other_model_face_id, $ada_person_id, 'sface', $other_model_hash, 0.99, 'pending', $now);
+                    (@ada_high_face_id::uuid, @ada_person_id::uuid, 'sface', @model_hash, 0.91, 'pending', @now::timestamptz),
+                    (@ada_medium_face_id::uuid, @ada_person_id::uuid, 'sface', @model_hash, 0.60, 'pending', @now::timestamptz),
+                    (@bob_low_face_id::uuid, @bob_person_id::uuid, 'sface', @model_hash, 0.40, 'pending', @now::timestamptz),
+                    (@bob_rejected_face_id::uuid, @bob_person_id::uuid, 'sface', @model_hash, 0.95, 'rejected', @now::timestamptz),
+                    (@cara_reviewed_face_id::uuid, @cara_person_id::uuid, 'sface', @model_hash, 0.96, 'pending', @now::timestamptz),
+                    (@other_model_face_id::uuid, @ada_person_id::uuid, 'sface', @other_model_hash, 0.99, 'pending', @now::timestamptz);
             INSERT INTO identity_suggestion_rankings (
                 face_occurrence_id, model_id, model_hash, rank,
                 suggestion_id, score_margin, generated_at_utc)
@@ -163,9 +163,9 @@ public sealed class SuggestedPersonGroupApplicationTests
                     1,
                     id,
                     CASE
-                        WHEN face_occurrence_id = $ada_high_face_id THEN 0.20
-                        WHEN face_occurrence_id = $ada_medium_face_id THEN 0.05
-                        WHEN face_occurrence_id = $bob_low_face_id THEN 0.02
+                        WHEN face_occurrence_id = @ada_high_face_id::uuid THEN 0.20
+                        WHEN face_occurrence_id = @ada_medium_face_id::uuid THEN 0.05
+                        WHEN face_occurrence_id = @bob_low_face_id::uuid THEN 0.02
                         ELSE 0.25
                     END,
                     created_at_utc
@@ -173,30 +173,30 @@ public sealed class SuggestedPersonGroupApplicationTests
             INSERT INTO review_actions (
                 face_occurrence_id, action_kind, person_id, person_label_id,
                 actor, note, created_at_utc, reversed_at_utc, reverses_action_id)
-                VALUES ($cara_reviewed_face_id, 'unknown', NULL, NULL, 'seed', NULL, $now, NULL, NULL);
+                VALUES (@cara_reviewed_face_id::uuid, 'unknown', NULL, NULL, 'seed', NULL, @now::timestamptz, NULL, NULL);
             """;
-        command.Parameters.AddWithValue("$source_id", sourceId);
-        command.Parameters.AddWithValue("$asset_id", assetId);
-        command.Parameters.AddWithValue("$revision_id", revisionId);
-        command.Parameters.AddWithValue("$revision_hash", revisionHash);
-        command.Parameters.AddWithValue("$ada_person_id", adaPersonId);
-        command.Parameters.AddWithValue("$bob_person_id", bobPersonId);
-        command.Parameters.AddWithValue("$cara_person_id", caraPersonId);
-        command.Parameters.AddWithValue("$ada_high_face_id", adaHighFaceId);
-        command.Parameters.AddWithValue("$ada_medium_face_id", adaMediumFaceId);
-        command.Parameters.AddWithValue("$bob_low_face_id", bobLowFaceId);
-        command.Parameters.AddWithValue("$bob_rejected_face_id", bobRejectedFaceId);
-        command.Parameters.AddWithValue("$cara_reviewed_face_id", caraReviewedFaceId);
-        command.Parameters.AddWithValue("$other_model_face_id", otherModelFaceId);
-        command.Parameters.AddWithValue("$model_hash", modelHash);
-        command.Parameters.AddWithValue("$other_model_hash", otherModelHash);
-        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("source_id", sourceId);
+        command.Parameters.AddWithValue("asset_id", assetId);
+        command.Parameters.AddWithValue("revision_id", revisionId);
+        command.Parameters.AddWithValue("revision_hash", revisionHash);
+        command.Parameters.AddWithValue("ada_person_id", adaPersonId);
+        command.Parameters.AddWithValue("bob_person_id", bobPersonId);
+        command.Parameters.AddWithValue("cara_person_id", caraPersonId);
+        command.Parameters.AddWithValue("ada_high_face_id", adaHighFaceId);
+        command.Parameters.AddWithValue("ada_medium_face_id", adaMediumFaceId);
+        command.Parameters.AddWithValue("bob_low_face_id", bobLowFaceId);
+        command.Parameters.AddWithValue("bob_rejected_face_id", bobRejectedFaceId);
+        command.Parameters.AddWithValue("cara_reviewed_face_id", caraReviewedFaceId);
+        command.Parameters.AddWithValue("other_model_face_id", otherModelFaceId);
+        command.Parameters.AddWithValue("model_hash", modelHash);
+        command.Parameters.AddWithValue("other_model_hash", otherModelHash);
+        command.Parameters.AddWithValue("now", now);
         await command.ExecuteNonQueryAsync();
 
-        using PostgresCompatibilityCommand readSuggestion = connection.CreateCommand();
+        using NpgsqlCommand readSuggestion = connection.CreateCommand();
         readSuggestion.CommandText =
-            "SELECT id FROM identity_suggestions WHERE face_occurrence_id = $face_id AND status = 'pending';";
-        readSuggestion.Parameters.AddWithValue("$face_id", bobLowFaceId);
+            "SELECT id FROM identity_suggestions WHERE face_occurrence_id = @face_id::uuid AND status = 'pending';";
+        readSuggestion.Parameters.AddWithValue("face_id", bobLowFaceId);
         long bobLowSuggestionId = Convert.ToInt64(await readSuggestion.ExecuteScalarAsync());
 
         return new SeededGroups(

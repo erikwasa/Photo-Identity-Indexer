@@ -127,25 +127,25 @@ public sealed class SuggestedPersonReviewFilterApplicationTests
         string modelHash = new('a', 64);
         DateTimeOffset now = new(2026, 8, 19, 20, 0, 0, TimeSpan.Zero);
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
         await ExecuteAsync(
             connection,
             """
             INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', $source_root, $now);
+                VALUES (@source_id::uuid, 'local-folder', @source_root, @now);
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
                 VALUES
-                    ($ada_person_id, 'Ada', $now, NULL),
-                    ($bob_person_id, 'Bob', $now, NULL);
+                    (@ada_person_id::uuid, 'Ada', @now, NULL),
+                    (@bob_person_id::uuid, 'Bob', @now, NULL);
             INSERT INTO processing_runs (id, status, configuration_json, started_at_utc, completed_at_utc)
-                VALUES ($run_id, 'completed', '{}', $now, $now);
+                VALUES (@run_id::uuid, 'completed', '{}', @now, @now);
             """,
-            ("$source_id", sourceId),
-            ("$source_root", sourceRoot),
-            ("$ada_person_id", adaPersonId),
-            ("$bob_person_id", bobPersonId),
-            ("$run_id", runId),
-            ("$now", now.ToString("O")));
+            ("source_id", sourceId),
+            ("source_root", sourceRoot),
+            ("ada_person_id", adaPersonId),
+            ("bob_person_id", bobPersonId),
+            ("run_id", runId),
+            ("now", now));
 
         SeededFace adaHigh = await SeedFaceAsync(connection, sourceId, runId, "ada-high", 'b', now.AddMinutes(-1));
         SeededFace adaMedium = await SeedFaceAsync(connection, sourceId, runId, "ada-medium", 'c', now.AddMinutes(-2));
@@ -183,7 +183,7 @@ public sealed class SuggestedPersonReviewFilterApplicationTests
     }
 
     private static async Task<SeededFace> SeedFaceAsync(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         string sourceId,
         string runId,
         string name,
@@ -194,63 +194,62 @@ public sealed class SuggestedPersonReviewFilterApplicationTests
         string revisionId = Guid.NewGuid().ToString("D");
         string faceId = Guid.NewGuid().ToString("D");
         string jobId = Guid.NewGuid().ToString("D");
-        string timestamp = createdAt.ToString("O");
         await ExecuteAsync(
             connection,
             """
             INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
-                VALUES ($asset_id, $source_id, $source_key, $now, $now);
+                VALUES (@asset_id::uuid, @source_id::uuid, @source_key, @now, @now);
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
-                VALUES ($revision_id, $asset_id, $hash, 100, $now, 'image/jpeg', 640, 480);
+                VALUES (@revision_id::uuid, @asset_id::uuid, @hash, 100, @now, 'image/jpeg', 640, 480);
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($face_id, $revision_id, 0, $now);
+                VALUES (@face_id::uuid, @revision_id::uuid, 0, @now);
             INSERT INTO processing_jobs (
                 id, processing_run_id, asset_revision_id, status, attempt_count,
                 available_at_utc, completed_at_utc, idempotency_key)
-                VALUES ($job_id, $run_id, $revision_id, 'completed', 1, $now, $now, $idempotency_key);
+                VALUES (@job_id::uuid, @run_id::uuid, @revision_id::uuid, 'succeeded', 1, @now, @now, @idempotency_key);
             """,
-            ("$asset_id", assetId),
-            ("$source_id", sourceId),
-            ("$source_key", $"{name}.jpg"),
-            ("$revision_id", revisionId),
-            ("$hash", new string(hashCharacter, 64)),
-            ("$face_id", faceId),
-            ("$job_id", jobId),
-            ("$run_id", runId),
-            ("$idempotency_key", $"{runId}:{revisionId}"),
-            ("$now", timestamp));
+            ("asset_id", assetId),
+            ("source_id", sourceId),
+            ("source_key", $"{name}.jpg"),
+            ("revision_id", revisionId),
+            ("hash", new string(hashCharacter, 64)),
+            ("face_id", faceId),
+            ("job_id", jobId),
+            ("run_id", runId),
+            ("idempotency_key", $"{runId}:{revisionId}"),
+            ("now", createdAt));
         return new SeededFace(faceId);
     }
 
     private static async Task<long> SeedSuggestionAsync(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         string faceId,
         string personId,
         string modelHash,
         double score,
         DateTimeOffset createdAt)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO identity_suggestions (
                 face_occurrence_id, suggested_person_id, model_id, model_hash,
                 score, status, created_at_utc)
-                VALUES ($face_id, $person_id, 'sface', $model_hash, $score, 'pending', $now)
+                VALUES (@face_id::uuid, @person_id::uuid, 'sface', @model_hash, @score, 'pending', @now)
             RETURNING id;
             """;
-        command.Parameters.AddWithValue("$face_id", faceId);
-        command.Parameters.AddWithValue("$person_id", personId);
-        command.Parameters.AddWithValue("$model_hash", modelHash);
-        command.Parameters.AddWithValue("$score", score);
-        command.Parameters.AddWithValue("$now", createdAt.ToString("O"));
+        command.Parameters.AddWithValue("face_id", faceId);
+        command.Parameters.AddWithValue("person_id", personId);
+        command.Parameters.AddWithValue("model_hash", modelHash);
+        command.Parameters.AddWithValue("score", score);
+        command.Parameters.AddWithValue("now", createdAt);
         object? value = await command.ExecuteScalarAsync();
         return Convert.ToInt64(value);
     }
 
     private static Task SeedRankingAsync(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         string faceId,
         string modelHash,
         int rank,
@@ -263,21 +262,21 @@ public sealed class SuggestedPersonReviewFilterApplicationTests
             INSERT INTO identity_suggestion_rankings (
                 face_occurrence_id, model_id, model_hash, rank,
                 suggestion_id, score_margin, generated_at_utc)
-                VALUES ($face_id, 'sface', $model_hash, $rank, $suggestion_id, $score_margin, $now);
+                VALUES (@face_id::uuid, 'sface', @model_hash, @rank, @suggestion_id, @score_margin, @now);
             """,
-            ("$face_id", faceId),
-            ("$model_hash", modelHash),
-            ("$rank", rank),
-            ("$suggestion_id", suggestionId),
-            ("$score_margin", scoreMargin),
-            ("$now", generatedAt.ToString("O")));
+            ("face_id", faceId),
+            ("model_hash", modelHash),
+            ("rank", rank),
+            ("suggestion_id", suggestionId),
+            ("score_margin", scoreMargin),
+            ("now", generatedAt));
 
     private static async Task ExecuteAsync(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         string sql,
         params (string Name, object? Value)[] parameters)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         foreach ((string name, object? value) in parameters)
         {
