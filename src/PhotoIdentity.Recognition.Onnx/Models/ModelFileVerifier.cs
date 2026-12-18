@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace PhotoIdentity.Recognition.Onnx.Models;
@@ -22,6 +23,10 @@ public sealed class ModelIntegrityException : Exception
 
 public sealed class ModelFileVerifier
 {
+    [SuppressMessage(
+        "Performance",
+        "CA1822:Mark members as static",
+        Justification = "Public instance method; callers create verifiers and ModelInstaller takes one as a constructor argument, so making it static would change the public API.")]
     public async Task<ModelFileVerification> VerifyAsync(
         string path,
         ModelManifest manifest,
