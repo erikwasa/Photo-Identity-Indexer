@@ -6,6 +6,10 @@ namespace PhotoIdentity.Core.Tests;
 
 public sealed class PhotoSearchRankerTests
 {
+    private static readonly string[] SemanticAndCaptionSources = ["semantic", "caption"];
+    private static readonly string[] SemanticSources = ["semantic"];
+    private static readonly string[] CaptionSources = ["caption"];
+
     [Fact]
     public void Combined_search_keeps_semantic_and_caption_provenance()
     {
@@ -26,7 +30,7 @@ public sealed class PhotoSearchRankerTests
             limit: 10);
 
         PhotoSearchRankedHit first = Assert.Single(result, item => item.RevisionId == both);
-        Assert.Equal(new[] { "semantic", "caption" }, first.Sources);
+        Assert.Equal(SemanticAndCaptionSources, first.Sources);
         Assert.Equal(0.91, first.SemanticScore);
         Assert.Equal(1.2, first.CaptionScore);
         Assert.Equal("sv", first.CaptionLanguage);
@@ -45,7 +49,7 @@ public sealed class PhotoSearchRankerTests
             PhotoSearchModes.Combined,
             limit: 10));
 
-        Assert.Equal(new[] { "semantic" }, hit.Sources);
+        Assert.Equal(SemanticSources, hit.Sources);
         Assert.Equal(0.77, hit.SemanticScore);
         Assert.Null(hit.CaptionScore);
         Assert.Null(hit.Caption);
@@ -64,7 +68,7 @@ public sealed class PhotoSearchRankerTests
             limit: 10));
 
         Assert.Equal(caption, hit.RevisionId);
-        Assert.Equal(new[] { "caption" }, hit.Sources);
+        Assert.Equal(CaptionSources, hit.Sources);
         Assert.Null(hit.SemanticScore);
     }
 

@@ -23,7 +23,7 @@ public sealed class VideoFrameEvidenceModelProvenanceTests
         VideoFrameEvidenceBatch Good(VideoFrameEvidenceProvenance source) => new(
             source, [new VideoFrameEvidenceItem(
                 plan.Samples[0].TimestampMilliseconds, null, "An object.",
-                new[] { 0.6f, 0.8f })]);
+                [0.6f, 0.8f])]);
         string Result(VideoFrameEvidenceProvenance source) =>
             VideoFrameEvidenceContract.Validate(
                 plan, Good(source), expected, true, false, true).ReasonCode;

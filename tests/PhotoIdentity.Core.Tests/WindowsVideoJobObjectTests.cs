@@ -9,7 +9,7 @@ namespace PhotoIdentity.Core.Tests;
 // while probing an unsupported native mitigation. Do not run it alongside
 // other test collections in the same xUnit test host.
 [CollectionDefinition("WindowsVideoJobObjectTests", DisableParallelization = true)]
-public sealed class WindowsVideoJobObjectTestsCollection { }
+public sealed class WindowsVideoJobObjectTestsDefinition { }
 
 [Collection("WindowsVideoJobObjectTests")]
 public sealed class WindowsVideoJobObjectTests

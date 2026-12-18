@@ -38,12 +38,12 @@ public sealed class VideoFrameRetrievalScoringTests
     public void Rejects_nan_dimension_mismatch_zero_vectors_and_invalid_limits()
     {
         Assert.Throws<ArgumentException>(() => VideoFrameRetrievalScoring.Compare(
-            [new float[] { 1f, 0f }], [0f, 0f]));
+            [[1f, 0f]], [0f, 0f]));
         Assert.Throws<ArgumentException>(() => VideoFrameRetrievalScoring.Compare(
-            [new float[] { 1f, float.NaN }], [1f, 0f]));
+            [[1f, float.NaN]], [1f, 0f]));
         Assert.Throws<ArgumentException>(() => VideoFrameRetrievalScoring.Compare(
-            [new float[] { 1f, 0f, 0f }], [1f, 0f]));
+            [[1f, 0f, 0f]], [1f, 0f]));
         Assert.Throws<ArgumentOutOfRangeException>(() => VideoFrameRetrievalScoring.Compare(
-            [new float[] { 1f, 0f }], [1f, 0f], 25));
+            [[1f, 0f]], [1f, 0f], 25));
     }
 }
