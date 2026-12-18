@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../PhotoIdentity.Catalog/PhotoIdentity.Catalog.csproj" />
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
     <ProjectReference Include="../PhotoIdentity.Faces/PhotoIdentity.Faces.csproj" />
   </ItemGroup>

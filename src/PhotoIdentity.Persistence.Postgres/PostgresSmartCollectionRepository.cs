@@ -2,10 +2,9 @@ using System.Globalization;
 using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Places;
-using PhotoIdentity.Core.Tags;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

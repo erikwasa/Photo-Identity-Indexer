@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 
 namespace PhotoIdentity.Source.OneDriveSync;
 

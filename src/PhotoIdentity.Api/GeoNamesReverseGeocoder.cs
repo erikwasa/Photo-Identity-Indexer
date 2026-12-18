@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using PhotoIdentity.Core.Places;
+using PhotoIdentity.Catalog;
 
 namespace PhotoIdentity.Api;
 

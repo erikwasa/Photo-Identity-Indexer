@@ -3,7 +3,7 @@ using System.Text;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.Xmp;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 
 namespace PhotoIdentity.Source.Local;
 

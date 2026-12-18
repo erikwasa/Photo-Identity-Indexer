@@ -1,6 +1,6 @@
 using System.Net;
 using PhotoIdentity.Api;
-using PhotoIdentity.Core.Places;
+using PhotoIdentity.Catalog;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

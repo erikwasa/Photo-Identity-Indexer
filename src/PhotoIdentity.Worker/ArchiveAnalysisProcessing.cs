@@ -1,8 +1,6 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Recognition.Onnx.Models;
 

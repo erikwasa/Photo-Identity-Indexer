@@ -1,4 +1,5 @@
-using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Catalog;
+
 
 namespace PhotoIdentity.PhotoQualityEvaluation;
 

@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="src/PhotoIdentity.Api/PhotoIdentity.Api.csproj" />
   <Project Path="src/PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
+  <Project Path="src/PhotoIdentity.Catalog/PhotoIdentity.Catalog.csproj" />
   <Project Path="src/PhotoIdentity.Cli/PhotoIdentity.Cli.csproj" />
   <Project Path="src/PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
   <Project Path="src/PhotoIdentity.Core/PhotoIdentity.Core.csproj" />

@@ -1,5 +1,4 @@
-using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.Local;

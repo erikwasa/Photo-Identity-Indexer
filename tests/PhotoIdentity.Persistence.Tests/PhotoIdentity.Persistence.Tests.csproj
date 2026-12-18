@@ -13,6 +13,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/PhotoIdentity.Catalog/PhotoIdentity.Catalog.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />
     <ProjectReference Include="../PhotoIdentity.TestSupport.Postgres/PhotoIdentity.TestSupport.Postgres.csproj" />
   </ItemGroup>

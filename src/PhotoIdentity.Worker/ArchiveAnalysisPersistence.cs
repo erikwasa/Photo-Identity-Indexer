@@ -1,6 +1,4 @@
-using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Worker;

@@ -1,12 +1,8 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.EventLog;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
-using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Places;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Sources;
-using PhotoIdentity.Core.Tags;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Persistence.Postgres;

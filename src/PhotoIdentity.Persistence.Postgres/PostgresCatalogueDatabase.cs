@@ -1,5 +1,5 @@
 using Npgsql;
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Catalog;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

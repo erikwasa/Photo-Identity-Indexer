@@ -135,7 +135,7 @@ internal static class PhotoQualityBenchmarkFile
         IEnumerable<PhotoQualityBenchmarkPhoto> photos)
     {
         PhotoQualityBenchmarkPhoto[] source = photos.ToArray();
-        PhotoIdentity.Core.Imaging.PhotoQualityBenchmarkStratum[] strata =
+        PhotoIdentity.Catalog.PhotoQualityBenchmarkStratum[] strata =
             source.Select(photo => photo.Stratum).ToArray();
 
         return new PhotoQualityBenchmarkCoverage(

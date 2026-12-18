@@ -1,10 +1,6 @@
 using PhotoIdentity.Captioning;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
-using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Places;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Sources;
-using PhotoIdentity.Core.Tags;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 

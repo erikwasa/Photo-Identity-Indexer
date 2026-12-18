@@ -1,6 +1,6 @@
 using System.Text.Json;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Cli;
-using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Source.OneDriveSync;
 using Xunit;
 

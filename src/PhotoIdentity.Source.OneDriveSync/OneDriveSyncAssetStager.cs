@@ -2,8 +2,8 @@ using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
-using PhotoIdentity.Core.Sources;
 
 namespace PhotoIdentity.Source.OneDriveSync;
 

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Npgsql;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

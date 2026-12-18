@@ -1,9 +1,9 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Http;
 using PhotoIdentity.Api;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

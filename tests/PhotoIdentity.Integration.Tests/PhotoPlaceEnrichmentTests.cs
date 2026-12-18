@@ -1,8 +1,8 @@
 using System.Globalization;
 using PhotoIdentity.Api;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Places;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -347,7 +347,7 @@ public sealed class PhotoPlaceEnrichmentTests
     {
         await new PostgresAssetCatalogueRepository(database).SavePhotoMetadataAsync(
             revisionId,
-            new PhotoIdentity.Core.Sources.PhotoCaptureMetadata(
+            new PhotoIdentity.Catalog.PhotoCaptureMetadata(
                 latitude: latitude,
                 longitude: longitude),
             new DateTimeOffset(2026, 8, 17, 0, 0, 0, TimeSpan.Zero));

@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Web.Contracts;
 using Xunit;
 

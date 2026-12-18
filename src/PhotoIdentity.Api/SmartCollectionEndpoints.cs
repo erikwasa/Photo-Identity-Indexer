@@ -1,8 +1,7 @@
 using System.Globalization;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Places;
-using PhotoIdentity.Core.Tags;
 using PhotoIdentity.Worker;
 
 namespace PhotoIdentity.Api;

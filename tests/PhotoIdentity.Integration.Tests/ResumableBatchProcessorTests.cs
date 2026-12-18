@@ -1,5 +1,5 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Worker;
 using System.Text.Json;
 using Xunit;

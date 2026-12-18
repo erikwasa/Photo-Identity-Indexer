@@ -1,5 +1,5 @@
-using PhotoIdentity.Core.Places;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
+
 
 namespace PhotoIdentity.Api;
 
