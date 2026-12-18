@@ -35,7 +35,7 @@ public sealed class DetectorRolloutApplicationTests
                 item.Options.Select(value => value.FaceOccurrenceId).OrderBy(value => value));
             Assert.Null(item.LatestResolution);
 
-            await using (PostgresCompatibilityConnection before = await state.Database.OpenConnectionAsync())
+            await using (NpgsqlConnection before = await state.Database.OpenConnectionAsync())
             {
                 Assert.Equal(2L, await CountAsync(before, "face_occurrences"));
                 Assert.Equal(2L, await CountAsync(before, "face_observations"));
@@ -63,7 +63,7 @@ public sealed class DetectorRolloutApplicationTests
             Assert.Equal(1, summary.ReadyToApplyCount);
             Assert.False(summary.RolloutComplete);
 
-            await using PostgresCompatibilityConnection after = await state.Database.OpenConnectionAsync();
+            await using NpgsqlConnection after = await state.Database.OpenConnectionAsync();
             Assert.Equal(2L, await CountAsync(after, "face_occurrences"));
             Assert.Equal(2L, await CountAsync(after, "face_observations"));
             Assert.Equal(0L, await CountAsync(after, "face_crops"));
@@ -108,8 +108,8 @@ public sealed class DetectorRolloutApplicationTests
         PostgresTestCatalogueDatabase database = new(databasePath);
         await database.InitializeAsync();
         DateTimeOffset now = new(2026, 8, 7, 20, 45, 0, TimeSpan.Zero);
-        string sourceId = Guid.NewGuid().ToString();
-        string assetId = Guid.NewGuid().ToString();
+        Guid sourceId = Guid.NewGuid();
+        Guid assetId = Guid.NewGuid();
         AssetRevisionId revisionId = AssetRevisionId.New();
         ProcessingRunId runId = ProcessingRunId.New();
         FaceOccurrenceId first = FaceOccurrenceId.New();
@@ -117,34 +117,34 @@ public sealed class DetectorRolloutApplicationTests
         NormalizedBoundingBox candidateBox = Box(0.20, 0.20);
         NormalizedFaceLandmarks candidateLandmarks = Landmarks(0.20, 0.20);
 
-        await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
         {
             using NpgsqlTransaction transaction = connection.BeginTransaction();
             await ExecuteAsync(connection, transaction,
-                "INSERT INTO sources (id, kind, root_locator, created_at_utc) VALUES ($id, 'local-folder', $root, $now);",
-                ("$id", sourceId),
-                ("$root", directoryRoot(databasePath)),
-                ("$now", now.ToString("O")));
+                "INSERT INTO sources (id, kind, root_locator, created_at_utc) VALUES (@id, 'local-folder', @root, @now);",
+                ("id", sourceId),
+                ("root", directoryRoot(databasePath)),
+                ("now", now));
             await ExecuteAsync(connection, transaction,
-                "INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc) VALUES ($id, $source_id, 'photo.jpg', $now, $now);",
-                ("$id", assetId), ("$source_id", sourceId), ("$now", now.ToString("O")));
+                "INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc) VALUES (@id, @source_id, 'photo.jpg', @now, @now);",
+                ("id", assetId), ("source_id", sourceId), ("now", now));
             await ExecuteAsync(connection, transaction,
                 """
                 INSERT INTO asset_revisions (
                     id, asset_id, content_sha256, size_bytes, observed_at_utc, media_type, width, height)
-                VALUES ($id, $asset_id, $hash, 123, $now, 'image/jpeg', 1000, 800);
+                VALUES (@id, @asset_id, @hash, 123, @now, 'image/jpeg', 1000, 800);
                 """,
-                ("$id", revisionId.ToString()),
-                ("$asset_id", assetId),
-                ("$hash", Digest('d').ToString()),
-                ("$now", now.ToString("O")));
+                ("id", revisionId.Value),
+                ("asset_id", assetId),
+                ("hash", Digest('d').ToString()),
+                ("now", now));
             await ExecuteAsync(connection, transaction,
                 """
                 INSERT INTO processing_runs (
                     id, status, configuration_json, started_at_utc, completed_at_utc, error, cancellation_requested_at_utc)
-                VALUES ($id, 'pending', '{}', $now, NULL, NULL, NULL);
+                VALUES (@id, 'pending', '{}', @now, NULL, NULL, NULL);
                 """,
-                ("$id", runId.ToString()), ("$now", now.ToString("O")));
+                ("id", runId.Value), ("now", now));
 
             await InsertExistingAsync(connection, transaction, first, revisionId, 0, candidateBox, candidateLandmarks, now);
             await InsertExistingAsync(
@@ -185,7 +185,7 @@ public sealed class DetectorRolloutApplicationTests
     }
 
     private static async Task InsertExistingAsync(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         FaceOccurrenceId occurrenceId,
         AssetRevisionId revisionId,
@@ -195,22 +195,22 @@ public sealed class DetectorRolloutApplicationTests
         DateTimeOffset now)
     {
         await ExecuteAsync(connection, transaction,
-            "INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc) VALUES ($id, $revision_id, $ordinal, $now);",
-            ("$id", occurrenceId.ToString()),
-            ("$revision_id", revisionId.ToString()),
-            ("$ordinal", ordinal),
-            ("$now", now.ToString("O")));
+            "INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc) VALUES (@id, @revision_id, @ordinal, @now);",
+            ("id", occurrenceId.Value),
+            ("revision_id", revisionId.Value),
+            ("ordinal", ordinal),
+            ("now", now));
         await ExecuteAsync(connection, transaction,
             """
             INSERT INTO face_observations (
                 face_occurrence_id, detector_model_id, detector_model_hash,
                 confidence, bounding_box_json, landmarks_json, observed_at_utc)
-            VALUES ($id, 'yunet-2023mar-fp32', $hash, 0.9, $box, $landmarks, $now);
+            VALUES (@id, 'yunet-2023mar-fp32', @hash, 0.9, @box::jsonb, @landmarks::jsonb, @now);
             """,
-            ("$id", occurrenceId.ToString()),
-            ("$hash", Digest('e').ToString()),
-            ("$box", JsonSerializer.Serialize(new[] { box.X, box.Y, box.Width, box.Height })),
-            ("$landmarks", JsonSerializer.Serialize(new[]
+            ("id", occurrenceId.Value),
+            ("hash", Digest('e').ToString()),
+            ("box", JsonSerializer.Serialize(new[] { box.X, box.Y, box.Width, box.Height })),
+            ("landmarks", JsonSerializer.Serialize(new[]
             {
                 new[] { landmarks.LeftEye.X, landmarks.LeftEye.Y },
                 new[] { landmarks.RightEye.X, landmarks.RightEye.Y },
@@ -218,7 +218,7 @@ public sealed class DetectorRolloutApplicationTests
                 new[] { landmarks.MouthLeft.X, landmarks.MouthLeft.Y },
                 new[] { landmarks.MouthRight.X, landmarks.MouthRight.Y },
             })),
-            ("$now", now.ToString("O")));
+            ("now", now));
     }
 
     private static DetectorPipelineDefinition Pipeline() =>
@@ -268,12 +268,12 @@ public sealed class DetectorRolloutApplicationTests
             now);
 
     private static async Task ExecuteAsync(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         string sql,
         params (string Name, object Value)[] parameters)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
         foreach ((string name, object value) in parameters)
@@ -283,9 +283,9 @@ public sealed class DetectorRolloutApplicationTests
         await command.ExecuteNonQueryAsync();
     }
 
-    private static async Task<long> CountAsync(PostgresCompatibilityConnection connection, string table)
+    private static async Task<long> CountAsync(NpgsqlConnection connection, string table)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM {table};";
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
@@ -317,7 +317,7 @@ public sealed class DetectorRolloutApplicationTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

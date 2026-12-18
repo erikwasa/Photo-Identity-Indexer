@@ -108,59 +108,59 @@ public sealed class ReviewQueueNavigationApplicationTests
         string oldestFaceId = Guid.NewGuid().ToString("D");
         string now = new DateTimeOffset(2026, 7, 30, 20, 0, 0, TimeSpan.Zero).ToString("O");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', $source_root, $now);
+                VALUES (@source_id::uuid, 'local-folder', @source_root, @now::timestamptz);
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
-                VALUES ($person_id, 'Queue Person', $now, NULL);
+                VALUES (@person_id::uuid, 'Queue Person', @now::timestamptz, NULL);
             INSERT INTO processing_runs (id, status, configuration_json, started_at_utc, completed_at_utc)
-                VALUES ($run_id, 'completed', '{}', $now, $now);
+                VALUES (@run_id::uuid, 'completed', '{}', @now::timestamptz, @now::timestamptz);
 
             INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
                 VALUES
-                    ($newest_asset_id, $source_id, 'newest.jpg', $now, $now),
-                    ($middle_asset_id, $source_id, 'middle.jpg', $now, $now),
-                    ($oldest_asset_id, $source_id, 'oldest.jpg', $now, $now);
+                    (@newest_asset_id::uuid, @source_id::uuid, 'newest.jpg', @now::timestamptz, @now::timestamptz),
+                    (@middle_asset_id::uuid, @source_id::uuid, 'middle.jpg', @now::timestamptz, @now::timestamptz),
+                    (@oldest_asset_id::uuid, @source_id::uuid, 'oldest.jpg', @now::timestamptz, @now::timestamptz);
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
                 VALUES
-                    ($newest_revision_id, $newest_asset_id, $newest_hash, 100, $now, 'image/jpeg', 640, 480),
-                    ($middle_revision_id, $middle_asset_id, $middle_hash, 100, $now, 'image/jpeg', 640, 480),
-                    ($oldest_revision_id, $oldest_asset_id, $oldest_hash, 100, $now, 'image/jpeg', 640, 480);
+                    (@newest_revision_id::uuid, @newest_asset_id::uuid, @newest_hash, 100, @now::timestamptz, 'image/jpeg', 640, 480),
+                    (@middle_revision_id::uuid, @middle_asset_id::uuid, @middle_hash, 100, @now::timestamptz, 'image/jpeg', 640, 480),
+                    (@oldest_revision_id::uuid, @oldest_asset_id::uuid, @oldest_hash, 100, @now::timestamptz, 'image/jpeg', 640, 480);
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
                 VALUES
-                    ($newest_face_id, $newest_revision_id, 0, $newest_created),
-                    ($middle_face_id, $middle_revision_id, 0, $middle_created),
-                    ($oldest_face_id, $oldest_revision_id, 0, $oldest_created);
+                    (@newest_face_id::uuid, @newest_revision_id::uuid, 0, @newest_created),
+                    (@middle_face_id::uuid, @middle_revision_id::uuid, 0, @middle_created),
+                    (@oldest_face_id::uuid, @oldest_revision_id::uuid, 0, @oldest_created);
             INSERT INTO processing_jobs (
                 id, processing_run_id, asset_revision_id, status, attempt_count,
                 available_at_utc, completed_at_utc, idempotency_key)
                 VALUES
-                    ($newest_job_id, $run_id, $newest_revision_id, 'completed', 1, $now, $now, $newest_key),
-                    ($middle_job_id, $run_id, $middle_revision_id, 'completed', 1, $now, $now, $middle_key),
-                    ($oldest_job_id, $run_id, $oldest_revision_id, 'completed', 1, $now, $now, $oldest_key);
+                    (@newest_job_id::uuid, @run_id::uuid, @newest_revision_id::uuid, 'succeeded', 1, @now::timestamptz, @now::timestamptz, @newest_key),
+                    (@middle_job_id::uuid, @run_id::uuid, @middle_revision_id::uuid, 'succeeded', 1, @now::timestamptz, @now::timestamptz, @middle_key),
+                    (@oldest_job_id::uuid, @run_id::uuid, @oldest_revision_id::uuid, 'succeeded', 1, @now::timestamptz, @now::timestamptz, @oldest_key);
             INSERT INTO identity_suggestions (
                 face_occurrence_id, suggested_person_id, model_id, model_hash,
                 score, status, created_at_utc)
                 VALUES
-                    ($newest_face_id, $person_id, 'sface', $model_hash, 0.95, 'pending', $now),
-                    ($middle_face_id, $person_id, 'sface', $model_hash, 0.94, 'pending', $now),
-                    ($oldest_face_id, $person_id, 'sface', $model_hash, 0.93, 'pending', $now);
+                    (@newest_face_id::uuid, @person_id::uuid, 'sface', @model_hash, 0.95, 'pending', @now::timestamptz),
+                    (@middle_face_id::uuid, @person_id::uuid, 'sface', @model_hash, 0.94, 'pending', @now::timestamptz),
+                    (@oldest_face_id::uuid, @person_id::uuid, 'sface', @model_hash, 0.93, 'pending', @now::timestamptz);
             INSERT INTO identity_suggestion_rankings (
                 face_occurrence_id, model_id, model_hash, rank,
                 suggestion_id, score_margin, generated_at_utc)
                 SELECT face_occurrence_id, model_id, model_hash, 1, id, 0.12, created_at_utc
                 FROM identity_suggestions;
             """;
-        command.Parameters.AddWithValue("$source_id", sourceId);
-        command.Parameters.AddWithValue("$source_root", sourceRoot);
-        command.Parameters.AddWithValue("$person_id", personId);
-        command.Parameters.AddWithValue("$run_id", runId);
-        command.Parameters.AddWithValue("$model_hash", modelHash);
-        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("source_id", sourceId);
+        command.Parameters.AddWithValue("source_root", sourceRoot);
+        command.Parameters.AddWithValue("person_id", personId);
+        command.Parameters.AddWithValue("run_id", runId);
+        command.Parameters.AddWithValue("model_hash", modelHash);
+        command.Parameters.AddWithValue("now", now);
 
         string[] names = ["newest", "middle", "oldest"];
         string[] faceIds = [newestFaceId, middleFaceId, oldestFaceId];
@@ -168,16 +168,16 @@ public sealed class ReviewQueueNavigationApplicationTests
         {
             string name = names[index];
             string revisionId = Guid.NewGuid().ToString("D");
-            command.Parameters.AddWithValue($"${name}_asset_id", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue($"${name}_revision_id", revisionId);
-            command.Parameters.AddWithValue($"${name}_hash", new string((char)('b' + index), 64));
-            command.Parameters.AddWithValue($"${name}_face_id", faceIds[index]);
-            command.Parameters.AddWithValue($"${name}_job_id", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue($"${name}_key", $"{runId}:{revisionId}");
+            command.Parameters.AddWithValue($"{name}_asset_id", Guid.NewGuid());
+            command.Parameters.AddWithValue($"{name}_revision_id", revisionId);
+            command.Parameters.AddWithValue($"{name}_hash", new string((char)('b' + index), 64));
+            command.Parameters.AddWithValue($"{name}_face_id", faceIds[index]);
+            command.Parameters.AddWithValue($"{name}_job_id", Guid.NewGuid());
+            command.Parameters.AddWithValue($"{name}_key", $"{runId}:{revisionId}");
         }
-        command.Parameters.AddWithValue("$newest_created", new DateTimeOffset(2026, 7, 30, 20, 3, 0, TimeSpan.Zero).ToString("O"));
-        command.Parameters.AddWithValue("$middle_created", new DateTimeOffset(2026, 7, 30, 20, 2, 0, TimeSpan.Zero).ToString("O"));
-        command.Parameters.AddWithValue("$oldest_created", new DateTimeOffset(2026, 7, 30, 20, 1, 0, TimeSpan.Zero).ToString("O"));
+        command.Parameters.AddWithValue("newest_created", new DateTimeOffset(2026, 7, 30, 20, 3, 0, TimeSpan.Zero));
+        command.Parameters.AddWithValue("middle_created", new DateTimeOffset(2026, 7, 30, 20, 2, 0, TimeSpan.Zero));
+        command.Parameters.AddWithValue("oldest_created", new DateTimeOffset(2026, 7, 30, 20, 1, 0, TimeSpan.Zero));
         await command.ExecuteNonQueryAsync();
 
         return new SeededQueue(

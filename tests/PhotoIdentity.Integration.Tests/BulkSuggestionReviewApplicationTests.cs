@@ -77,7 +77,7 @@ public sealed class BulkSuggestionReviewApplicationTests
             Assert.Equal(2, result.AffectedCount);
             Assert.Equal(seeded.AdaPersonId, result.Person.Id);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(2, await ReadInt64Async(
                 connection,
                 "SELECT COUNT(*) FROM person_labels WHERE label_kind = 'manual';"));
@@ -165,7 +165,7 @@ public sealed class BulkSuggestionReviewApplicationTests
             string conflict = await commitResponse.Content.ReadAsStringAsync();
             Assert.Contains("preview", conflict, StringComparison.OrdinalIgnoreCase);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(1, await ReadInt64Async(
                 connection,
                 "SELECT COUNT(*) FROM review_actions WHERE action_kind = 'assign';"));
@@ -203,57 +203,57 @@ public sealed class BulkSuggestionReviewApplicationTests
         string modelHash = new('a', 64);
         string now = new DateTimeOffset(2026, 7, 31, 0, 0, 0, TimeSpan.Zero).ToString("O");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', $source_root, $now);
+                VALUES (@source_id::uuid, 'local-folder', @source_root, @now::timestamptz);
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
                 VALUES
-                    ($ada_person_id, 'Ada', $now, NULL),
-                    ($bob_person_id, 'Bob', $now, NULL);
+                    (@ada_person_id::uuid, 'Ada', @now::timestamptz, NULL),
+                    (@bob_person_id::uuid, 'Bob', @now::timestamptz, NULL);
             INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
-                VALUES ($asset_id, $source_id, 'group-photo.jpg', $now, $now);
+                VALUES (@asset_id::uuid, @source_id::uuid, 'group-photo.jpg', @now::timestamptz, @now::timestamptz);
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
-                VALUES ($revision_id, $asset_id, $revision_hash, 1234, $now, 'image/jpeg', 800, 600);
+                VALUES (@revision_id::uuid, @asset_id::uuid, @revision_hash, 1234, @now::timestamptz, 'image/jpeg', 800, 600);
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
                 VALUES
-                    ($first_ada_face_id, $revision_id, 0, $now),
-                    ($second_ada_face_id, $revision_id, 1, $now),
-                    ($bob_face_id, $revision_id, 2, $now);
+                    (@first_ada_face_id::uuid, @revision_id::uuid, 0, @now::timestamptz),
+                    (@second_ada_face_id::uuid, @revision_id::uuid, 1, @now::timestamptz),
+                    (@bob_face_id::uuid, @revision_id::uuid, 2, @now::timestamptz);
             INSERT INTO identity_suggestions (
                 id, face_occurrence_id, suggested_person_id, model_id, model_hash,
                 score, status, created_at_utc)
                 VALUES
-                    ($first_ada_suggestion_id, $first_ada_face_id, $ada_person_id, $model_id, $model_hash, 0.94, 'pending', $now),
-                    ($second_ada_suggestion_id, $second_ada_face_id, $ada_person_id, $model_id, $model_hash, 0.92, 'pending', $now),
-                    ($bob_suggestion_id, $bob_face_id, $bob_person_id, $model_id, $model_hash, 0.90, 'pending', $now);
+                    (@first_ada_suggestion_id, @first_ada_face_id::uuid, @ada_person_id::uuid, @model_id, @model_hash, 0.94, 'pending', @now::timestamptz),
+                    (@second_ada_suggestion_id, @second_ada_face_id::uuid, @ada_person_id::uuid, @model_id, @model_hash, 0.92, 'pending', @now::timestamptz),
+                    (@bob_suggestion_id, @bob_face_id::uuid, @bob_person_id::uuid, @model_id, @model_hash, 0.90, 'pending', @now::timestamptz);
             INSERT INTO identity_suggestion_rankings (
                 face_occurrence_id, model_id, model_hash, rank,
                 suggestion_id, score_margin, generated_at_utc)
                 VALUES
-                    ($first_ada_face_id, $model_id, $model_hash, 1, $first_ada_suggestion_id, 0.20, $now),
-                    ($second_ada_face_id, $model_id, $model_hash, 1, $second_ada_suggestion_id, 0.18, $now),
-                    ($bob_face_id, $model_id, $model_hash, 1, $bob_suggestion_id, 0.15, $now);
+                    (@first_ada_face_id::uuid, @model_id, @model_hash, 1, @first_ada_suggestion_id, 0.20, @now::timestamptz),
+                    (@second_ada_face_id::uuid, @model_id, @model_hash, 1, @second_ada_suggestion_id, 0.18, @now::timestamptz),
+                    (@bob_face_id::uuid, @model_id, @model_hash, 1, @bob_suggestion_id, 0.15, @now::timestamptz);
             """;
-        command.Parameters.AddWithValue("$source_id", sourceId);
-        command.Parameters.AddWithValue("$source_root", sourceRoot);
-        command.Parameters.AddWithValue("$ada_person_id", adaPersonId);
-        command.Parameters.AddWithValue("$bob_person_id", bobPersonId);
-        command.Parameters.AddWithValue("$asset_id", assetId);
-        command.Parameters.AddWithValue("$revision_id", revisionId);
-        command.Parameters.AddWithValue("$revision_hash", new string('b', 64));
-        command.Parameters.AddWithValue("$first_ada_face_id", firstAdaFaceId);
-        command.Parameters.AddWithValue("$second_ada_face_id", secondAdaFaceId);
-        command.Parameters.AddWithValue("$bob_face_id", bobFaceId);
-        command.Parameters.AddWithValue("$first_ada_suggestion_id", firstAdaSuggestionId);
-        command.Parameters.AddWithValue("$second_ada_suggestion_id", secondAdaSuggestionId);
-        command.Parameters.AddWithValue("$bob_suggestion_id", bobSuggestionId);
-        command.Parameters.AddWithValue("$model_id", modelId);
-        command.Parameters.AddWithValue("$model_hash", modelHash);
-        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("source_id", sourceId);
+        command.Parameters.AddWithValue("source_root", sourceRoot);
+        command.Parameters.AddWithValue("ada_person_id", adaPersonId);
+        command.Parameters.AddWithValue("bob_person_id", bobPersonId);
+        command.Parameters.AddWithValue("asset_id", assetId);
+        command.Parameters.AddWithValue("revision_id", revisionId);
+        command.Parameters.AddWithValue("revision_hash", new string('b', 64));
+        command.Parameters.AddWithValue("first_ada_face_id", firstAdaFaceId);
+        command.Parameters.AddWithValue("second_ada_face_id", secondAdaFaceId);
+        command.Parameters.AddWithValue("bob_face_id", bobFaceId);
+        command.Parameters.AddWithValue("first_ada_suggestion_id", firstAdaSuggestionId);
+        command.Parameters.AddWithValue("second_ada_suggestion_id", secondAdaSuggestionId);
+        command.Parameters.AddWithValue("bob_suggestion_id", bobSuggestionId);
+        command.Parameters.AddWithValue("model_id", modelId);
+        command.Parameters.AddWithValue("model_hash", modelHash);
+        command.Parameters.AddWithValue("now", now);
         await command.ExecuteNonQueryAsync();
 
         return new SeededSuggestions(
@@ -267,17 +267,17 @@ public sealed class BulkSuggestionReviewApplicationTests
             bobSuggestionId);
     }
 
-    private static async Task<long> ReadInt64Async(PostgresCompatibilityConnection connection, string sql)
+    private static async Task<long> ReadInt64Async(NpgsqlConnection connection, string sql)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         object? value = await command.ExecuteScalarAsync();
         return Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
-    private static async Task<string> ReadStringAsync(PostgresCompatibilityConnection connection, string sql)
+    private static async Task<string> ReadStringAsync(NpgsqlConnection connection, string sql)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         object? value = await command.ExecuteScalarAsync();
         return Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";

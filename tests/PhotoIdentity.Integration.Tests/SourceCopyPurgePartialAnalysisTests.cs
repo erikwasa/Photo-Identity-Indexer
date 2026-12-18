@@ -34,9 +34,9 @@ public sealed class SourceCopyPurgePartialAnalysisTests
             DateTimeOffset now = new(2026, 9, 26, 1, 0, 0, TimeSpan.Zero);
             const string sourceKey = "Private/partial-analysis.jpg";
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
-                using PostgresCompatibilityCommand seed = connection.CreateCommand();
+                using NpgsqlCommand seed = connection.CreateCommand();
                 seed.CommandText = """
                     CREATE TABLE IF NOT EXISTS archive_analysis_runs (
                         processing_run_id TEXT NOT NULL PRIMARY KEY,
@@ -46,15 +46,15 @@ public sealed class SourceCopyPurgePartialAnalysisTests
                     );
 
                     INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                    VALUES ($source_id, 'local-folder', 'private-root', $now);
+                    VALUES (@source_id, 'local-folder', 'private-root', @now);
                     INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
-                    VALUES ($asset_id, $source_id, $source_key, $now, $now);
+                    VALUES (@asset_id, @source_id, @source_key, @now, @now);
                     INSERT INTO asset_revisions (
                         id, asset_id, content_sha256, size_bytes, observed_at_utc, media_type)
-                    VALUES ($revision_id, $asset_id, $hash, 4, $now, 'image/jpeg');
+                    VALUES (@revision_id, @asset_id, @hash, 4, @now, 'image/jpeg');
                     INSERT INTO processing_runs (
                         id, status, configuration_json, started_at_utc, completed_at_utc, error)
-                    VALUES ($run_id, 'running', $configuration_json, $now, NULL, NULL);
+                    VALUES (@run_id, 'running', @configuration_json::jsonb, @now, NULL, NULL);
                     INSERT INTO archive_analysis_profiles (
                         profile_hash,
                         detector_pipeline_hash,
@@ -66,40 +66,40 @@ public sealed class SourceCopyPurgePartialAnalysisTests
                         canonical_definition,
                         recorded_at_utc)
                     VALUES (
-                        $profile_hash,
-                        $profile_hash,
+                        @profile_hash,
+                        @profile_hash,
                         'test-detector',
-                        $profile_hash,
+                        @profile_hash,
                         'test-embedder',
-                        $profile_hash,
+                        @profile_hash,
                         'test-alignment',
                         'test-profile',
-                        $now);
+                        @now);
                     INSERT INTO archive_analysis_runs (processing_run_id, profile_hash, registered_at_utc)
-                    VALUES ($run_id, $profile_hash, $now);
+                    VALUES (@run_id, @profile_hash, @now);
                     INSERT INTO processing_jobs (
                         id, processing_run_id, asset_revision_id, status,
                         attempt_count, available_at_utc, started_at_utc, completed_at_utc, error,
                         idempotency_key, lease_token, leased_until_utc)
                     VALUES (
-                        $job_id, $run_id, $revision_id, 'running', 1, $now, $now, NULL, NULL,
-                        $idempotency_key, $lease_token, $leased_until_utc);
+                        @job_id, @run_id, @revision_id, 'running', 1, @now, @now, NULL, NULL,
+                        @idempotency_key, @lease_token, @leased_until_utc);
                     """;
-                seed.Parameters.AddWithValue("$source_id", sourceId.ToString());
-                seed.Parameters.AddWithValue("$asset_id", assetId.ToString());
-                seed.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-                seed.Parameters.AddWithValue("$run_id", runId.ToString());
-                seed.Parameters.AddWithValue("$job_id", jobId.ToString());
-                seed.Parameters.AddWithValue("$idempotency_key", $"purge-partial:{jobId:D}");
-                seed.Parameters.AddWithValue("$lease_token", Guid.NewGuid().ToString("D"));
-                seed.Parameters.AddWithValue("$leased_until_utc", Format(now.AddMinutes(5)));
-                seed.Parameters.AddWithValue("$source_key", sourceKey);
-                seed.Parameters.AddWithValue("$hash", new string('a', 64));
-                seed.Parameters.AddWithValue("$profile_hash", new string('b', 64));
+                seed.Parameters.AddWithValue("source_id", sourceId.Value);
+                seed.Parameters.AddWithValue("asset_id", assetId.Value);
+                seed.Parameters.AddWithValue("revision_id", revisionId.Value);
+                seed.Parameters.AddWithValue("run_id", runId);
+                seed.Parameters.AddWithValue("job_id", jobId);
+                seed.Parameters.AddWithValue("idempotency_key", $"purge-partial:{jobId:D}");
+                seed.Parameters.AddWithValue("lease_token", Guid.NewGuid());
+                seed.Parameters.AddWithValue("leased_until_utc", now.AddMinutes(5).ToUniversalTime());
+                seed.Parameters.AddWithValue("source_key", sourceKey);
+                seed.Parameters.AddWithValue("hash", new string('a', 64));
+                seed.Parameters.AddWithValue("profile_hash", new string('b', 64));
                 seed.Parameters.AddWithValue(
-                    "$configuration_json",
+                    "configuration_json",
                     System.Text.Json.JsonSerializer.Serialize(new { outputRoot = configuredAnalysisRoot }));
-                seed.Parameters.AddWithValue("$now", Format(now));
+                seed.Parameters.AddWithValue("now", now.ToUniversalTime());
                 await seed.ExecuteNonQueryAsync();
             }
 
@@ -124,9 +124,9 @@ public sealed class SourceCopyPurgePartialAnalysisTests
             Assert.True(await service.PurgeAsync(sourceId, sourceKey));
             Assert.False(Directory.Exists(partialDirectory));
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
-                using PostgresCompatibilityCommand count = connection.CreateCommand();
+                using NpgsqlCommand count = connection.CreateCommand();
                 count.CommandText = "SELECT COUNT(*) FROM assets;";
                 Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync(), CultureInfo.InvariantCulture));
             }
@@ -137,14 +137,11 @@ public sealed class SourceCopyPurgePartialAnalysisTests
         }
         finally
         {
-            PostgresCompatibilityConnection.ClearAllPools();
+            NpgsqlConnection.ClearAllPools();
             if (Directory.Exists(root))
             {
                 Directory.Delete(root, recursive: true);
             }
         }
     }
-
-    private static string Format(DateTimeOffset value) =>
-        value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 }

@@ -251,16 +251,16 @@ public sealed class SourceCopyExclusionTests
 
         public async Task<AssetRow?> FindAssetAsync(string sourceKey)
         {
-            await using PostgresCompatibilityConnection connection = await Database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await Database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT asset.id, observation.verified_revision_id, asset.deleted_at_utc
                 FROM assets AS asset
                 LEFT JOIN archive_source_observations AS observation ON observation.asset_id = asset.id
-                WHERE asset.source_id = $source_id AND asset.source_key = $source_key;
+                WHERE asset.source_id = @source_id AND asset.source_key = @source_key;
                 """;
-            command.Parameters.AddWithValue("$source_id", SourceId.ToString());
-            command.Parameters.AddWithValue("$source_key", sourceKey);
+            command.Parameters.AddWithValue("source_id", SourceId.Value);
+            command.Parameters.AddWithValue("source_key", sourceKey);
             await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
             if (!await reader.ReadAsync())
             {

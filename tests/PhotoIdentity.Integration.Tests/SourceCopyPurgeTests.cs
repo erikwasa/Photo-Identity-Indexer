@@ -282,46 +282,46 @@ public sealed class SourceCopyPurgeTests
             Guid runId = Guid.NewGuid();
             string faceCropRelative = $"runs/{runId:D}/assets/{revisionId}/faces/face-001/aligned.png";
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
-                using PostgresCompatibilityCommand seed = connection.CreateCommand();
+                using NpgsqlCommand seed = connection.CreateCommand();
                 seed.CommandText = """
                     INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                    VALUES ($source_id, 'local-folder', 'private-root', $now);
+                    VALUES (@source_id, 'local-folder', 'private-root', @now);
                     INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
-                    VALUES ($asset_id, $source_id, $source_key, $now, $now);
+                    VALUES (@asset_id, @source_id, @source_key, @now, @now);
                     INSERT INTO asset_revisions (
                         id, asset_id, content_sha256, size_bytes, observed_at_utc, media_type, width, height)
-                    VALUES ($revision_id, $asset_id, $hash, 4, $now, 'image/jpeg', 10, 10);
+                    VALUES (@revision_id, @asset_id, @hash, 4, @now, 'image/jpeg', 10, 10);
                     INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                    VALUES ($face_id, $revision_id, 0, $now);
+                    VALUES (@face_id, @revision_id, 0, @now);
                     INSERT INTO face_crops (
                         id, face_occurrence_id, crop_protocol, content_sha256,
                         storage_path, width, height, created_at_utc)
-                    VALUES ($crop_id, $face_id, 'aligned-test', $hash, $crop_path, 8, 8, $now);
+                    VALUES (@crop_id, @face_id, 'aligned-test', @hash, @crop_path, 8, 8, @now);
                     INSERT INTO asset_revision_review_proxies (
                         asset_revision_id, profile_id, encoded_byte_length, content_sha256,
                         width, height, generated_at_utc, relative_path)
-                    VALUES ($revision_id, 'purge-test', 4, $hash, 10, 10, $now, $proxy_path);
+                    VALUES (@revision_id, 'purge-test', 4, @hash, 10, 10, @now, @proxy_path);
                     INSERT INTO face_review_derivatives (
                         face_occurrence_id, profile_id, encoded_byte_length, content_sha256,
                         width, height, generated_at_utc, relative_path)
-                    VALUES ($face_id, 'purge-test', 4, $hash, 8, 8, $now, $face_review_path);
+                    VALUES (@face_id, 'purge-test', 4, @hash, 8, 8, @now, @face_review_path);
                     INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
-                    VALUES ($person_id, 'Shared Person', $now, NULL);
+                    VALUES (@person_id, 'Shared Person', @now, NULL);
                     """;
-                seed.Parameters.AddWithValue("$source_id", sourceId.ToString());
-                seed.Parameters.AddWithValue("$asset_id", assetId.ToString());
-                seed.Parameters.AddWithValue("$source_key", sourceKey);
-                seed.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-                seed.Parameters.AddWithValue("$face_id", faceId.ToString());
-                seed.Parameters.AddWithValue("$crop_id", cropId.ToString());
-                seed.Parameters.AddWithValue("$person_id", personId.ToString());
-                seed.Parameters.AddWithValue("$hash", new string('a', 64));
-                seed.Parameters.AddWithValue("$crop_path", faceCropRelative);
-                seed.Parameters.AddWithValue("$proxy_path", proxyRelative);
-                seed.Parameters.AddWithValue("$face_review_path", faceReviewRelative);
-                seed.Parameters.AddWithValue("$now", Format(now));
+                seed.Parameters.AddWithValue("source_id", sourceId.Value);
+                seed.Parameters.AddWithValue("asset_id", assetId.Value);
+                seed.Parameters.AddWithValue("source_key", sourceKey);
+                seed.Parameters.AddWithValue("revision_id", revisionId.Value);
+                seed.Parameters.AddWithValue("face_id", faceId.Value);
+                seed.Parameters.AddWithValue("crop_id", cropId.Value);
+                seed.Parameters.AddWithValue("person_id", personId.Value);
+                seed.Parameters.AddWithValue("hash", new string('a', 64));
+                seed.Parameters.AddWithValue("crop_path", faceCropRelative);
+                seed.Parameters.AddWithValue("proxy_path", proxyRelative);
+                seed.Parameters.AddWithValue("face_review_path", faceReviewRelative);
+                seed.Parameters.AddWithValue("now", now.ToUniversalTime());
                 await seed.ExecuteNonQueryAsync();
             }
 
@@ -370,15 +370,15 @@ public sealed class SourceCopyPurgeTests
 
         public async Task<long> CountAsync(string table)
         {
-            await using PostgresCompatibilityConnection connection = await Database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await Database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = $"SELECT COUNT(*) FROM {table};";
             return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
         }
 
         public ValueTask DisposeAsync()
         {
-            PostgresCompatibilityConnection.ClearAllPools();
+            NpgsqlConnection.ClearAllPools();
             if (Directory.Exists(_root))
             {
                 Directory.Delete(_root, recursive: true);
@@ -394,8 +394,5 @@ public sealed class SourceCopyPurgeTests
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(path, [1, 2, 3, 4]);
         }
-
-        private static string Format(DateTimeOffset value) =>
-            value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
     }
 }
