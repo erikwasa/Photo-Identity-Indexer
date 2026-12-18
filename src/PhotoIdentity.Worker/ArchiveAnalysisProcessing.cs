@@ -163,8 +163,8 @@ public sealed class ArchiveAnalysisInspectionSession : IDisposable
             assets,
             faces,
             configuration,
-            cancellationToken,
-            metrics);
+            metrics,
+            cancellationToken);
 
     private void Release() => _gate.Release();
 
@@ -287,8 +287,8 @@ public sealed class ArchiveAnalysisCoordinator
                 _persistence.Assets,
                 _persistence.Faces,
                 batchConfiguration,
-                cancellationToken,
-                _metrics);
+                _metrics,
+                cancellationToken);
             processing = await RunProcessingAsync(
                 processingRepository,
                 analysisRepository,
@@ -350,8 +350,8 @@ public sealed class ArchiveAnalysisCoordinator
                 _persistence.Assets,
                 _persistence.Faces,
                 batchConfiguration,
-                cancellationToken,
-                _metrics);
+                _metrics,
+                cancellationToken);
             processing = await RunProcessingAsync(
                 processingRepository,
                 analysisRepository,

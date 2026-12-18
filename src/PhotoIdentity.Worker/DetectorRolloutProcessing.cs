@@ -358,7 +358,7 @@ public sealed class DetectorRolloutJobHandler : IProcessingJobHandler, IDisposab
             image = await _decoder.DecodeAsync(stream, new DecodeOptions(), cancellationToken);
         }
 
-        IReadOnlyList<DetectedFaceCandidate> faces = (await _detector.DetectAsync(image, cancellationToken))
+        DetectedFaceCandidate[] faces = (await _detector.DetectAsync(image, cancellationToken))
             .OrderByDescending(face => face.Confidence)
             .ThenBy(face => face.BoundingBox.Y)
             .ThenBy(face => face.BoundingBox.X)
@@ -397,8 +397,8 @@ public sealed class DetectorRolloutJobHandler : IProcessingJobHandler, IDisposab
 
         AlignmentProtocolId protocol = _embedder.Descriptor.AlignmentProtocol
             ?? throw Permanent("The embedding model does not declare an alignment protocol.");
-        CatalogueDetectorCandidateInspection[] inspections = new CatalogueDetectorCandidateInspection[faces.Count];
-        for (int index = 0; index < faces.Count; index++)
+        CatalogueDetectorCandidateInspection[] inspections = new CatalogueDetectorCandidateInspection[faces.Length];
+        for (int index = 0; index < faces.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             CatalogueDetectorCandidateInspection? existing = await _reviewRepository.GetInspectionAsync(
@@ -512,9 +512,9 @@ public sealed class DetectorRolloutJobHandler : IProcessingJobHandler, IDisposab
 
     private static void EnsureCandidateGeometryMatches(
         CatalogueDetectorReconciliationPlan persistedPlan,
-        IReadOnlyList<CandidateFaceDetectionAnchor> candidates)
+        CandidateFaceDetectionAnchor[] candidates)
     {
-        if (persistedPlan.Candidates.Count != candidates.Count)
+        if (persistedPlan.Candidates.Count != candidates.Length)
         {
             throw Permanent("The persisted rollout plan no longer matches the detector candidate count.");
         }
