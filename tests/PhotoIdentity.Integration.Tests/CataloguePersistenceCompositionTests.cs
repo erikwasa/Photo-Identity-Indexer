@@ -1,8 +1,11 @@
+using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoIdentity.Api;
+using PhotoIdentity.Captioning;
 using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using Xunit;
@@ -36,12 +39,24 @@ public sealed class CataloguePersistenceCompositionTests
 
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(PostgresTestCatalogueDatabase));
 
-        Type[] authoritativeContracts = services
+        Assembly[] domainAssemblies =
+        [
+            typeof(Sha256Digest).Assembly,
+            typeof(ICatalogueStoreInitializer).Assembly,
+            typeof(IReviewFaceRepository).Assembly,
+            typeof(ISmartCollectionRepository).Assembly,
+            typeof(IPhotoCaptionRepository).Assembly,
+        ];
+        Type[] registeredContracts = services
             .Select(descriptor => descriptor.ServiceType)
-            .Where(serviceType => serviceType.Namespace?.StartsWith("PhotoIdentity.Core", StringComparison.Ordinal) == true)
+            .Where(serviceType => serviceType.IsInterface)
             .Distinct()
             .ToArray();
-        Assert.NotEmpty(authoritativeContracts);
+        Assert.All(registeredContracts, contract => Assert.Contains(contract.Assembly, domainAssemblies));
+        Type[] authoritativeContracts = registeredContracts
+            .Where(contract => domainAssemblies.Contains(contract.Assembly))
+            .ToArray();
+        Assert.True(authoritativeContracts.Length >= 60, $"Expected at least 60 domain contracts, found {authoritativeContracts.Length}.");
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         foreach (Type contract in authoritativeContracts)
