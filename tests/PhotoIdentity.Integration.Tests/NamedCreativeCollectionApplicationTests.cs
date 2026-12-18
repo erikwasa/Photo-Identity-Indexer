@@ -19,7 +19,7 @@ public sealed class NamedCreativeCollectionApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             PostgresSmartCollectionRepository definitions = new(database, TimeProvider.System);
@@ -124,7 +124,7 @@ public sealed class NamedCreativeCollectionApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             PostgresSmartCollectionRepository definitions = new(database, TimeProvider.System);
@@ -279,7 +279,7 @@ public sealed class NamedCreativeCollectionApplicationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
         }
     }
 }

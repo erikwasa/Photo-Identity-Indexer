@@ -18,7 +18,7 @@ public sealed partial class DetectorEvaluationComparisonApplicationTests
         try
         {
             string sessionRoot = Path.Combine(directory, "private-sessions");
-            string baselineDatabasePath = Path.Combine(directory, "baseline.db");
+            string baselineDatabasePath = Path.Combine(directory, "baseline");
             PostgresTestCatalogueDatabase baselineDatabase = new(baselineDatabasePath);
             await baselineDatabase.InitializeAsync();
             SeededRun baseline = await SeedRunAsync(
@@ -66,7 +66,7 @@ public sealed partial class DetectorEvaluationComparisonApplicationTests
                 await freeze.EnsureSuccessWithDiagnosticBodyAsync("freeze detector evaluation baseline ground truth");
             }
 
-            string candidateDatabasePath = Path.Combine(directory, "candidate.db");
+            string candidateDatabasePath = Path.Combine(directory, "candidate");
             PostgresTestCatalogueDatabase candidateDatabase = new(candidateDatabasePath);
             await candidateDatabase.InitializeAsync();
             SeededRun candidate = await SeedRunAsync(

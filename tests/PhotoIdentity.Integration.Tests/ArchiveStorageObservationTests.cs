@@ -16,7 +16,7 @@ public sealed class ArchiveStorageObservationTests
         Directory.CreateDirectory(directory);
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 9, 9, 15, 0, TimeSpan.Zero);
             CatalogueSource catalogueSource = new(SourceId.New(), "local-folder", directory, now);
@@ -50,7 +50,7 @@ public sealed class ArchiveStorageObservationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset firstObserved = new(2026, 8, 26, 10, 0, 0, TimeSpan.Zero);
             CatalogueSource catalogueSource = new(SourceId.New(), "local-folder", directory, firstObserved);
@@ -102,7 +102,7 @@ public sealed class ArchiveStorageObservationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset firstObserved = new(2026, 8, 26, 11, 0, 0, TimeSpan.Zero);
             CatalogueSource catalogueSource = new(SourceId.New(), "local-folder", directory, firstObserved);

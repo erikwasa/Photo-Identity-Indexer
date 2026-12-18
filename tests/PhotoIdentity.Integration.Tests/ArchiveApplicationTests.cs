@@ -25,7 +25,7 @@ public sealed class ArchiveApplicationTests
             await File.WriteAllBytesAsync(Path.Combine(january, "one.jpg"), [1, 2, 3]);
             await File.WriteAllBytesAsync(Path.Combine(february, "two.jpg"), [4, 5, 6]);
 
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await using ArchiveApiFactory factory = new(
                 databasePath,
                 FindRepositoryRoot(),
@@ -112,7 +112,7 @@ public sealed class ArchiveApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await using PhotoIdentityApiTestFactory factory = new(databasePath);
             using HttpClient client = factory.CreateClient();
 
@@ -182,7 +182,7 @@ public sealed class ArchiveApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await using PhotoIdentityApiTestFactory factory = new(databasePath);
             using HttpClient client = factory.CreateClient();
 
@@ -222,7 +222,7 @@ public sealed class ArchiveApplicationTests
             await File.WriteAllBytesAsync(Path.Combine(january, "one.jpg"), [1, 2, 3]);
             await File.WriteAllBytesAsync(Path.Combine(february, "two.jpg"), [4, 5, 6]);
 
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await using ArchiveApiFactory factory = new(
                 databasePath,
                 FindRepositoryRoot(),
@@ -353,7 +353,7 @@ public sealed class ArchiveApplicationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
             builder.UseSetting("PhotoIdentity:RepositoryRoot", _repositoryRoot);
             builder.UseSetting("PhotoIdentity:ArchiveAnalysisOutputRoot", _analysisOutputRoot);
         }

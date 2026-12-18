@@ -45,7 +45,7 @@ public sealed class LocalBatchInspectionTests
             await File.WriteAllBytesAsync(Path.Combine(sourceRoot, "c.png"), [7, 8, 9]);
             await File.WriteAllTextAsync(Path.Combine(sourceRoot, "notes.txt"), "unsupported");
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             LocalBatchConfiguration configuration = new(sourceRoot, outputRoot, directory);
             RecordingHandler handler = new();
             PostgresProcessingRepository processingRepository = new(database);
@@ -100,7 +100,7 @@ public sealed class LocalBatchInspectionTests
                 await encoder.EncodeAsync(CreateFrame(160, 160), stream, CancellationToken.None);
             }
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresLocalBatchRepository batchRepository = new(database);
             CatalogueSource sourceRecord = await batchRepository.GetOrCreateLocalFolderSourceAsync(

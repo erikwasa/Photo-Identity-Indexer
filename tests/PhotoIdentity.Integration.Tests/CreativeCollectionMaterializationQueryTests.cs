@@ -22,7 +22,7 @@ public sealed class CreativeCollectionMaterializationQueryTests
 
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             SmartCollectionId collectionId = SmartCollectionId.New();
             DateTimeOffset now = new(2026, 9, 17, 12, 0, 0, TimeSpan.Zero);
             AssetRevisionId anchor = AssetRevisionId.New();

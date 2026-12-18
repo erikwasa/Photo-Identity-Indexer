@@ -11,7 +11,7 @@ public sealed class HostedStylesApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await using PhotoIdentityApiTestFactory factory = new(databasePath);
             using HttpClient client = factory.CreateClient();
 

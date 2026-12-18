@@ -19,7 +19,7 @@ public sealed class SmartCollectionPlaceLocationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository catalogue = new(database);
             PostgresPhotoPlaceRepository places = new(database, TimeProvider.System);
@@ -75,7 +75,7 @@ public sealed class SmartCollectionPlaceLocationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository catalogue = new(database);
             PostgresPhotoPlaceRepository places = new(database, TimeProvider.System);
@@ -134,7 +134,7 @@ public sealed class SmartCollectionPlaceLocationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
 

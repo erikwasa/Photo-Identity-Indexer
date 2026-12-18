@@ -17,7 +17,7 @@ public sealed class IdentityAutoAssignmentManualSupersessionTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 10, 18, 0, 0, TimeSpan.Zero);
 

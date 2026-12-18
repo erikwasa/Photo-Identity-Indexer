@@ -261,7 +261,7 @@ public sealed class SourceCopyPurgeTests
             Directory.CreateDirectory(reviewRoot);
             Directory.CreateDirectory(detectorRoot);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(root, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(root, "catalogue"));
             await database.InitializeAsync();
             PostgresArchiveReviewProxyRepository reviewProxies = new(database);
             await reviewProxies.RegisterProfileAsync(

@@ -14,7 +14,7 @@ public sealed class PhotoDetailsMetadataApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             AssetRevisionId revisionId = await SeedRevisionAsync(database, directory);
@@ -74,7 +74,7 @@ public sealed class PhotoDetailsMetadataApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             AssetRevisionId revisionId = await SeedRevisionAsync(database, directory);

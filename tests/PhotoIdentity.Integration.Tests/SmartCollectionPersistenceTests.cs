@@ -18,7 +18,7 @@ public sealed class SmartCollectionPersistenceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresSmartCollectionRepository repository = new(database, TimeProvider.System);
             PersonId firstPerson = PersonId.New();
@@ -86,7 +86,7 @@ public sealed class SmartCollectionPersistenceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository catalogue = new(database);
             PostgresPhotoTagRepository tags = new(database, TimeProvider.System);
@@ -133,7 +133,7 @@ public sealed class SmartCollectionPersistenceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
 
@@ -272,7 +272,7 @@ public sealed class SmartCollectionPersistenceTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
         }
     }
 }

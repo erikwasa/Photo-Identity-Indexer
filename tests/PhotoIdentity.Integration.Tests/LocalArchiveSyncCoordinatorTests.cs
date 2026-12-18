@@ -24,7 +24,7 @@ public sealed class LocalArchiveSyncCoordinatorTests
             await File.WriteAllBytesAsync(Path.Combine(february, "b.jpg"), [2]);
             await File.WriteAllBytesAsync(Path.Combine(march, "c.jpg"), [3]);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresLocalBatchRepository repository = new(database);
             var catalogueSource = await repository.GetOrCreateLocalFolderSourceAsync(archiveRoot, Utc(10));
@@ -119,7 +119,7 @@ public sealed class LocalArchiveSyncCoordinatorTests
             await File.WriteAllBytesAsync(firstPath, [1, 2, 3]);
             await File.WriteAllBytesAsync(Path.Combine(january, "two.jpg"), [4, 5, 6]);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresLocalBatchRepository repository = new(database);
             var catalogueSource = await repository.GetOrCreateLocalFolderSourceAsync(archiveRoot, Utc(10));

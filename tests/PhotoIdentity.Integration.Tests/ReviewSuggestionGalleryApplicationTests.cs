@@ -16,7 +16,7 @@ public sealed class ReviewSuggestionGalleryApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededGallery seeded = await SeedGalleryAsync(database);
@@ -109,7 +109,7 @@ public sealed class ReviewSuggestionGalleryApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededGallery seeded = await SeedGalleryAsync(database);
@@ -175,7 +175,7 @@ public sealed class ReviewSuggestionGalleryApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededGallery seeded = await SeedGalleryAsync(database);

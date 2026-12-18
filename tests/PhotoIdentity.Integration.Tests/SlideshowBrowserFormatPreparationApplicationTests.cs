@@ -26,7 +26,7 @@ public sealed class SlideshowBrowserFormatPreparationApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(
                 databasePath,
                 directory,

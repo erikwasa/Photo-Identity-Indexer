@@ -17,7 +17,7 @@ public sealed class BoundedHydrationWorkingSetTests
         Directory.CreateDirectory(directory);
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 9, 0, 0, 0, TimeSpan.Zero);
             CatalogueSource source = new(SourceId.New(), "local-folder", directory, now);

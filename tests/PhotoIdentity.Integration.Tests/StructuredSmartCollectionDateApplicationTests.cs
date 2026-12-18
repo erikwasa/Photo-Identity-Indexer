@@ -19,7 +19,7 @@ public sealed class StructuredSmartCollectionDateApplicationTests
 
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
 

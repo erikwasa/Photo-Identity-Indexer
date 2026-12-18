@@ -13,7 +13,7 @@ public sealed class ExactDuplicateRepositoryTests
     {
         string directory = Path.Combine(Path.GetTempPath(), $"photoidentity-duplicates-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
-        string databasePath = Path.Combine(directory, "catalogue.db");
+        string databasePath = Path.Combine(directory, "catalogue");
 
         try
         {

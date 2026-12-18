@@ -12,7 +12,7 @@ public sealed class ArchiveHydrationRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset started = new(2026, 8, 9, 0, 0, 0, TimeSpan.Zero);
             AssetRevisionId revisionId = await CreateRevisionAsync(database, directory, started);
@@ -60,7 +60,7 @@ public sealed class ArchiveHydrationRepositoryTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 9, 0, 10, 0, TimeSpan.Zero);
             AssetRevisionId revisionId = await CreateRevisionAsync(database, directory, now);

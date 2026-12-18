@@ -17,7 +17,7 @@ public sealed class PhotoPlaceEnrichmentHostedServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             AssetRevisionId revisionId = await CreateRevisionWithGpsAsync(database, directory);
 
@@ -108,7 +108,7 @@ public sealed class PhotoPlaceEnrichmentHostedServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
 
             TimeProvider clock = TimeProvider.System;
@@ -154,7 +154,7 @@ public sealed class PhotoPlaceEnrichmentHostedServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             AssetRevisionId revisionId = await CreateRevisionWithGpsAsync(database, directory);
 

@@ -13,7 +13,7 @@ public sealed class SmartCollectionHiddenPersonCompatibilityTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository catalogue = new(database);
             PostgresSmartCollectionRepository definitions = new(database, TimeProvider.System);

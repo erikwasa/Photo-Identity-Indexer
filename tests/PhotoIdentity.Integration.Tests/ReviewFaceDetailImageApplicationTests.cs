@@ -187,7 +187,7 @@ public sealed class ReviewFaceDetailImageApplicationTests
         string directory,
         bool includeRevisionDimensions = true)
     {
-        string databasePath = Path.Combine(directory, "catalogue.db");
+        string databasePath = Path.Combine(directory, "catalogue");
         string sourceRoot = Path.Combine(directory, "private-photos");
         string sourceDirectory = Path.Combine(sourceRoot, "family");
         string sourcePath = Path.Combine(sourceDirectory, "photo.jpg");
@@ -347,7 +347,7 @@ public sealed class ReviewFaceDetailImageApplicationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
             builder.UseSetting("PhotoIdentity:ReviewProxyRoot", _proxyRoot);
             builder.UseSetting("PhotoIdentity:ReviewProxyProfileId", _profileId);
             builder.ConfigureServices(services =>

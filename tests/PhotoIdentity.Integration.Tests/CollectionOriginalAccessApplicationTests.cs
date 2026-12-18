@@ -23,7 +23,7 @@ public sealed class CollectionOriginalAccessApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             byte[] content = Enumerable.Range(0, 4096).Select(index => (byte)(index % 251)).ToArray();
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, content, content);
             FakeFilesOnDemandPlatform platform = new(
@@ -93,7 +93,7 @@ public sealed class CollectionOriginalAccessApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             byte[] content = Enumerable.Range(0, 1024).Select(index => (byte)(index % 239)).ToArray();
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory, content, content);
             FakeFilesOnDemandPlatform platform = new(
@@ -136,7 +136,7 @@ public sealed class CollectionOriginalAccessApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             byte[] actual = Enumerable.Range(0, 2048).Select(index => (byte)(index % 233)).ToArray();
             byte[] catalogued = actual.ToArray();
             catalogued[100] ^= 0xff;

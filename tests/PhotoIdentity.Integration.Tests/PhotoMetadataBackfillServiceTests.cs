@@ -16,7 +16,7 @@ public sealed class PhotoMetadataBackfillServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             await CreateRevisionForFileAsync(repository, directory, "photo.jpg", [1, 2, 3, 4]);
@@ -43,7 +43,7 @@ public sealed class PhotoMetadataBackfillServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             AssetRevisionId revisionId = await CreateRevisionForFileAsync(
@@ -93,7 +93,7 @@ public sealed class PhotoMetadataBackfillServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             AssetRevisionId revisionId = await CreateRevisionForFileAsync(
@@ -148,7 +148,7 @@ public sealed class PhotoMetadataBackfillServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             AssetRevisionId revisionId = await CreateRevisionForFileAsync(
@@ -187,7 +187,7 @@ public sealed class PhotoMetadataBackfillServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             AssetRevisionId revisionId = await CreateRevisionForFileAsync(
@@ -224,7 +224,7 @@ public sealed class PhotoMetadataBackfillServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             AssetRevisionId first = await CreateRevisionForFileAsync(repository, directory, "first.jpg", [1]);

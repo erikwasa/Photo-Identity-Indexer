@@ -51,7 +51,7 @@ public sealed class PhotoCaptureMetadataTests
         Directory.CreateDirectory(root);
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(root, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(root, "catalogue"));
             await database.InitializeAsync();
             PostgresAssetCatalogueRepository repository = new(database);
             DateTimeOffset observed = new(2026, 8, 14, 0, 0, 0, TimeSpan.Zero);

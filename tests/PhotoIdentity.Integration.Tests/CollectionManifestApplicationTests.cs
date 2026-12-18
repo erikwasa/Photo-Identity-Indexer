@@ -19,7 +19,7 @@ public sealed class CollectionManifestApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             string sourceRoot = Path.Combine(directory, "private-family-archive");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();

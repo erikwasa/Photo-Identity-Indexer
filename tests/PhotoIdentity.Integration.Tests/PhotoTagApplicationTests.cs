@@ -44,7 +44,7 @@ public sealed class PhotoTagApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory);
 
             await using PhotoTagApiFactory factory = new(databasePath);
@@ -115,7 +115,7 @@ public sealed class PhotoTagApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory);
 
             await using PhotoTagApiFactory factory = new(databasePath);
@@ -153,7 +153,7 @@ public sealed class PhotoTagApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = await CreateRevisionAsync(databasePath, directory);
             PostgresTestCatalogueDatabase database = new(databasePath);
             PostgresPhotoTagRepository repository = new(database, TimeProvider.System);
@@ -240,7 +240,7 @@ public sealed class PhotoTagApplicationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
         }
     }
 }

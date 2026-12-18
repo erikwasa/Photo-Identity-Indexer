@@ -23,7 +23,7 @@ public sealed class SlideshowFaceGeometryApplicationTests
 
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             AssetRevisionId revisionId = AssetRevisionId.From(Guid.NewGuid());
             FaceReviewGeometry[] faces =
             [

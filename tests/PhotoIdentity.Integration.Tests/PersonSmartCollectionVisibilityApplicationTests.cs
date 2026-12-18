@@ -15,7 +15,7 @@ public sealed class PersonSmartCollectionVisibilityApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 18, 16, 0, 0, TimeSpan.Zero);
@@ -71,7 +71,7 @@ public sealed class PersonSmartCollectionVisibilityApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             DateTimeOffset now = new(2026, 8, 18, 16, 30, 0, TimeSpan.Zero);
@@ -115,7 +115,7 @@ public sealed class PersonSmartCollectionVisibilityApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             await new PostgresTestCatalogueDatabase(databasePath).InitializeAsync();
 
             await using PhotoIdentityApiTestFactory factory = new(databasePath);

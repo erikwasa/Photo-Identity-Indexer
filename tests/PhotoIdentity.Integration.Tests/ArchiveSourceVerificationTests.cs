@@ -14,7 +14,7 @@ public sealed class ArchiveSourceVerificationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             DateTimeOffset t0 = new(2026, 8, 9, 7, 0, 0, TimeSpan.Zero);
             CatalogueSource catalogueSource = new(SourceId.New(), "local-folder", directory, t0);
@@ -89,7 +89,7 @@ public sealed class ArchiveSourceVerificationTests
             DateTimeOffset t0 = new(2026, 8, 9, 7, 30, 0, TimeSpan.Zero);
             File.SetLastWriteTimeUtc(fullPath, t0.UtcDateTime);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             CatalogueSource catalogueSource = new(SourceId.New(), "local-folder", directory, t0);
             MutableAssetSource source = new(catalogueSource.Id, relativePath, bytes, t0, AssetAvailability.OnlineOnly);
@@ -177,7 +177,7 @@ public sealed class ArchiveSourceVerificationTests
             byte[] bytes = [1, 2, 3, 4];
             DateTimeOffset now = new(2026, 8, 28, 18, 45, 0, TimeSpan.Zero);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             CatalogueSource catalogueSource = new(SourceId.New(), "local-folder", directory, now);
             MutableAssetSource source = new(
@@ -232,7 +232,7 @@ public sealed class ArchiveSourceVerificationTests
         try
         {
             DateTimeOffset now = new(2026, 8, 9, 8, 0, 0, TimeSpan.Zero);
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             await database.InitializeAsync();
             CatalogueSource catalogueSource = new(SourceId.New(), "local-folder", directory, now);
             MutableAssetSource source = new(

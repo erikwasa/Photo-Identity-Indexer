@@ -31,7 +31,7 @@ public sealed class PhotoPlaceFoundationApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             SeededRevision seeded = await CreateRevisionAsync(databasePath, directory);
             PostgresTestCatalogueDatabase database = new(databasePath);
             PostgresPhotoTagRepository tags = new(database, TimeProvider.System);
@@ -89,7 +89,7 @@ public sealed class PhotoPlaceFoundationApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             SeededRevision seeded = await CreateRevisionAsync(databasePath, directory);
 
             await using PlaceApiFactory factory = new(databasePath);
@@ -157,7 +157,7 @@ public sealed class PhotoPlaceFoundationApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             SeededRevision coherent = await CreateRevisionAsync(databasePath, directory, "coherent.jpg");
             SeededRevision divergent = await CreateRevisionAsync(databasePath, directory, "divergent.jpg");
             PostgresTestCatalogueDatabase database = new(databasePath);
@@ -279,7 +279,7 @@ public sealed class PhotoPlaceFoundationApplicationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(_databasePath));
+            builder.UseSetting("PhotoIdentity:Postgres:ConnectionString", PostgresTestCatalogueDatabase.GetConnectionString(_databasePath));
         }
     }
 }

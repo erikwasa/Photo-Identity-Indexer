@@ -12,7 +12,7 @@ public sealed class ReviewCropFileResolverTests
     {
         string directory = Path.Combine(Path.GetTempPath(), $"photoidentity-review-crop-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
-        string databasePath = Path.Combine(directory, "catalogue.db");
+        string databasePath = Path.Combine(directory, "catalogue");
         string outputRoot = Path.Combine(directory, "output");
         Guid runId = Guid.NewGuid();
         string relativePath = $"{runDirectory}/{runId:D}/assets/revision/candidates/candidate-001/aligned.png";

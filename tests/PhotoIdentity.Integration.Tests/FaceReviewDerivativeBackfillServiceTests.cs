@@ -18,7 +18,7 @@ public sealed class FaceReviewDerivativeBackfillServiceTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             string sourceRoot = Path.Combine(directory, "source");
             string sourceDirectory = Path.Combine(sourceRoot, "2026");
             string sourcePath = Path.Combine(sourceDirectory, "photo.jpg");

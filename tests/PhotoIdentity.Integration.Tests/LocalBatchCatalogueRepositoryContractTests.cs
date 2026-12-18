@@ -19,7 +19,7 @@ public sealed class LocalBatchCatalogueRepositoryContractTests
             string photoPath = Path.Combine(sourceRoot, "photo.jpg");
             await File.WriteAllBytesAsync(photoPath, [1, 2, 3]);
 
-            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue.db"));
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
             ICatalogueStoreInitializer store = database;
             ILocalBatchCatalogueRepository repository = new PostgresLocalBatchCatalogueRepository(database);
             DateTimeOffset firstScanAt = new(2026, 9, 2, 19, 0, 0, TimeSpan.Zero);

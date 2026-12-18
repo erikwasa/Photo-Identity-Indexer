@@ -17,7 +17,7 @@ public sealed class BulkSuggestionReviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededSuggestions seeded = await SeedSuggestionsAsync(database);
@@ -129,7 +129,7 @@ public sealed class BulkSuggestionReviewApplicationTests
         string directory = CreateTemporaryDirectory();
         try
         {
-            string databasePath = Path.Combine(directory, "catalogue.db");
+            string databasePath = Path.Combine(directory, "catalogue");
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
             SeededSuggestions seeded = await SeedSuggestionsAsync(database);
