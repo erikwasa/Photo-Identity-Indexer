@@ -1,10 +1,10 @@
-using PhotoIdentity.Core.Review;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Core.Review;
 using PhotoIdentity.Web.Contracts;
 using Xunit;
 
@@ -12,6 +12,8 @@ namespace PhotoIdentity_Integration_Tests;
 
 public sealed class PersonMaintenanceApplicationTests
 {
+    private static readonly JsonSerializerOptions WebJsonOptions = new(JsonSerializerDefaults.Web);
+
     [Fact]
     public async Task Person_rename_and_irreversible_merge_are_audited_and_consolidate_identity_state()
     {
@@ -77,7 +79,7 @@ public sealed class PersonMaintenanceApplicationTests
             PersonMaintenancePersonResponse active = Assert.Single(
                 JsonSerializer.Deserialize<PersonMaintenancePersonResponse[]>(
                     peopleJson,
-                    new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? []);
+                    WebJsonOptions) ?? []);
             Assert.Equal(target.Id.ToString(), active.Id);
             Assert.Equal("Ada", active.DisplayName);
             Assert.Equal(2, active.LabelCount);

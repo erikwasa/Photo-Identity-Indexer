@@ -1,3 +1,4 @@
+using System.Globalization;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Review;
@@ -143,7 +144,7 @@ public sealed class ExactDuplicateRepositoryTests
         await using NpgsqlConnection connection = await database.OpenConnectionAsync();
         using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM {table};";
-        return Convert.ToInt32(await command.ExecuteScalarAsync());
+        return Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     private static async Task<FaceOccurrenceId> SeedFaceAsync(
@@ -193,7 +194,7 @@ public sealed class ExactDuplicateRepositoryTests
               AND tablename = 'asset_revisions'
               AND indexname = 'ix_asset_revisions_content_sha256';
             """;
-        string? indexDefinition = Convert.ToString(await command.ExecuteScalarAsync());
+        string? indexDefinition = Convert.ToString(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
 
         Assert.False(string.IsNullOrWhiteSpace(indexDefinition));
         Assert.DoesNotContain("UNIQUE", indexDefinition, StringComparison.OrdinalIgnoreCase);

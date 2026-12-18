@@ -27,6 +27,16 @@ dotnet_diagnostic.CA1707.severity = none
 [tests/PhotoIdentity.Persistence.Tests/**.cs]
 dotnet_diagnostic.CA1859.severity = none
 
+# Integration repository tests do the same: they call each Postgres repository
+# through its Core interface on purpose, so CA1859 would weaken those contract checks.
+[tests/PhotoIdentity.Integration.Tests/**.cs]
+dotnet_diagnostic.CA1859.severity = none
+
+# The failure classifier test passes a bare System.Exception on purpose: it pins
+# the "unexpected-failure" fallback for exceptions of no specific type.
+[tests/PhotoIdentity.Integration.Tests/VideoSyntheticProxyPilotTests.cs]
+dotnet_diagnostic.CA2201.severity = none
+
 # The selected one-shot commands throw from `finally` on purpose: when the
 # processing grant cannot be disarmed, that fail-closed error must replace any
 # exception from the attempt so the operator sees the lane is still armed.

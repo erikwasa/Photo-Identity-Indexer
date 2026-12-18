@@ -341,7 +341,7 @@ public sealed class VideoFrameEvidenceWorkerAdapterTests
             var revokedAdapter = new VideoFrameEvidenceWorkerAdapter(database,
                 new SyntheticProducer(async (_, _) =>
                 {
-                    await controls.PauseAsync();
+                    await controls.PauseAsync(CancellationToken.None);
                     return Good(revision);
                 }));
             VideoWorkerCycleResult revoked = await coordinator.RunOneAsync(
@@ -365,7 +365,7 @@ public sealed class VideoFrameEvidenceWorkerAdapterTests
                 new SyntheticProducer(async (lease, _) =>
                 {
                     Assert.Equal(cancelledJob, lease.Id);
-                    Assert.True(await queue.RequestCancellationAsync(lease.Id));
+                    Assert.True(await queue.RequestCancellationAsync(lease.Id, CancellationToken.None));
                     return Good(revision);
                 }));
             VideoWorkerCycleResult cancelled = await coordinator.RunOneAsync(
@@ -388,7 +388,7 @@ public sealed class VideoFrameEvidenceWorkerAdapterTests
                 {
                     Assert.Equal(photoPreemptedJob, lease.Id);
                     await using NpgsqlConnection connection =
-                        await database.OpenConnectionAsync();
+                        await database.OpenConnectionAsync(CancellationToken.None);
                     await using NpgsqlCommand activate = connection.CreateCommand();
                     activate.CommandText = """
                         INSERT INTO archive_advancement_control(
@@ -397,7 +397,7 @@ public sealed class VideoFrameEvidenceWorkerAdapterTests
                         VALUES (@source,'running','video-processing',true,now());
                         """;
                     activate.Parameters.AddWithValue("source", source);
-                    Assert.Equal(1, await activate.ExecuteNonQueryAsync());
+                    Assert.Equal(1, await activate.ExecuteNonQueryAsync(CancellationToken.None));
                     return Good(revision);
                 }));
             VideoWorkerCycleResult preempted = await coordinator.RunOneAsync(

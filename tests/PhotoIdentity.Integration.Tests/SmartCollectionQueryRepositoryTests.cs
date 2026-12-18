@@ -1,3 +1,4 @@
+using System.Globalization;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
@@ -195,7 +196,7 @@ public sealed class SmartCollectionQueryRepositoryTests
             nextOrdinal.Transaction = transaction;
             nextOrdinal.CommandText = "SELECT COALESCE(MAX(ordinal), -1) + 1 FROM face_occurrences WHERE asset_revision_id = @revision;";
             nextOrdinal.Parameters.AddWithValue("revision", revisionId.Value);
-            ordinal = Convert.ToInt64(await nextOrdinal.ExecuteScalarAsync() ?? 0L);
+            ordinal = Convert.ToInt64(await nextOrdinal.ExecuteScalarAsync() ?? 0L, CultureInfo.InvariantCulture);
         }
 
         using (NpgsqlCommand face = connection.CreateCommand())
@@ -221,7 +222,7 @@ public sealed class SmartCollectionQueryRepositoryTests
             label.Parameters.AddWithValue("person", personId.Value);
             label.Parameters.AddWithValue("face", faceId.Value);
             label.Parameters.AddWithValue("now", DateTimeOffset.UtcNow);
-            labelId = Convert.ToInt64(await label.ExecuteScalarAsync() ?? throw new InvalidOperationException());
+            labelId = Convert.ToInt64(await label.ExecuteScalarAsync() ?? throw new InvalidOperationException(), CultureInfo.InvariantCulture);
         }
 
         using (NpgsqlCommand action = connection.CreateCommand())

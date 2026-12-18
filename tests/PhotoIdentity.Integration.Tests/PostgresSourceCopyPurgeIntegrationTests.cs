@@ -1,3 +1,4 @@
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Api;
 using PhotoIdentity.Core.Identifiers;
@@ -389,7 +390,7 @@ public sealed class PostgresRuntimeApplicationTests_SourceCopyPurge
     {
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM {table};";
-        return Convert.ToInt64(await command.ExecuteScalarAsync());
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     private static string Resolve(string root, string relative) =>

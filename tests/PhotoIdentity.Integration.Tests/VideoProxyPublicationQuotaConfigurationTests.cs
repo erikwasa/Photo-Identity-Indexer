@@ -1,3 +1,4 @@
+using System.Globalization;
 using PhotoIdentity.Video;
 using Xunit;
 
@@ -19,8 +20,8 @@ public sealed class VideoProxyPublicationQuotaConfigurationTests
     {
         VideoProxyRetentionLimits limits = Assert.IsType<VideoProxyRetentionLimits>(
             VideoProxyPublicationQuotaConfiguration.ParseOptional(total, perProxy));
-        Assert.Equal(long.Parse(total) * 1024 * 1024, limits.MaximumCacheBytes);
-        Assert.Equal(long.Parse(perProxy) * 1024 * 1024, limits.MaximumProxyBytes);
+        Assert.Equal(long.Parse(total, CultureInfo.InvariantCulture) * 1024 * 1024, limits.MaximumCacheBytes);
+        Assert.Equal(long.Parse(perProxy, CultureInfo.InvariantCulture) * 1024 * 1024, limits.MaximumProxyBytes);
     }
 
     [Theory]

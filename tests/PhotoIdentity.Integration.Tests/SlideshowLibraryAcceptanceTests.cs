@@ -9,6 +9,8 @@ namespace PhotoIdentity_Integration_Tests;
 
 public sealed class SlideshowLibraryAcceptanceTests
 {
+    private static readonly string[] FullscreenThenNavigate = ["fullscreen", "navigate"];
+
     [Fact]
     public async Task Library_launch_requests_fullscreen_before_navigation()
     {
@@ -24,7 +26,7 @@ public sealed class SlideshowLibraryAcceptanceTests
             "/slideshows");
 
         Assert.Null(notice);
-        Assert.Equal(new[] { "fullscreen", "navigate" }, events);
+        Assert.Equal(FullscreenThenNavigate, events);
         Assert.Equal(
             $"/slideshow/{collectionId}?return=%2Fslideshows",
             navigation.LastRelativeUri);
@@ -45,7 +47,7 @@ public sealed class SlideshowLibraryAcceptanceTests
             "/slideshows");
 
         Assert.Null(notice);
-        Assert.Equal(new[] { "fullscreen", "navigate" }, events);
+        Assert.Equal(FullscreenThenNavigate, events);
         Assert.NotNull(navigation.LastRelativeUri);
     }
 
@@ -64,7 +66,7 @@ public sealed class SlideshowLibraryAcceptanceTests
             "/slideshows");
 
         Assert.NotNull(notice);
-        Assert.Equal(new[] { "fullscreen", "navigate" }, events);
+        Assert.Equal(FullscreenThenNavigate, events);
         Assert.NotNull(navigation.LastRelativeUri);
     }
 
@@ -84,7 +86,7 @@ public sealed class SlideshowLibraryAcceptanceTests
             manual: true);
 
         Assert.Null(notice);
-        Assert.Equal(new[] { "fullscreen", "navigate" }, events);
+        Assert.Equal(FullscreenThenNavigate, events);
         Assert.Equal(
             $"/slideshow/{collectionId}?return=%2Fmanual-collections%2F{collectionId}&manual=true",
             navigation.LastRelativeUri);
@@ -110,7 +112,7 @@ public sealed class SlideshowLibraryAcceptanceTests
             creative: true);
 
         Assert.Null(notice);
-        Assert.Equal(new[] { "fullscreen", "navigate" }, events);
+        Assert.Equal(FullscreenThenNavigate, events);
         Assert.Equal(
             $"/slideshow/{creativeCollectionId}?return=%2Fslideshows&creative=true",
             navigation.LastRelativeUri);

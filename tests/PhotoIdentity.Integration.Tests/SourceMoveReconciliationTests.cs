@@ -297,7 +297,7 @@ public sealed class SourceMoveReconciliationTests
             using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM assets WHERE source_id = @source_id;";
             command.Parameters.AddWithValue("source_id", SourceId.Value);
-            return Convert.ToInt32(await command.ExecuteScalarAsync());
+            return Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
         }
 
         public async Task AddFaceHistoryAsync(AssetRevisionId revisionId, DateTimeOffset createdAtUtc)
@@ -320,7 +320,7 @@ public sealed class SourceMoveReconciliationTests
             using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM face_occurrences WHERE asset_revision_id = @revision_id;";
             command.Parameters.AddWithValue("revision_id", revisionId.Value);
-            return Convert.ToInt32(await command.ExecuteScalarAsync());
+            return Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
         }
 
         public ValueTask DisposeAsync()
