@@ -167,15 +167,15 @@ public sealed class PhotoPlaceEnrichmentTests
             Assert.Equal("Sweden/Stockholm County/Norrtälje", state.Place?.Value);
             Assert.Equal("automatic", state.Place?.SourceKind);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT status, attempt_count
                 FROM photo_place_enrichment_attempts
-                WHERE asset_revision_id = $revision_id
+                WHERE asset_revision_id = @revision_id
                   AND provider = 'geonames';
                 """;
-            command.Parameters.AddWithValue("$revision_id", seeded.RevisionId.ToString());
+            command.Parameters.AddWithValue("revision_id", seeded.RevisionId.Value);
             await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.Equal("succeeded", reader.GetString(0));
@@ -286,15 +286,15 @@ public sealed class PhotoPlaceEnrichmentTests
             Assert.Equal("automatic", state.Place?.SourceKind);
             Assert.Equal(2, provider.CallCount);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT COUNT(*)
                 FROM photo_place_actions
-                WHERE asset_revision_id = $revision_id
+                WHERE asset_revision_id = @revision_id
                   AND source_kind = 'automatic';
                 """;
-            command.Parameters.AddWithValue("$revision_id", seeded.RevisionId.ToString());
+            command.Parameters.AddWithValue("revision_id", seeded.RevisionId.Value);
             Assert.Equal(2, Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture));
         }
         finally

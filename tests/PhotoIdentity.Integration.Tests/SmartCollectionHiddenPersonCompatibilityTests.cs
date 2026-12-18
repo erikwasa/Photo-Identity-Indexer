@@ -79,56 +79,56 @@ public sealed class SmartCollectionHiddenPersonCompatibilityTests
         string displayName)
     {
         FaceOccurrenceId faceId = FaceOccurrenceId.New();
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
         using NpgsqlTransaction transaction = connection.BeginTransaction();
 
-        using (PostgresCompatibilityCommand person = connection.CreateCommand())
+        using (NpgsqlCommand person = connection.CreateCommand())
         {
             person.Transaction = transaction;
-            person.CommandText = "INSERT INTO people (id, display_name, created_at_utc) VALUES ($id, $name, $now);";
-            person.Parameters.AddWithValue("$id", personId.ToString());
-            person.Parameters.AddWithValue("$name", displayName);
-            person.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+            person.CommandText = "INSERT INTO people (id, display_name, created_at_utc) VALUES (@id, @name, @now);";
+            person.Parameters.AddWithValue("id", personId.Value);
+            person.Parameters.AddWithValue("name", displayName);
+            person.Parameters.AddWithValue("now", DateTimeOffset.UtcNow);
             await person.ExecuteNonQueryAsync();
         }
 
-        using (PostgresCompatibilityCommand face = connection.CreateCommand())
+        using (NpgsqlCommand face = connection.CreateCommand())
         {
             face.Transaction = transaction;
-            face.CommandText = "INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc) VALUES ($id, $revision, 0, $now);";
-            face.Parameters.AddWithValue("$id", faceId.ToString());
-            face.Parameters.AddWithValue("$revision", revisionId.ToString());
-            face.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+            face.CommandText = "INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc) VALUES (@id, @revision, 0, @now);";
+            face.Parameters.AddWithValue("id", faceId.Value);
+            face.Parameters.AddWithValue("revision", revisionId.Value);
+            face.Parameters.AddWithValue("now", DateTimeOffset.UtcNow);
             await face.ExecuteNonQueryAsync();
         }
 
         long labelId;
-        using (PostgresCompatibilityCommand label = connection.CreateCommand())
+        using (NpgsqlCommand label = connection.CreateCommand())
         {
             label.Transaction = transaction;
             label.CommandText = """
                 INSERT INTO person_labels (person_id, face_occurrence_id, label_kind, assigned_by, assigned_at_utc)
-                VALUES ($person, $face, 'manual', 'test', $now)
+                VALUES (@person, @face, 'manual', 'test', @now)
                 RETURNING id;
                 """;
-            label.Parameters.AddWithValue("$person", personId.ToString());
-            label.Parameters.AddWithValue("$face", faceId.ToString());
-            label.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+            label.Parameters.AddWithValue("person", personId.Value);
+            label.Parameters.AddWithValue("face", faceId.Value);
+            label.Parameters.AddWithValue("now", DateTimeOffset.UtcNow);
             labelId = (long)(await label.ExecuteScalarAsync() ?? throw new InvalidOperationException());
         }
 
-        using (PostgresCompatibilityCommand action = connection.CreateCommand())
+        using (NpgsqlCommand action = connection.CreateCommand())
         {
             action.Transaction = transaction;
             action.CommandText = """
                 INSERT INTO review_actions (
                     face_occurrence_id, action_kind, person_id, person_label_id, actor, created_at_utc)
-                VALUES ($face, 'assign', $person, $label, 'test', $now);
+                VALUES (@face, 'assign', @person, @label, 'test', @now);
                 """;
-            action.Parameters.AddWithValue("$face", faceId.ToString());
-            action.Parameters.AddWithValue("$person", personId.ToString());
-            action.Parameters.AddWithValue("$label", labelId);
-            action.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+            action.Parameters.AddWithValue("face", faceId.Value);
+            action.Parameters.AddWithValue("person", personId.Value);
+            action.Parameters.AddWithValue("label", labelId);
+            action.Parameters.AddWithValue("now", DateTimeOffset.UtcNow);
             await action.ExecuteNonQueryAsync();
         }
 
@@ -147,7 +147,7 @@ public sealed class SmartCollectionHiddenPersonCompatibilityTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

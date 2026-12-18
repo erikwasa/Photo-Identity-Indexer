@@ -228,16 +228,16 @@ public sealed class PhotoPlaceEnrichmentHostedServiceTests
         CatalogueAssetRevision saved = await new PostgresAssetCatalogueRepository(database)
             .SaveRevisionAsync(source, asset, revision);
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO photo_capture_metadata (
                 asset_revision_id, taken_at_local, utc_offset_minutes,
                 latitude, longitude, extracted_at_utc)
-            VALUES ($revision_id, NULL, NULL, 59.3293, 18.0686, $extracted_at_utc);
+            VALUES (@revision_id, NULL, NULL, 59.3293, 18.0686, @extracted_at_utc);
             """;
-        command.Parameters.AddWithValue("$revision_id", saved.Id.ToString());
-        command.Parameters.AddWithValue("$extracted_at_utc", now.ToString("O"));
+        command.Parameters.AddWithValue("revision_id", saved.Id.Value);
+        command.Parameters.AddWithValue("extracted_at_utc", now);
         await command.ExecuteNonQueryAsync();
         return saved.Id;
     }
@@ -254,7 +254,7 @@ public sealed class PhotoPlaceEnrichmentHostedServiceTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

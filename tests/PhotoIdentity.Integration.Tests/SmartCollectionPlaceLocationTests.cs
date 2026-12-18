@@ -223,21 +223,21 @@ public sealed class SmartCollectionPlaceLocationTests
         PersonId personId,
         string displayName)
     {
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
-            VALUES ($id, $name, $now, NULL);
+            VALUES (@id, @name, @now, NULL);
             """;
-        command.Parameters.AddWithValue("$id", personId.ToString());
-        command.Parameters.AddWithValue("$name", displayName);
-        command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("id", personId.Value);
+        command.Parameters.AddWithValue("name", displayName);
+        command.Parameters.AddWithValue("now", DateTimeOffset.UtcNow);
         await command.ExecuteNonQueryAsync();
     }
 
-    private static async Task<long> ScalarLongAsync(PostgresCompatibilityConnection connection, string sql)
+    private static async Task<long> ScalarLongAsync(NpgsqlConnection connection, string sql)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
@@ -254,7 +254,7 @@ public sealed class SmartCollectionPlaceLocationTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

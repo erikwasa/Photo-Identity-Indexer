@@ -107,7 +107,7 @@ public sealed class LocalFolderCatalogueScannerTests
             Assert.Empty(await scanner.GetAssetsAsync(sourceId, includeDeleted: false));
             Assert.Single(await scanner.GetRevisionsAsync(asset.Id));
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(1, await CountAsync(connection, "person_labels"));
             Assert.Equal(1, await CountAsync(connection, "face_occurrences"));
         }
@@ -178,31 +178,31 @@ public sealed class LocalFolderCatalogueScannerTests
         PostgresTestCatalogueDatabase database,
         AssetRevisionId revisionId)
     {
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($face_id, $revision_id, 0, $now);
+                VALUES (@face_id, @revision_id, 0, @now);
             INSERT INTO people (id, display_name, created_at_utc)
-                VALUES ($person_id, 'Ada', $now);
+                VALUES (@person_id, 'Ada', @now);
             INSERT INTO person_labels (
                 person_id,
                 face_occurrence_id,
                 label_kind,
                 assigned_by,
                 assigned_at_utc)
-                VALUES ($person_id, $face_id, 'confirmed', 'human', $now);
+                VALUES (@person_id, @face_id, 'confirmed', 'human', @now);
             """;
-        command.Parameters.AddWithValue("$face_id", FaceOccurrenceId.New().ToString());
-        command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-        command.Parameters.AddWithValue("$person_id", PersonId.New().ToString());
-        command.Parameters.AddWithValue("$now", Utc(10).ToString("O"));
+        command.Parameters.AddWithValue("face_id", FaceOccurrenceId.New().Value);
+        command.Parameters.AddWithValue("revision_id", revisionId.Value);
+        command.Parameters.AddWithValue("person_id", PersonId.New().Value);
+        command.Parameters.AddWithValue("now", Utc(10));
         await command.ExecuteNonQueryAsync();
     }
 
-    private static async Task<long> CountAsync(PostgresCompatibilityConnection connection, string table)
+    private static async Task<long> CountAsync(NpgsqlConnection connection, string table)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM {table};";
         object? value = await command.ExecuteScalarAsync();
         return Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);

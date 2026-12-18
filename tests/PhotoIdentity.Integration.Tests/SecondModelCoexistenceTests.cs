@@ -100,7 +100,7 @@ public sealed class SecondModelCoexistenceTests
                 new FakeEmbedder(CandidateModelId, CandidateModelHash, vectorOffset: 7),
                 revisionId);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(1, await CountAsync(connection, "face_occurrences"));
             Assert.Equal(1, await CountAsync(connection, "face_observations"));
             Assert.Equal(1, await CountAsync(connection, "face_crops"));
@@ -204,18 +204,18 @@ public sealed class SecondModelCoexistenceTests
         return new ImageFrame(new ImageSize(width, height), PixelFormat.Bgr24, stride, data);
     }
 
-    private static async Task<long> CountAsync(PostgresCompatibilityConnection connection, string table)
+    private static async Task<long> CountAsync(NpgsqlConnection connection, string table)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM {table};";
         object? value = await command.ExecuteScalarAsync();
         return Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static async Task<IReadOnlyList<(string ModelId, string ModelHash)>> ReadEmbeddingModelsAsync(
-        PostgresCompatibilityConnection connection)
+        NpgsqlConnection connection)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT model_id, model_hash
             FROM embeddings
@@ -231,9 +231,9 @@ public sealed class SecondModelCoexistenceTests
         return results;
     }
 
-    private static async Task<FaceCropId> ReadOnlyCropIdAsync(PostgresCompatibilityConnection connection)
+    private static async Task<FaceCropId> ReadOnlyCropIdAsync(NpgsqlConnection connection)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = "SELECT id FROM face_crops;";
         object? value = await command.ExecuteScalarAsync();
         return FaceCropId.From(Assert.IsType<Guid>(value));

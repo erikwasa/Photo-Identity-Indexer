@@ -140,8 +140,8 @@ public sealed class ExactDuplicateRepositoryTests
 
     private static async Task<int> CountAsync(PostgresTestCatalogueDatabase database, string table)
     {
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM {table};";
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
@@ -152,15 +152,15 @@ public sealed class ExactDuplicateRepositoryTests
         DateTimeOffset createdAt)
     {
         FaceOccurrenceId faceId = FaceOccurrenceId.New();
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-            VALUES ($face_id, $revision_id, 0, $created_at_utc);
+            VALUES (@face_id, @revision_id, 0, @created_at_utc);
             """;
-        command.Parameters.AddWithValue("$face_id", faceId.ToString());
-        command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-        command.Parameters.AddWithValue("$created_at_utc", createdAt.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("face_id", faceId.Value);
+        command.Parameters.AddWithValue("revision_id", revisionId.Value);
+        command.Parameters.AddWithValue("created_at_utc", createdAt.ToUniversalTime());
         await command.ExecuteNonQueryAsync();
         return faceId;
     }
@@ -170,22 +170,22 @@ public sealed class ExactDuplicateRepositoryTests
         AssetId assetId,
         DateTimeOffset deletedAt)
     {
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             UPDATE assets
-            SET deleted_at_utc = $deleted_at_utc
-            WHERE id = $asset_id;
+            SET deleted_at_utc = @deleted_at_utc
+            WHERE id = @asset_id;
             """;
-        command.Parameters.AddWithValue("$deleted_at_utc", deletedAt.ToUniversalTime().ToString("O"));
-        command.Parameters.AddWithValue("$asset_id", assetId.ToString());
+        command.Parameters.AddWithValue("deleted_at_utc", deletedAt.ToUniversalTime());
+        command.Parameters.AddWithValue("asset_id", assetId.Value);
         await command.ExecuteNonQueryAsync();
     }
 
     private static async Task AssertContentHashIndexIsNonUniqueAsync(PostgresTestCatalogueDatabase database)
     {
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT indexdef
             FROM pg_indexes

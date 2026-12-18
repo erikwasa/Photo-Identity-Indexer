@@ -244,21 +244,21 @@ public sealed class SmartCollectionSlideshowSnapshotTests
         IReadOnlyList<SeedRevisionRequest> revisions)
     {
         Directory.CreateDirectory(sourceRoot);
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
         using NpgsqlTransaction transaction = connection.BeginTransaction();
 
-        using (PostgresCompatibilityCommand source = connection.CreateCommand())
+        using (NpgsqlCommand source = connection.CreateCommand())
         {
             source.Transaction = transaction;
             source.CommandText = """
                 INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($id, 'local-folder', $root, $created)
+                VALUES (@id, 'local-folder', @root, @created::timestamptz)
                 ON CONFLICT (id) DO NOTHING;
                 """;
-            source.Parameters.AddWithValue("$id", sourceId.ToString());
-            source.Parameters.AddWithValue("$root", sourceRoot);
+            source.Parameters.AddWithValue("id", sourceId.Value);
+            source.Parameters.AddWithValue("root", sourceRoot);
             source.Parameters.AddWithValue(
-                "$created",
+                "created",
                 new DateTimeOffset(2010, 1, 1, 0, 0, 0, TimeSpan.Zero)
                     .ToString("O", CultureInfo.InvariantCulture));
             await source.ExecuteNonQueryAsync();
@@ -272,11 +272,11 @@ public sealed class SmartCollectionSlideshowSnapshotTests
             AssetRevisionId revisionId = seed.RevisionId ?? AssetRevisionId.New();
             ids.Add(revisionId);
 
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
                 INSERT INTO assets (id, source_id, source_key, created_at_utc)
-                VALUES ($asset_id, $source_id, $source_key, $created_at_utc);
+                VALUES (@asset_id, @source_id, @source_key, @created_at_utc::timestamptz);
 
                 INSERT INTO asset_revisions (
                     id,
@@ -288,27 +288,27 @@ public sealed class SmartCollectionSlideshowSnapshotTests
                     width,
                     height)
                 VALUES (
-                    $revision_id,
-                    $asset_id,
-                    $content_sha256,
+                    @revision_id,
+                    @asset_id,
+                    @content_sha256,
                     100,
-                    $observed_at_utc,
+                    @observed_at_utc::timestamptz,
                     'image/jpeg',
                     1920,
                     1080);
                 """;
-            command.Parameters.AddWithValue("$asset_id", assetId.ToString());
-            command.Parameters.AddWithValue("$source_id", sourceId.ToString());
-            command.Parameters.AddWithValue("$source_key", seed.SourceKey);
+            command.Parameters.AddWithValue("asset_id", assetId.Value);
+            command.Parameters.AddWithValue("source_id", sourceId.Value);
+            command.Parameters.AddWithValue("source_key", seed.SourceKey);
             command.Parameters.AddWithValue(
-                "$created_at_utc",
+                "created_at_utc",
                 seed.ObservedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
+            command.Parameters.AddWithValue("revision_id", revisionId.Value);
             command.Parameters.AddWithValue(
-                "$content_sha256",
+                "content_sha256",
                 index.ToString("x", CultureInfo.InvariantCulture).PadLeft(64, '0'));
             command.Parameters.AddWithValue(
-                "$observed_at_utc",
+                "observed_at_utc",
                 seed.ObservedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             await command.ExecuteNonQueryAsync();
         }
@@ -329,7 +329,7 @@ public sealed class SmartCollectionSlideshowSnapshotTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

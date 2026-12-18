@@ -163,8 +163,8 @@ public sealed class CreativeCollectionPreviewApplicationTests
         AssetRevisionId revisionId,
         DateTime takenAtLocal)
     {
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO photo_capture_metadata (
                 asset_revision_id,
@@ -173,14 +173,14 @@ public sealed class CreativeCollectionPreviewApplicationTests
                 latitude,
                 longitude,
                 extracted_at_utc)
-            VALUES ($revision_id, $taken_at_local, NULL, NULL, NULL, $extracted_at_utc)
+            VALUES (@revision_id, @taken_at_local, NULL, NULL, NULL, @extracted_at_utc)
             ON CONFLICT(asset_revision_id) DO UPDATE SET
                 taken_at_local = excluded.taken_at_local,
                 extracted_at_utc = excluded.extracted_at_utc;
             """;
-        command.Parameters.AddWithValue("$revision_id", revisionId.Value.ToString("D"));
-        command.Parameters.AddWithValue("$taken_at_local", takenAtLocal.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff"));
-        command.Parameters.AddWithValue("$extracted_at_utc", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("revision_id", revisionId.Value);
+        command.Parameters.AddWithValue("taken_at_local", DateTime.SpecifyKind(takenAtLocal, DateTimeKind.Unspecified));
+        command.Parameters.AddWithValue("extracted_at_utc", DateTimeOffset.UtcNow);
         await command.ExecuteNonQueryAsync();
     }
 
@@ -221,7 +221,7 @@ public sealed class CreativeCollectionPreviewApplicationTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

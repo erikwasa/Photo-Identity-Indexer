@@ -60,7 +60,7 @@ public sealed class GeoNamesPacingConfigurationCompatibilityTests
         }
         finally
         {
-            PostgresCompatibilityConnection.ClearAllPools();
+            NpgsqlConnection.ClearAllPools();
             if (Directory.Exists(directory))
             {
                 Directory.Delete(directory, recursive: true);

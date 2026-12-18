@@ -191,33 +191,33 @@ public sealed class PhotoCaptionRepositoryTests
         string assetId = Guid.NewGuid().ToString("D");
         string now = DateTimeOffset.UtcNow.ToString("O");
 
-        await using PostgresCompatibilityConnection connection =
+        await using NpgsqlConnection connection =
             await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO sources (
                 id, kind, root_locator, created_at_utc)
             VALUES (
-                $source_id, 'local-folder', $root, $now);
+                @source_id::uuid, 'local-folder', @root, @now::timestamptz);
 
             INSERT INTO assets (
                 id, source_id, source_key, created_at_utc, last_seen_at_utc)
             VALUES (
-                $asset_id, $source_id, 'caption-test.jpg', $now, $now);
+                @asset_id::uuid, @source_id::uuid, 'caption-test.jpg', @now::timestamptz, @now::timestamptz);
 
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
             VALUES (
-                $revision_id, $asset_id, $hash, 1024, $now,
+                @revision_id, @asset_id::uuid, @hash, 1024, @now::timestamptz,
                 'image/jpeg', 640, 480);
             """;
-        command.Parameters.AddWithValue("$source_id", sourceId);
-        command.Parameters.AddWithValue("$root", directoryPath(sourceId));
-        command.Parameters.AddWithValue("$asset_id", assetId);
-        command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-        command.Parameters.AddWithValue("$hash", new string('b', 64));
-        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("source_id", sourceId);
+        command.Parameters.AddWithValue("root", directoryPath(sourceId));
+        command.Parameters.AddWithValue("asset_id", assetId);
+        command.Parameters.AddWithValue("revision_id", revisionId.Value);
+        command.Parameters.AddWithValue("hash", new string('b', 64));
+        command.Parameters.AddWithValue("now", now);
         await command.ExecuteNonQueryAsync();
     }
 

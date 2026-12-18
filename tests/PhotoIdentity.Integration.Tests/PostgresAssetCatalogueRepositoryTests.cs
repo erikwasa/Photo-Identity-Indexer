@@ -60,7 +60,7 @@ public sealed class PostgresAssetCatalogueRepositoryTests
             Assert.Equal(first, duplicateResult);
             Assert.Null(await repository.GetRevisionAsync(duplicate.Id));
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(1, await CountAsync(connection, "asset_revisions"));
         }
         finally
@@ -112,7 +112,7 @@ public sealed class PostgresAssetCatalogueRepositoryTests
             Assert.Equal(first, await repository.GetRevisionAsync(first.Id));
             Assert.Equal(second, await repository.GetLatestRevisionAsync(asset.Id));
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(2, await CountAsync(connection, "asset_revisions"));
         }
         finally
@@ -140,7 +140,7 @@ public sealed class PostgresAssetCatalogueRepositoryTests
             await Assert.ThrowsAsync<ArgumentException>(
                 () => repository.SaveRevisionAsync(source, mismatchedAsset, revision));
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(0, await CountAsync(connection, "sources"));
             Assert.Equal(0, await CountAsync(connection, "assets"));
             Assert.Equal(0, await CountAsync(connection, "asset_revisions"));
@@ -175,9 +175,9 @@ public sealed class PostgresAssetCatalogueRepositoryTests
         return (source, asset, revision);
     }
 
-    private static async Task<long> CountAsync(PostgresCompatibilityConnection connection, string table)
+    private static async Task<long> CountAsync(NpgsqlConnection connection, string table)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM {table};";
         object? value = await command.ExecuteScalarAsync();
         return Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);

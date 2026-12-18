@@ -46,15 +46,15 @@ public sealed class PhotoPlaceEnrichmentOperatorReportingTests
             Assert.Equal("10", issue.ProviderCode);
             Assert.DoesNotContain(privateUsername, issue.Message, StringComparison.OrdinalIgnoreCase);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT status, last_error_code, last_error_message
                 FROM photo_place_enrichment_attempts
-                WHERE asset_revision_id = $revision_id
+                WHERE asset_revision_id = @revision_id
                   AND provider = 'geonames';
                 """;
-            command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
+            command.Parameters.AddWithValue("revision_id", revisionId.Value);
             await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.Equal("failed", reader.GetString(0));
@@ -100,16 +100,16 @@ public sealed class PhotoPlaceEnrichmentOperatorReportingTests
             Assert.Contains("no nearby populated place", issue.Message, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("raw-provider-message", issue.Message, StringComparison.OrdinalIgnoreCase);
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
-                using PostgresCompatibilityCommand command = connection.CreateCommand();
+                using NpgsqlCommand command = connection.CreateCommand();
                 command.CommandText = """
                     SELECT status, last_error_code, completed_at_utc
                     FROM photo_place_enrichment_attempts
-                    WHERE asset_revision_id = $revision_id
+                    WHERE asset_revision_id = @revision_id
                       AND provider = 'geonames';
                     """;
-                command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
+                command.Parameters.AddWithValue("revision_id", revisionId.Value);
                 await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
                 Assert.True(await reader.ReadAsync());
                 Assert.Equal("skipped", reader.GetString(0));
@@ -155,15 +155,15 @@ public sealed class PhotoPlaceEnrichmentOperatorReportingTests
             Assert.Contains("administrative subdivision or country", issue.Message, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("raw-provider-message", issue.Message, StringComparison.OrdinalIgnoreCase);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT status, last_error_code
                 FROM photo_place_enrichment_attempts
-                WHERE asset_revision_id = $revision_id
+                WHERE asset_revision_id = @revision_id
                   AND provider = 'geonames';
                 """;
-            command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
+            command.Parameters.AddWithValue("revision_id", revisionId.Value);
             await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.Equal("skipped", reader.GetString(0));
@@ -212,23 +212,23 @@ public sealed class PhotoPlaceEnrichmentOperatorReportingTests
             Assert.Equal(LongHierarchyGeocoder.Place, state.Place.Value);
             Assert.Equal("automatic", state.Place.SourceKind);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT
                     (SELECT length(display_name)
                      FROM photo_tags
-                     WHERE normalized_name = $normalized_place),
+                     WHERE normalized_name = @normalized_place),
                     (SELECT length(place_value)
                      FROM photo_place_reverse_geocode_cache
                      WHERE provider = 'geonames'),
                     (SELECT length(place_value)
                      FROM photo_place_enrichment_attempts
-                     WHERE asset_revision_id = $revision_id
+                     WHERE asset_revision_id = @revision_id
                        AND provider = 'geonames');
                 """;
-            command.Parameters.AddWithValue("$normalized_place", LongHierarchyGeocoder.CanonicalPlace.ToLowerInvariant());
-            command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
+            command.Parameters.AddWithValue("normalized_place", LongHierarchyGeocoder.CanonicalPlace.ToLowerInvariant());
+            command.Parameters.AddWithValue("revision_id", revisionId.Value);
             await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.True(reader.GetInt64(0) > PhotoTagPath.MaximumValueLength);
@@ -264,16 +264,16 @@ public sealed class PhotoPlaceEnrichmentOperatorReportingTests
         CatalogueAssetRevision saved = await new PostgresAssetCatalogueRepository(database)
             .SaveRevisionAsync(source, asset, revision);
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO photo_capture_metadata (
                 asset_revision_id, taken_at_local, utc_offset_minutes,
                 latitude, longitude, extracted_at_utc)
-            VALUES ($revision_id, NULL, NULL, 59.758, 18.705, $extracted_at_utc);
+            VALUES (@revision_id, NULL, NULL, 59.758, 18.705, @extracted_at_utc);
             """;
-        command.Parameters.AddWithValue("$revision_id", saved.Id.ToString());
-        command.Parameters.AddWithValue("$extracted_at_utc", now.ToString("O"));
+        command.Parameters.AddWithValue("revision_id", saved.Id.Value);
+        command.Parameters.AddWithValue("extracted_at_utc", now);
         await command.ExecuteNonQueryAsync();
         return saved.Id;
     }
@@ -290,7 +290,7 @@ public sealed class PhotoPlaceEnrichmentOperatorReportingTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

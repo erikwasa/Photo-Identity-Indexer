@@ -229,12 +229,12 @@ public sealed class ReviewFaceDetailImageApplicationTests
             .SaveRevisionAsync(source, asset, revision);
 
         FaceOccurrenceId faceId = FaceOccurrenceId.New();
-        await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
         {
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($face_id, $revision_id, 0, $created_at_utc);
+                VALUES (@face_id, @revision_id, 0, @created_at_utc);
 
                 INSERT INTO face_observations (
                     face_occurrence_id,
@@ -245,18 +245,18 @@ public sealed class ReviewFaceDetailImageApplicationTests
                     landmarks_json,
                     observed_at_utc)
                 VALUES (
-                    $face_id,
+                    @face_id,
                     'detail-test-detector',
-                    $model_hash,
+                    @model_hash,
                     0.98,
                     '[0.25,0.20,0.40,0.60]',
                     '[]',
-                    $created_at_utc);
+                    @created_at_utc);
                 """;
-            command.Parameters.AddWithValue("$face_id", faceId.ToString());
-            command.Parameters.AddWithValue("$revision_id", persistedRevision.Id.ToString());
-            command.Parameters.AddWithValue("$created_at_utc", now.ToString("O"));
-            command.Parameters.AddWithValue("$model_hash", new string('b', 64));
+            command.Parameters.AddWithValue("face_id", faceId.Value);
+            command.Parameters.AddWithValue("revision_id", persistedRevision.Id.Value);
+            command.Parameters.AddWithValue("created_at_utc", now);
+            command.Parameters.AddWithValue("model_hash", new string('b', 64));
             await command.ExecuteNonQueryAsync();
         }
 

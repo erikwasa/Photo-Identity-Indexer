@@ -358,17 +358,17 @@ public sealed class CollectionViewerPreviewApplicationTests
         string databasePath,
         AssetRevisionId revisionId)
     {
-        await using PostgresCompatibilityConnection connection = new($"Data Source={databasePath}");
+        await using NpgsqlConnection connection = new(PostgresTestCatalogueDatabase.GetCompatibilityConnectionString(databasePath));
         await connection.OpenAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT availability.availability
             FROM archive_asset_availability AS availability
             INNER JOIN asset_revisions AS revision
                 ON revision.asset_id = availability.asset_id
-            WHERE revision.id = $revision_id;
+            WHERE revision.id = @revision_id;
             """;
-        command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
+        command.Parameters.AddWithValue("revision_id", revisionId.Value);
         return await command.ExecuteScalarAsync() as string;
     }
 
@@ -384,7 +384,7 @@ public sealed class CollectionViewerPreviewApplicationTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);
