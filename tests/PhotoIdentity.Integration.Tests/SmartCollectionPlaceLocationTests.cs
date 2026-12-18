@@ -4,10 +4,10 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using PhotoIdentity.Api;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Sources;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

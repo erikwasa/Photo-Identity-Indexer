@@ -1,6 +1,6 @@
 using OpenCvSharp;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Cli;
-using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Imaging.OpenCv;
 using Xunit;
 

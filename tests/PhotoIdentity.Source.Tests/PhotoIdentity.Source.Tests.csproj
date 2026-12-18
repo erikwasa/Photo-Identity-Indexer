@@ -12,6 +12,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/PhotoIdentity.Catalog/PhotoIdentity.Catalog.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Source.Local/PhotoIdentity.Source.Local.csproj" />
     <ProjectReference Include="../../src/PhotoIdentity.Source.OneDriveSync/PhotoIdentity.Source.OneDriveSync.csproj" />
   </ItemGroup>

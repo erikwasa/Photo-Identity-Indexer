@@ -1,5 +1,5 @@
 using PhotoIdentity.Core.Geometry;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Recognition.Onnx.YuNet;
 

@@ -1,15 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoIdentity.Api;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
-using PhotoIdentity.Core.Catalogue;
-using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.People;
-using PhotoIdentity.Core.Places;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Review;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using Xunit;
 

@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using OpenCvSharp;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Worker;
 using Xunit;
 

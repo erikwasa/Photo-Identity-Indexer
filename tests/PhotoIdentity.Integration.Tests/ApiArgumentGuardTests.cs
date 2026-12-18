@@ -1,6 +1,6 @@
 using System.Reflection;
 using PhotoIdentity.Api;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using Xunit;
 
 namespace PhotoIdentity.Integration.Tests;

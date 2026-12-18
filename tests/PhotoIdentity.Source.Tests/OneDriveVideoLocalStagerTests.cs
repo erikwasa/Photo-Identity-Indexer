@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Source.OneDriveSync;
 using Xunit;
 

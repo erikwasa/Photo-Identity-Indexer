@@ -1,6 +1,6 @@
 using System.Globalization;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Imaging;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

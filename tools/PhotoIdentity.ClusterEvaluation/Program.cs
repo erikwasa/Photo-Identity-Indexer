@@ -1,7 +1,6 @@
 using System.Text.Json;
-using PhotoIdentity.Core.Clustering;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Core;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 
 namespace PhotoIdentity.ClusterEvaluation;

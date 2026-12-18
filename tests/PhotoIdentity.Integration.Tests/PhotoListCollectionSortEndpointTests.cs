@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoIdentity.Api;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

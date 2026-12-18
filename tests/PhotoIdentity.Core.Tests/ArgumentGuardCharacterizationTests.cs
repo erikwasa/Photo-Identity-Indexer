@@ -1,8 +1,6 @@
-using PhotoIdentity.Core.Clustering;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

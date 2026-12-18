@@ -1,5 +1,5 @@
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Persistence.Postgres;
 using Xunit;
 

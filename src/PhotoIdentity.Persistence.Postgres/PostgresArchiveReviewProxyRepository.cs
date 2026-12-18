@@ -1,7 +1,7 @@
 using Npgsql;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
 
 namespace PhotoIdentity.Persistence.Postgres;
 

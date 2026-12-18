@@ -1,8 +1,8 @@
-using PhotoIdentity.Core.Review;
 using System.Security.Cryptography;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Faces;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

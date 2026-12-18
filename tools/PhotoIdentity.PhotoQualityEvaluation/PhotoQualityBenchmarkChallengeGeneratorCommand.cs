@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Persistence.Postgres;
 

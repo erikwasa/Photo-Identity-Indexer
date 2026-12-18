@@ -1,10 +1,9 @@
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Source.Local;
 using PhotoIdentity.Worker;

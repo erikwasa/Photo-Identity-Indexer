@@ -1,8 +1,8 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Transfer.Bundles;
 using Xunit;
 

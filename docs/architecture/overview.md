@@ -48,13 +48,34 @@ flowchart TD
   Api --> Collections
   Cli --> Collections
   Imaging --> Collections
+  PG --> Faces["Faces"]
+  Api --> Faces
+  Cli --> Faces
+  Worker --> Faces
+  Video --> Faces
+  Bundles --> Faces
+  Imaging --> Faces
+  Onnx --> Faces
+  Collections --> Faces
   PG --> VideoModule["Video"]
   Api --> VideoModule
   Cli --> VideoModule
   Video --> VideoModule
   OneDrive --> VideoModule
+  PG --> Catalog["Catalog"]
+  Api --> Catalog
+  Cli --> Catalog
+  Worker --> Catalog
+  Video --> Catalog
+  Local --> Catalog
+  OneDrive --> Catalog
+  Imaging --> Catalog
+  Collections --> Catalog
+  VideoModule --> Catalog
   Captioning --> Core["Core"]
+  Catalog --> Core
   Collections --> Core
+  Faces --> Core
   VideoModule --> Core
   PG --> Core
   Bundles --> Core
@@ -67,9 +88,11 @@ flowchart TD
 
 | Project | Responsibility |
 |---|---|
-| `Core` | Identifiers, domain records and adapter interfaces |
+| `Core` | Shared kernel: identifiers, geometry, image frames, SHA-256 digests and search modes |
 | `Captioning` | Feature module: caption records, prompt, output rules and repository interface |
+| `Catalog` | Feature module: sources, revisions, places, tags, processing runs, review proxies and photo quality records |
 | `Collections` | Feature module: smart, creative and manual collections, photo search ranking, slideshow exposure |
+| `Faces` | Feature module: face recognition contracts and model descriptors, review, clustering, people and face-derivative records |
 | `Video` | Feature module: video catalogue records, frame sampling and evidence, search ranking, admission, retention and scratch rules, guarded tool execution |
 | `Persistence.Postgres` | Catalogue schema, queries and writes |
 | `Source.*` | File discovery, metadata, OneDrive availability and staging |
@@ -90,7 +113,7 @@ Project references enforce the first two; the rest are conventions.
 - Feature modules are being split out of `Core` one at a time ([ADR-0014](../decisions/ADR-0014-target-module-layout.md)).
   A module references only the projects that the ADR allows; `tests/PhotoIdentity.Architecture.Tests` checks this.
 - OpenCV and ONNX types stay inside their adapters. Browser contracts use opaque IDs, never source paths.
-- `Worker` reaches the catalogue only through `Core` interfaces; its bundle path uses no catalogue or people data.
+- `Worker` reaches the catalogue only through `Catalog` interfaces; its bundle path uses no catalogue or people data.
 - Long batch work belongs in background services, not HTTP requests. C# is the default.
 
 ## Data

@@ -70,16 +70,16 @@ dotnet_diagnostic.CA1848.severity = none
 
 # CA1716 guards against names that are keywords in other .NET languages (here
 # VB's `Error`). The solution is C# only and has no such consumers, so renaming
-# the `error` parameters on Core's repository interfaces would only churn every
+# the `error` parameters on Catalog's and Faces' repository interfaces would only churn every
 # implementation.
-[src/PhotoIdentity.Core/**.cs]
+[src/{PhotoIdentity.Catalog,PhotoIdentity.Faces}/**.cs]
 dotnet_diagnostic.CA1716.severity = none
 
 # CanonicalAssignmentAllowed is a public instance property of the advisory
 # record that the API reads from each advisory; the supervisor is an instance
 # service that VideoGuardedToolExecutor takes in its constructor. Making either
 # static would change that public API.
-[{src/PhotoIdentity.Core/Clustering/ProvisionalFaceClusterKnownPersonAdvisory,src/PhotoIdentity.Video/VideoToolProcessSupervisor}.cs]
+[{src/PhotoIdentity.Faces/ProvisionalFaceClusterKnownPersonAdvisory,src/PhotoIdentity.Video/VideoToolProcessSupervisor}.cs]
 dotnet_code_quality.CA1822.api_surface = private, internal
 
 # The supervisor throws from `finally` on purpose: when the process tree or its
@@ -92,7 +92,7 @@ dotnet_diagnostic.CA2219.severity = none
 # verification state it does not know. Those values come from a source or
 # repository, not from a ScanAsync parameter; changing the exception type or
 # message would change behavior.
-[src/PhotoIdentity.Core/Sources/ArchiveSourceCatalogueScanner.cs]
+[src/PhotoIdentity.Catalog/ArchiveSourceCatalogueScanner.cs]
 dotnet_diagnostic.CA2208.severity = none
 
 # The API logs once per background cycle, failure, request phase or startup,

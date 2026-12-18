@@ -1,4 +1,4 @@
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Source.Local;
 using PhotoIdentity.Worker;
 using Xunit;

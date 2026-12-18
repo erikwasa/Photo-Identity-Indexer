@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 
 namespace PhotoIdentity.Cli;

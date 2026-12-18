@@ -1,5 +1,5 @@
 using Npgsql;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
 using Xunit;

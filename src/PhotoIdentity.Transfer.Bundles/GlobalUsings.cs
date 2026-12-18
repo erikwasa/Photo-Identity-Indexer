@@ -1,1 +1,3 @@
-global using PhotoIdentity.Core.Recognition;
+global using PhotoIdentity.Core;
+global using PhotoIdentity.Faces;
+

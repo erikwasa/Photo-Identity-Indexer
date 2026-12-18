@@ -1,6 +1,6 @@
 using System.Text.Json;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
 
 namespace PhotoIdentity.Api;
 

@@ -1,7 +1,7 @@
 using System.Globalization;
 using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -42,7 +42,7 @@ public sealed class SmartCollectionQueryRepositoryTests
 
             await catalogue.SavePhotoMetadataAsync(
                 matching.Id,
-                new PhotoIdentity.Core.Sources.PhotoCaptureMetadata(
+                new PhotoIdentity.Catalog.PhotoCaptureMetadata(
                     new DateTime(2025, 5, 5, 14, 30, 0, DateTimeKind.Unspecified),
                     null,
                     41.9028,
@@ -50,7 +50,7 @@ public sealed class SmartCollectionQueryRepositoryTests
                 DateTimeOffset.UtcNow);
             await catalogue.SavePhotoMetadataAsync(
                 wrongLocation.Id,
-                new PhotoIdentity.Core.Sources.PhotoCaptureMetadata(
+                new PhotoIdentity.Catalog.PhotoCaptureMetadata(
                     new DateTime(2025, 5, 5, 14, 30, 0, DateTimeKind.Unspecified),
                     null,
                     59.3293,

@@ -1,6 +1,6 @@
 using System.Diagnostics;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Source.Local;
 using PhotoIdentity.Source.OneDriveSync;
 

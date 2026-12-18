@@ -1,9 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using PhotoIdentity.Api;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Places;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Worker;
 using Xunit;
 

@@ -1,5 +1,5 @@
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Worker;
 using Xunit;
 

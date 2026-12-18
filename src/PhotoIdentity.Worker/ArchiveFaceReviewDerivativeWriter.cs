@@ -1,7 +1,7 @@
-using PhotoIdentity.Core.Imaging;
 using System.Security.Cryptography;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 
 namespace PhotoIdentity.Worker;

@@ -1,6 +1,6 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 
 namespace PhotoIdentity.Api;
 

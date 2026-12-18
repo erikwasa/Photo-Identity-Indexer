@@ -1,6 +1,6 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 
 namespace PhotoIdentity.Integration.Tests;
 

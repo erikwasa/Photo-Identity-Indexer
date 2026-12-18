@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

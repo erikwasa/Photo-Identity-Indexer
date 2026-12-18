@@ -1,6 +1,7 @@
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Recognition.Onnx.Models;
 

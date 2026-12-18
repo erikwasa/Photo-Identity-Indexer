@@ -1,6 +1,6 @@
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Source.Local;
 using PhotoIdentity.Web;
 using PhotoIdentity.Worker;

@@ -4,11 +4,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using OpenCvSharp;
 using PhotoIdentity.Api;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Tags;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

@@ -3,6 +3,7 @@
     <PackageReference Include="MetadataExtractor" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../PhotoIdentity.Catalog/PhotoIdentity.Catalog.csproj" />
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
   </ItemGroup>
 </Project>

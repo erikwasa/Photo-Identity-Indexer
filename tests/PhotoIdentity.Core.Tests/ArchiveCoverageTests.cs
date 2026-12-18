@@ -1,4 +1,5 @@
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
+
 
 namespace PhotoIdentity.Core.Tests;
 

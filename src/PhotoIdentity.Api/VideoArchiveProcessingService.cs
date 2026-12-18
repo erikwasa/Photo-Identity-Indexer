@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using Npgsql;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
 using PhotoIdentity.Video;

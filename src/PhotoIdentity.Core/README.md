@@ -9,8 +9,7 @@ Defines application-owned domain values and ports shared by the rest of the solu
 - `Identifiers`: strongly typed entity, model and alignment identifiers
 - `Geometry`: pixel and normalised points, boxes, landmarks and IoU
 - `Imaging`: immutable neutral image buffers
-- `Recognition`: embeddings, model descriptors and recognition interfaces
-- `Sources`: source discovery, availability and staging interfaces
+- `Sha256Digest` and `PhotoSearchModes`
 
 ## Invariants
 

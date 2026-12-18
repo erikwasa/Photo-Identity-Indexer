@@ -1,6 +1,6 @@
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Recognition;
 
 namespace PhotoIdentity_Integration_Tests;
 

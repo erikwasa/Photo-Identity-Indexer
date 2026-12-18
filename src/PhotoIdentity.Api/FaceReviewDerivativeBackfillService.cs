@@ -1,7 +1,6 @@
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Sources;
-using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Worker;
 
 namespace PhotoIdentity.Api;

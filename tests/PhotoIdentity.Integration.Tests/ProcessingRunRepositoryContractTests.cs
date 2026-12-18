@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Recognition;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

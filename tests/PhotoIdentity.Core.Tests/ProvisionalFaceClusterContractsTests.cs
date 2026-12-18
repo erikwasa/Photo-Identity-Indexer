@@ -1,5 +1,4 @@
-using PhotoIdentity.Core.Clustering;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Catalog;
 
 namespace PhotoIdentity.PhotoQualityEvaluation;
 

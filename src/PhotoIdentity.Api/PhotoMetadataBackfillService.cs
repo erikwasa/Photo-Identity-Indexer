@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Source.OneDriveSync;
 
 namespace PhotoIdentity.Api;

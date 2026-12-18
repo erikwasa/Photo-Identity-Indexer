@@ -1,7 +1,7 @@
+using PhotoIdentity.Catalog;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
-using PhotoIdentity.Core.Recognition;
-using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Source.Local;
 using Xunit;
 

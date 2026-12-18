@@ -14,8 +14,10 @@ public sealed class ModuleDependencyTests
         { "Core", [] },
         { "Web", [] },
         { "Captioning", ["Core"] },
-        { "Collections", ["Core"] },
-        { "Video", ["Core"] },
+        { "Catalog", ["Core"] },
+        { "Collections", ["Core", "Catalog", "Faces"] },
+        { "Faces", ["Core"] },
+        { "Video", ["Core", "Catalog"] },
         { "VideoProcessing", BelowHostLibraries },
         { "Cli", [.. BelowHostLibraries, "Worker", "VideoProcessing"] },
         { "Api", [.. BelowHostLibraries, "Worker", "VideoProcessing", "Web"] },
@@ -23,11 +25,11 @@ public sealed class ModuleDependencyTests
 
     private static string[] BelowHostLibraries =>
     [
-        "Core", "Captioning", "Collections", "Video", "Persistence.Postgres", "Recognition.Onnx", "Imaging.OpenCv",
-        "Source.Local", "Source.OneDriveSync", "Transfer.Bundles",
+        "Core", "Captioning", "Catalog", "Collections", "Faces", "Video", "Persistence.Postgres", "Recognition.Onnx",
+        "Imaging.OpenCv", "Source.Local", "Source.OneDriveSync", "Transfer.Bundles",
     ];
 
-    public static TheoryData<string> Modules => new() { "Core", "Captioning", "Collections", "Video" };
+    public static TheoryData<string> Modules => new() { "Core", "Captioning", "Catalog", "Collections", "Faces", "Video" };
 
     [Theory]
     [MemberData(nameof(AllowedReferences))]
