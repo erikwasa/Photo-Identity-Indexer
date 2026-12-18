@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using PhotoIdentity.Video;
 
 namespace PhotoIdentity.VideoProcessing;
@@ -44,6 +45,10 @@ public sealed class VideoProxyOutputValidator(
             MaximumObservedReadBytes: 512L * 1024 * 1024,
             MaximumObservedWriteBytes: 32L * 1024 * 1024));
 
+    [SuppressMessage(
+        "Usage",
+        "CA2208:Instantiate argument exceptions correctly",
+        Justification = "maximumDimension is a primary-constructor parameter validated here; moving the check or changing the exception type would change behavior.")]
     public async Task<VideoProxyInspection> ValidateAsync(
         string candidateFile,
         Func<CancellationToken, Task<VideoExecutionPermit>> inspect,

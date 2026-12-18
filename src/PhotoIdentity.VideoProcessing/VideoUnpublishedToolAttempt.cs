@@ -21,10 +21,10 @@ public sealed class VideoUnpublishedToolAttempt(PostgresCatalogueDatabase databa
         string scratchRoot,
         VideoToolExecutionBudget limits,
         Func<string, string, IReadOnlyList<string>> approvedArguments,
-        CancellationToken token = default,
         Func<string, CancellationToken, Task>? onValidatedSuccessfulExit = null,
         Func<string, Func<CancellationToken, Task<VideoExecutionPermit>>,
-            CancellationToken, Task>? validateStagedInput = null)
+            CancellationToken, Task>? validateStagedInput = null,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(lease);
         ArgumentNullException.ThrowIfNull(limits);

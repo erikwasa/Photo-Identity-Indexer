@@ -407,8 +407,8 @@ public sealed class VideoPilotMediaTools
         {
             started = process.Start();
             if (!started) throw new IOException("Video utility could not be launched.");
-            Task<string> standard = process.StandardOutput.ReadToEndAsync();
-            Task<string> errors = process.StandardError.ReadToEndAsync();
+            Task<string> standard = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            Task<string> errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
             await process.WaitForExitAsync(deadline.Token);
             string output = await standard.WaitAsync(deadline.Token);
             _ = await errors.WaitAsync(deadline.Token); // Never return raw ffmpeg diagnostics (may include file paths).

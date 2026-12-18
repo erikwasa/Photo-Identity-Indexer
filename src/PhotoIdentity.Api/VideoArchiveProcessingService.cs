@@ -343,9 +343,9 @@ public sealed partial class VideoArchiveProcessingService(
                     publicationQuota, encodingProfile);
                 VideoWorkerCycleResult result =
                     await new VideoWorkerAttemptCoordinator(database)
-                        .RunOneAsync(JobBudget, adapter, token,
+                        .RunOneAsync(JobBudget, adapter,
                             selectedJobId: selectedJobId,
-                            requireArchiveCoverage: true);
+                            requireArchiveCoverage: true, token: token);
                 Volatile.Write(ref _lastResult, result.ReasonCode);
                 Volatile.Write(ref _lastActivityResult, result.ReasonCode);
                 if (candidate is { } publishedCandidate &&
