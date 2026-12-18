@@ -1036,6 +1036,7 @@ public partial class Slideshows : IAsyncDisposable
 
         _polling.Clear();
         _lifetime.Dispose();
+        GC.SuppressFinalize(this);
         await Task.CompletedTask;
     }
 }
