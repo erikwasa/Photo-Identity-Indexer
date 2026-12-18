@@ -504,7 +504,7 @@ jobs:
           dotnet test tests/PhotoIdentity.Persistence.Tests/PhotoIdentity.Persistence.Tests.csproj
           --configuration Release
           --filter "Category=PostgresContainer"
-          --logger "console;verbosity=normal"
+          --logger "console;verbosity=detailed"
           -- RunConfiguration.TreatNoTestsAsError=true
 
   integration-tests:

@@ -51,10 +51,10 @@ public sealed class ArchiveAvailabilityTests
                 .GetPendingCurrentRevisionIdsAsync(catalogueSource.Id, profileHash));
 
             PostgresArchiveStatusRepository statusRepository = new(database);
-            CatalogueArchiveFolderStatus status = await statusRepository.GetStatusAsync(
+            CatalogueArchiveFolderStatus status = (await statusRepository.GetStatusAsync(
                 catalogueSource.Id,
-                "1970",
-                profileHash);
+                ["1970"],
+                profileHash)).Folders[0];
             Assert.Equal(1, status.CurrentImages);
             Assert.Equal(0, status.LocalImages);
             Assert.Equal(1, status.OnlineOnlyImages);
