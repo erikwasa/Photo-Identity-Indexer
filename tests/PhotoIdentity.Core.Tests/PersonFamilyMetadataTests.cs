@@ -1,5 +1,5 @@
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.People;
+using PhotoIdentity.Faces;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

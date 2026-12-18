@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Cli;
 

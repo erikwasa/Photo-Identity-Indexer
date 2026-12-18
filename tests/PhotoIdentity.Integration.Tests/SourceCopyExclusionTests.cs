@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Worker;
 using Xunit;

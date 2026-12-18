@@ -1,8 +1,8 @@
 using System.Globalization;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.People;
 using PhotoIdentity.Core.Places;
 using PhotoIdentity.Core.Tags;
+using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Collections;
 

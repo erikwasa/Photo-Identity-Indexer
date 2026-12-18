@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using PhotoIdentity.Api;
 using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using Xunit;
 

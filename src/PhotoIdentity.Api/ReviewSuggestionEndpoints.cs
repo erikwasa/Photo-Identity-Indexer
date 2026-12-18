@@ -1,5 +1,5 @@
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Web.Contracts;
 
 namespace PhotoIdentity.Api;

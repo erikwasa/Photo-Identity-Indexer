@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 
 namespace PhotoIdentity.Api;
 

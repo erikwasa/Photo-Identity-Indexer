@@ -48,6 +48,15 @@ flowchart TD
   Api --> Collections
   Cli --> Collections
   Imaging --> Collections
+  PG --> Faces["Faces"]
+  Api --> Faces
+  Cli --> Faces
+  Worker --> Faces
+  Video --> Faces
+  Bundles --> Faces
+  Imaging --> Faces
+  Onnx --> Faces
+  Collections --> Faces
   PG --> VideoModule["Video"]
   Api --> VideoModule
   Cli --> VideoModule
@@ -55,6 +64,7 @@ flowchart TD
   OneDrive --> VideoModule
   Captioning --> Core["Core"]
   Collections --> Core
+  Faces --> Core
   VideoModule --> Core
   PG --> Core
   Bundles --> Core
@@ -70,6 +80,7 @@ flowchart TD
 | `Core` | Identifiers, domain records and adapter interfaces |
 | `Captioning` | Feature module: caption records, prompt, output rules and repository interface |
 | `Collections` | Feature module: smart, creative and manual collections, photo search ranking, slideshow exposure |
+| `Faces` | Feature module: face recognition contracts and model descriptors, review, clustering, people and face-derivative records |
 | `Video` | Feature module: video catalogue records, frame sampling and evidence, search ranking, admission, retention and scratch rules, guarded tool execution |
 | `Persistence.Postgres` | Catalogue schema, queries and writes |
 | `Source.*` | File discovery, metadata, OneDrive availability and staging |

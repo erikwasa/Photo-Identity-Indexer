@@ -1,6 +1,4 @@
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.People;
-using PhotoIdentity.Core.Recognition;
 
 namespace PhotoIdentity.Core.Catalogue;
 

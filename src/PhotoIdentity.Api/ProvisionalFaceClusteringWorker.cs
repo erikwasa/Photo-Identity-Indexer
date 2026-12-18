@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using PhotoIdentity.Core.Clustering;
+using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Api;
 

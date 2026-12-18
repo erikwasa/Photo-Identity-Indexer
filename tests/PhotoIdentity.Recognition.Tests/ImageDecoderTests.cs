@@ -1,7 +1,7 @@
 using OpenCvSharp;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 using Xunit;
 

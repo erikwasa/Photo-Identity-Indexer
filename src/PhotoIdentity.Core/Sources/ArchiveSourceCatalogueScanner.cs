@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 
 namespace PhotoIdentity.Core.Sources;
 

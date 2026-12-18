@@ -1,6 +1,6 @@
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.Local;
 using PhotoIdentity.Worker;

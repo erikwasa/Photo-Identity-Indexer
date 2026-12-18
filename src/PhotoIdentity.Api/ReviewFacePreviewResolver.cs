@@ -1,7 +1,7 @@
 using System.Text.Json;
-using PhotoIdentity.Core.Review;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 
 namespace PhotoIdentity.Api;

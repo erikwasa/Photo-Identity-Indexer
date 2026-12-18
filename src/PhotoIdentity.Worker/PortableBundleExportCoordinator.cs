@@ -1,9 +1,10 @@
 using System.Security.Cryptography;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Transfer.Bundles;
 

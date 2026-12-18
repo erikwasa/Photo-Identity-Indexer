@@ -1,5 +1,5 @@
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Web.Contracts;
 using PhotoIdentity.Worker;
 

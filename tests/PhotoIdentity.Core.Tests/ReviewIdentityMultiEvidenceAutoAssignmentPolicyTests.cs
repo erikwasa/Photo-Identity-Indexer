@@ -1,4 +1,4 @@
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 using Xunit;
 
 namespace PhotoIdentity.Core.Tests;

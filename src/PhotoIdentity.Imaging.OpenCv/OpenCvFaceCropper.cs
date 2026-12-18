@@ -1,8 +1,9 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 
 namespace PhotoIdentity.Imaging.OpenCv;
 

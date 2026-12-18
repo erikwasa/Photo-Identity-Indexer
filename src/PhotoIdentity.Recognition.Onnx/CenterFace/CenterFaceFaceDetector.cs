@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Imaging;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Recognition.Onnx.Models;
 
 namespace PhotoIdentity.Recognition.Onnx.CenterFace;

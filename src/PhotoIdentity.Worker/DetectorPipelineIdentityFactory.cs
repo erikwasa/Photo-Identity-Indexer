@@ -1,5 +1,6 @@
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Recognition.Onnx.Models;
 
 namespace PhotoIdentity.Worker;

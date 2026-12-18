@@ -1,5 +1,5 @@
 using Npgsql;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;

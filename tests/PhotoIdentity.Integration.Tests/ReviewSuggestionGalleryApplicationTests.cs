@@ -1,8 +1,8 @@
-using PhotoIdentity.Core.Review;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Web.Contracts;
 using Xunit;
 

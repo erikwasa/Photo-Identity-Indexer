@@ -1,8 +1,8 @@
 using System.Globalization;
 using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.People;
 using PhotoIdentity.Core.Sources;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Web.Contracts;
 
 namespace PhotoIdentity.Api;

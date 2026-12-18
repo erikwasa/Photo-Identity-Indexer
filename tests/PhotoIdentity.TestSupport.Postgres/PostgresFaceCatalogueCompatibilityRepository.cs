@@ -2,9 +2,10 @@ using System.Buffers.Binary;
 using System.Data;
 using System.Text.Json;
 using Npgsql;
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 
 namespace PhotoIdentity.Testing.Postgres;

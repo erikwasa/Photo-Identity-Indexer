@@ -86,7 +86,7 @@ public sealed class VideoFirstInspectionReleasePersistenceTests
                 new SourceAsset(asset.Reference, asset.RelativePath,
                     asset.MediaType, asset.SizeBytes, asset.LastWriteTimeUtc,
                     AssetAvailability.Local),
-                new PhotoIdentity.Core.Recognition.Sha256Digest(new string('a', 64)),
+                new PhotoIdentity.Core.Sha256Digest(new string('a', 64)),
                 now.AddSeconds(1));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 new PostgresVideoAssetRepository(db)

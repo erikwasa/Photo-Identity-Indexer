@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Web.Contracts;
 using Xunit;
 

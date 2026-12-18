@@ -1,5 +1,5 @@
+using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Recognition;
 
 namespace PhotoIdentity.Testing.Postgres;
 

@@ -1,6 +1,5 @@
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.People;
-using PhotoIdentity.Core.Review;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Web.Contracts;
 
