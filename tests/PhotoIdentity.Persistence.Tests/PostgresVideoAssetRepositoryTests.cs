@@ -1,10 +1,10 @@
 using Npgsql;
-using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
+using PhotoIdentity.Video;
 using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;

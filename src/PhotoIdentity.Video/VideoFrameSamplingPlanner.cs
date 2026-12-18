@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Planning only: this contract does not decode, hydrate, inspect a source or

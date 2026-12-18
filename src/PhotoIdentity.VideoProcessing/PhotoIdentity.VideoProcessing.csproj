@@ -8,5 +8,6 @@
     <ProjectReference Include="../PhotoIdentity.Persistence.Postgres/PhotoIdentity.Persistence.Postgres.csproj" />
     <ProjectReference Include="../PhotoIdentity.Recognition.Onnx/PhotoIdentity.Recognition.Onnx.csproj" />
     <ProjectReference Include="../PhotoIdentity.Source.OneDriveSync/PhotoIdentity.Source.OneDriveSync.csproj" />
+    <ProjectReference Include="../PhotoIdentity.Video/PhotoIdentity.Video.csproj" />
   </ItemGroup>
 </Project>

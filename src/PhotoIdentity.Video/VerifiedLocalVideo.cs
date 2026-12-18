@@ -2,7 +2,7 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Recognition;
 using PhotoIdentity.Core.Sources;
 
-namespace PhotoIdentity.Core.Catalogue;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// A deliberate, already-verified local video observation. A caller must establish

@@ -12,6 +12,7 @@
     <ProjectReference Include="../PhotoIdentity.Recognition.Onnx/PhotoIdentity.Recognition.Onnx.csproj" />
     <ProjectReference Include="../PhotoIdentity.Source.Local/PhotoIdentity.Source.Local.csproj" />
     <ProjectReference Include="../PhotoIdentity.Source.OneDriveSync/PhotoIdentity.Source.OneDriveSync.csproj" />
+    <ProjectReference Include="../PhotoIdentity.Video/PhotoIdentity.Video.csproj" />
     <ProjectReference Include="../PhotoIdentity.VideoProcessing/PhotoIdentity.VideoProcessing.csproj" />
     <ProjectReference Include="../PhotoIdentity.Web/PhotoIdentity.Web.csproj" />
     <ProjectReference Include="../PhotoIdentity.Worker/PhotoIdentity.Worker.csproj" />

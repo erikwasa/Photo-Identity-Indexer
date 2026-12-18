@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Read-only diagnostic scoring of sampled frame embeddings. Scores are

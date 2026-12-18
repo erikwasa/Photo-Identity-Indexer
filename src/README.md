@@ -6,6 +6,7 @@ Feature modules (split out of Core one at a time, see [ADR-0014](../docs/decisio
 
 - `PhotoIdentity.Captioning`
 - `PhotoIdentity.Collections`
+- `PhotoIdentity.Video`
 
 Shared host libraries:
 

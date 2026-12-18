@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Contract for future video-only derivatives. It is intentionally not used by

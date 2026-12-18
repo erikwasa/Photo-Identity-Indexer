@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
-using PhotoIdentity.Core.Catalogue;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 using Xunit;
 

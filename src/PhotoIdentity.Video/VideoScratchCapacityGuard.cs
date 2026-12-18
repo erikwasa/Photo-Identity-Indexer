@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Fail-closed *admission* check for video-only scratch volumes. This is not

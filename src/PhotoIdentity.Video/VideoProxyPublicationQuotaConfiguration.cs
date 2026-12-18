@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// WI-0189: opt-in registered-byte publication fence for the shared Archive

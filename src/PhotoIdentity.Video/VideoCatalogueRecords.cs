@@ -1,6 +1,6 @@
 using PhotoIdentity.Core.Identifiers;
 
-namespace PhotoIdentity.Core.Catalogue;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Immutable, revision-bound technical inspection of an explicitly selected local video.

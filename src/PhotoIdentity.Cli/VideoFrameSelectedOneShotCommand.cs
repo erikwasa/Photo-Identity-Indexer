@@ -4,8 +4,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
-using PhotoIdentity.Core.Processing;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;

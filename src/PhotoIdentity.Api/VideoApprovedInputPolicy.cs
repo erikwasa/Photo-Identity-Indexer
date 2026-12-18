@@ -1,4 +1,4 @@
-using PhotoIdentity.Core.Catalogue;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Api;
 

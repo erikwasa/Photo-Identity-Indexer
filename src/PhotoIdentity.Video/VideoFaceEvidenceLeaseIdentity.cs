@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Dedicated manual FaceEvidence lease identity. The older CLIP FrameEvidence

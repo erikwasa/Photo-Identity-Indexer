@@ -9,5 +9,6 @@
     <ProjectReference Include="../PhotoIdentity.Captioning/PhotoIdentity.Captioning.csproj" />
     <ProjectReference Include="../PhotoIdentity.Collections/PhotoIdentity.Collections.csproj" />
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
+    <ProjectReference Include="../PhotoIdentity.Video/PhotoIdentity.Video.csproj" />
   </ItemGroup>
 </Project>

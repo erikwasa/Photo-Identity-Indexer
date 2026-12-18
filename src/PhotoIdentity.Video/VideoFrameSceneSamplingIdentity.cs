@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace PhotoIdentity.Core.Processing;
+namespace PhotoIdentity.Video;
 
 /// <summary>
 /// Reproducible, operator-annotated frame sampling identity. Unlike a bare
