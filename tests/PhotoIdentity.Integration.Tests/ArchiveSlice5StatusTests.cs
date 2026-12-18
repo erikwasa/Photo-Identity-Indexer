@@ -61,8 +61,8 @@ public sealed class ArchiveSlice5StatusTests
                 AssetAvailability.OnlineOnly,
                 Utc(12));
 
-            CatalogueArchiveFolderStatus folderStatus = await new PostgresArchiveStatusRepository(database)
-                .GetStatusAsync(sourceRecord.Id, "1970", profileHash);
+            CatalogueArchiveFolderStatus folderStatus = (await new PostgresArchiveStatusRepository(database)
+                .GetStatusAsync(sourceRecord.Id, ["1970"], profileHash)).Folders[0];
             Assert.Equal(1, folderStatus.OnlineOnlyImages);
             Assert.Equal(1, folderStatus.AnalysedImages);
 

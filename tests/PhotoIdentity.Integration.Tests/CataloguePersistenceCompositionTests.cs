@@ -1,8 +1,11 @@
+using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PhotoIdentity.Api;
+using PhotoIdentity.Captioning;
 using PhotoIdentity.Catalog;
 using PhotoIdentity.Collections;
+using PhotoIdentity.Core;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using Xunit;
@@ -36,20 +39,32 @@ public sealed class CataloguePersistenceCompositionTests
 
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(PostgresTestCatalogueDatabase));
 
+        Assembly[] domainAssemblies =
+        [
+            typeof(Sha256Digest).Assembly,
+            typeof(ICatalogueStoreInitializer).Assembly,
+            typeof(IReviewFaceRepository).Assembly,
+            typeof(ISmartCollectionRepository).Assembly,
+            typeof(IPhotoCaptionRepository).Assembly,
+        ];
         Type[] authoritativeContracts = services
             .Select(descriptor => descriptor.ServiceType)
-            .Where(serviceType => serviceType.Namespace?.StartsWith("PhotoIdentity.Core", StringComparison.Ordinal) == true)
+            .Where(serviceType => serviceType.IsInterface)
             .Distinct()
             .ToArray();
-        Assert.NotEmpty(authoritativeContracts);
+        Assert.All(authoritativeContracts, contract => Assert.Contains(contract.Assembly, domainAssemblies));
+        Assert.True(authoritativeContracts.Length >= 60, $"Expected at least 60 domain contracts, found {authoritativeContracts.Length}.");
 
+        Assembly[] testAssemblies =
+        [
+            typeof(PostgresTestCatalogueDatabase).Assembly,
+            typeof(CataloguePersistenceCompositionTests).Assembly,
+        ];
         await using ServiceProvider provider = services.BuildServiceProvider();
         foreach (Type contract in authoritativeContracts)
         {
             object resolved = provider.GetRequiredService(contract);
-            Assert.NotEqual(
-                typeof(PostgresTestCatalogueDatabase).Assembly,
-                resolved.GetType().Assembly);
+            Assert.DoesNotContain(resolved.GetType().Assembly, testAssemblies);
         }
 
         Assert.Same(database, provider.GetRequiredService<PostgresCatalogueDatabase>());

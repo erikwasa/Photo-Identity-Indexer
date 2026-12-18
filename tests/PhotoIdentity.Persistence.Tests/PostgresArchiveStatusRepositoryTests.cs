@@ -61,10 +61,10 @@ public sealed class PostgresArchiveStatusRepositoryTests
         }
 
         PostgresArchiveStatusRepository repository = new(database);
-        CatalogueArchiveFolderStatus status = await repository.GetStatusAsync(
+        CatalogueArchiveFolderStatus status = (await repository.GetStatusAsync(
             sourceId,
-            "1970",
-            profileHash);
+            ["1970"],
+            profileHash)).Folders[0];
 
         CatalogueArchiveItemPage photoItems = await repository.GetItemsAsync(
             sourceId, "1970", profileHash, "all", 0, 50);

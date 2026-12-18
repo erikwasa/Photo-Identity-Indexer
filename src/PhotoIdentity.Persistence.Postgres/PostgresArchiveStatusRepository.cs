@@ -18,123 +18,169 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
         _database = database;
     }
 
-    public async Task<CatalogueArchiveFolderStatus> GetStatusAsync(
+    public async Task<CatalogueArchiveStatus> GetStatusAsync(
         SourceId sourceId,
-        string relativeFolder,
+        IReadOnlyList<string> relativeFolders,
         Sha256Digest? profileHash,
         CancellationToken cancellationToken = default)
     {
-        string folder = ArchiveCoverage.NormalizeRelativeFolder(relativeFolder);
-        string prefix = folder.Length == 0 ? string.Empty : folder + "/";
+        ArgumentNullException.ThrowIfNull(relativeFolders);
+        // Index 0 is the whole source; an empty folder matches every asset.
+        string[] folders = [string.Empty, .. relativeFolders.Select(ArchiveCoverage.NormalizeRelativeFolder)];
 
         await using NpgsqlConnection connection =
             await _database.OpenConnectionAsync(cancellationToken);
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText =
             """
-            WITH current_revision AS (
+            WITH latest_revision AS (
+                SELECT DISTINCT ON (revision.asset_id)
+                    revision.asset_id,
+                    revision.id
+                FROM asset_revisions AS revision
+                INNER JOIN assets AS asset
+                    ON asset.id = revision.asset_id
+                WHERE asset.source_id = @source_id
+                  AND asset.media_kind = 'photo'
+                  AND revision.media_kind = 'photo'
+                ORDER BY revision.asset_id, revision.observed_at_utc DESC, revision.id DESC
+            ),
+            latest_analysis_job AS (
+                SELECT DISTINCT ON (job.asset_revision_id)
+                    job.asset_revision_id,
+                    job.status
+                FROM processing_jobs AS job
+                INNER JOIN processing_runs AS run
+                    ON run.id = job.processing_run_id
+                INNER JOIN archive_analysis_runs AS archive_run
+                    ON archive_run.processing_run_id = run.id
+                WHERE archive_run.profile_hash = @profile_hash
+                ORDER BY job.asset_revision_id, run.started_at_utc DESC, job.id DESC
+            ),
+            current_revision AS (
                 SELECT
-                    asset.id AS asset_id,
                     asset.source_key,
                     asset.deleted_at_utc,
                     COALESCE(availability.availability, 'local') AS availability,
                     revision.id AS revision_id,
                     COALESCE(
                         source_observation.verification_state,
-                        CASE WHEN revision.id IS NULL THEN 'unverified' ELSE 'verified' END) AS verification_state
+                        CASE WHEN revision.id IS NULL THEN 'unverified' ELSE 'verified' END) AS verification_state,
+                    analysis.asset_revision_id AS analysed_revision_id,
+                    latest_job.status AS latest_job_status
                 FROM assets AS asset
                 LEFT JOIN archive_asset_availability AS availability
                     ON availability.asset_id = asset.id
-                LEFT JOIN asset_revisions AS revision
-                    ON revision.id = (
-                        SELECT candidate.id
-                        FROM asset_revisions AS candidate
-                        WHERE candidate.asset_id = asset.id AND candidate.media_kind = 'photo'
-                        ORDER BY candidate.observed_at_utc DESC, candidate.id DESC
-                        LIMIT 1)
+                LEFT JOIN latest_revision AS revision
+                    ON revision.asset_id = asset.id
                 LEFT JOIN archive_source_observations AS source_observation
                     ON source_observation.asset_id = asset.id
+                LEFT JOIN asset_revision_analysis AS analysis
+                    ON analysis.asset_revision_id = revision.id
+                   AND analysis.profile_hash = @profile_hash
+                LEFT JOIN latest_analysis_job AS latest_job
+                    ON latest_job.asset_revision_id = revision.id
                 WHERE asset.source_id = @source_id
                   AND asset.media_kind = 'photo'
-                  AND (
-                      @folder = '' OR
-                      asset.source_key = @folder OR
-                      substr(asset.source_key, 1, length(@prefix)) = @prefix)
             ),
-            latest_analysis_job AS (
-                SELECT asset_revision_id, status
-                FROM (
-                    SELECT
-                        job.asset_revision_id,
-                        job.status,
-                        ROW_NUMBER() OVER (
-                            PARTITION BY job.asset_revision_id
-                            ORDER BY run.started_at_utc DESC, job.id DESC) AS row_number
-                    FROM processing_jobs AS job
-                    INNER JOIN processing_runs AS run
-                        ON run.id = job.processing_run_id
-                    INNER JOIN archive_analysis_runs AS archive_run
-                        ON archive_run.processing_run_id = run.id
-                    WHERE archive_run.profile_hash = @profile_hash
-                ) AS ranked
-                WHERE row_number = 1
+            -- Count once per directory so folders are matched against directories, not every asset.
+            -- A key 'dir/name' lies under folder F when dir = F or dir starts with 'F/'; a key that
+            -- equals a requested folder keeps its own group so the exact-match rule still holds.
+            per_directory AS (
+                SELECT
+                    CASE
+                        WHEN strpos(current.source_key, '/') = 0 THEN ''
+                        ELSE regexp_replace(current.source_key, '/[^/]*$', '')
+                    END AS directory,
+                    CASE WHEN current.source_key = ANY(@folders::text[]) THEN current.source_key END AS folder_key,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL) AS current_images,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'local') AS local_images,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'online-only') AS online_only_images,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'downloading') AS downloading_images,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'unavailable') AS unavailable_images,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'error') AS error_images,
+                    COUNT(*) FILTER (
+                        WHERE current.deleted_at_utc IS NULL
+                          AND current.verification_state = 'verified'
+                          AND current.analysed_revision_id IS NOT NULL) AS analysed_images,
+                    COUNT(*) FILTER (
+                        WHERE current.deleted_at_utc IS NULL
+                          AND current.verification_state = 'verified'
+                          AND current.revision_id IS NOT NULL
+                          AND current.analysed_revision_id IS NULL
+                          AND COALESCE(current.latest_job_status, '') <> 'failed') AS pending_images,
+                    COUNT(*) FILTER (
+                        WHERE current.deleted_at_utc IS NULL
+                          AND current.verification_state = 'verified'
+                          AND current.revision_id IS NOT NULL
+                          AND current.analysed_revision_id IS NULL
+                          AND current.latest_job_status = 'failed') AS failed_images,
+                    COUNT(*) FILTER (
+                        WHERE current.deleted_at_utc IS NULL
+                          AND current.verification_state = 'needs-source-verification') AS needs_verification_images,
+                    COUNT(*) FILTER (
+                        WHERE current.deleted_at_utc IS NULL
+                          AND current.verification_state = 'unverified') AS unverified_images,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NOT NULL) AS missing_images
+                FROM current_revision AS current
+                GROUP BY 1, 2
+            ),
+            folder AS (
+                SELECT name, name || '/' AS prefix, ordinality
+                FROM unnest(@folders::text[]) WITH ORDINALITY AS requested(name, ordinality)
             )
             SELECT
-                COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL)::integer,
-                COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'local')::integer,
-                COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'online-only')::integer,
-                COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'downloading')::integer,
-                COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'unavailable')::integer,
-                COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'error')::integer,
-                COUNT(*) FILTER (
-                    WHERE current.deleted_at_utc IS NULL
-                      AND current.verification_state = 'verified'
-                      AND analysis.asset_revision_id IS NOT NULL)::integer,
-                COUNT(*) FILTER (
-                    WHERE current.deleted_at_utc IS NULL
-                      AND current.verification_state = 'verified'
-                      AND current.revision_id IS NOT NULL
-                      AND analysis.asset_revision_id IS NULL
-                      AND COALESCE(latest_job.status, '') <> 'failed')::integer,
-                COUNT(*) FILTER (
-                    WHERE current.deleted_at_utc IS NULL
-                      AND current.verification_state = 'verified'
-                      AND current.revision_id IS NOT NULL
-                      AND analysis.asset_revision_id IS NULL
-                      AND latest_job.status = 'failed')::integer,
-                COUNT(*) FILTER (
-                    WHERE current.deleted_at_utc IS NULL
-                      AND current.verification_state = 'needs-source-verification')::integer,
-                COUNT(*) FILTER (
-                    WHERE current.deleted_at_utc IS NULL
-                      AND current.verification_state = 'unverified')::integer,
-                COUNT(*) FILTER (WHERE current.deleted_at_utc IS NOT NULL)::integer
-            FROM current_revision AS current
-            LEFT JOIN asset_revision_analysis AS analysis
-                ON analysis.asset_revision_id = current.revision_id
-               AND analysis.profile_hash = @profile_hash
-            LEFT JOIN latest_analysis_job AS latest_job
-                ON latest_job.asset_revision_id = current.revision_id;
+                folder.ordinality,
+                SUM(d.current_images)::integer,
+                SUM(d.local_images)::integer,
+                SUM(d.online_only_images)::integer,
+                SUM(d.downloading_images)::integer,
+                SUM(d.unavailable_images)::integer,
+                SUM(d.error_images)::integer,
+                SUM(d.analysed_images)::integer,
+                SUM(d.pending_images)::integer,
+                SUM(d.failed_images)::integer,
+                SUM(d.needs_verification_images)::integer,
+                SUM(d.unverified_images)::integer,
+                SUM(d.missing_images)::integer
+            FROM folder
+            INNER JOIN per_directory AS d
+                ON folder.name = ''
+                OR d.folder_key = folder.name
+                OR d.directory = folder.name
+                OR starts_with(d.directory, folder.prefix)
+            GROUP BY folder.ordinality;
             """;
-        AddCommonParameters(command, sourceId, folder, prefix, profileHash);
+        command.Parameters.AddWithValue("source_id", Guid.Parse(sourceId.ToString()));
+        command.Parameters.AddWithValue("folders", folders);
+        command.Parameters.AddWithValue("profile_hash", profileHash?.ToString() ?? string.Empty);
 
+        // Folders without any matching asset produce no row and stay all-zero.
+        CatalogueArchiveFolderStatus[] statuses = folders
+            .Select(folder => new CatalogueArchiveFolderStatus(folder, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+            .ToArray();
         await using NpgsqlDataReader reader =
             await command.ExecuteReaderAsync(cancellationToken);
-        _ = await reader.ReadAsync(cancellationToken);
-        return new CatalogueArchiveFolderStatus(
-            folder,
-            reader.GetInt32(0),
-            reader.GetInt32(1),
-            reader.GetInt32(2),
-            reader.GetInt32(3),
-            reader.GetInt32(4),
-            reader.GetInt32(5),
-            reader.GetInt32(6),
-            reader.GetInt32(7),
-            reader.GetInt32(8),
-            reader.GetInt32(9),
-            reader.GetInt32(10),
-            reader.GetInt32(11));
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            int index = checked((int)reader.GetInt64(0) - 1);
+            statuses[index] = new CatalogueArchiveFolderStatus(
+                folders[index],
+                reader.GetInt32(1),
+                reader.GetInt32(2),
+                reader.GetInt32(3),
+                reader.GetInt32(4),
+                reader.GetInt32(5),
+                reader.GetInt32(6),
+                reader.GetInt32(7),
+                reader.GetInt32(8),
+                reader.GetInt32(9),
+                reader.GetInt32(10),
+                reader.GetInt32(11),
+                reader.GetInt32(12));
+        }
+
+        return new CatalogueArchiveStatus(statuses[0], statuses[1..]);
     }
 
     public async Task<CatalogueArchiveItemPage> GetItemsAsync(
