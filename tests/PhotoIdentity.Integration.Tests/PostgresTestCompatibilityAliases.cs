@@ -40,6 +40,8 @@ global using IdentityMatchTargetScope = PhotoIdentity.Testing.Postgres.IdentityM
 // These aliases expose the Npgsql-backed fixture facade used by mature seed helpers.
 global using PostgresCompatibilityConnection = PhotoIdentity.Testing.Postgres.PostgresCompatibilityConnection;
 global using PostgresCompatibilityCommand = PhotoIdentity.Testing.Postgres.PostgresCompatibilityCommand;
+global using NpgsqlConnection = Npgsql.NpgsqlConnection;
+global using NpgsqlCommand = Npgsql.NpgsqlCommand;
 global using NpgsqlTransaction = Npgsql.NpgsqlTransaction;
 global using NpgsqlDataReader = Npgsql.NpgsqlDataReader;
 global using NpgsqlParameter = Npgsql.NpgsqlParameter;
