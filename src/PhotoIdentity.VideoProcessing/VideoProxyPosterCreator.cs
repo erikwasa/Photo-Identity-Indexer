@@ -283,8 +283,8 @@ public static class VideoProxyPosterCreator
         {
             started = process.Start();
             if (!started) throw new IOException("Poster renderer did not start.");
-            Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-            Task<string> stderr = process.StandardError.ReadToEndAsync();
+            Task<string> stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
             await process.WaitForExitAsync(deadline.Token);
             string standardOutput = await stdout.WaitAsync(deadline.Token);
             string standardError = await stderr.WaitAsync(deadline.Token);

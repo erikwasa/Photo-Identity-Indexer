@@ -64,8 +64,8 @@ public sealed partial class VideoArchiveProcessingService
                 scratch, ffmpeg, ffmpegHash, manifests, models.ModelDirectory));
         VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
             .RunOneAsync(FaceJobBudget,
-                new VideoFaceEvidenceWorkerAdapter(database, producer), token,
-                selectedJobId: job, requireArchiveCoverage: true);
+                new VideoFaceEvidenceWorkerAdapter(database, producer),
+                selectedJobId: job, requireArchiveCoverage: true, token: token);
         if (result.Failure is not null)
             Volatile.Write(ref _lastAttemptFailure,
                 VideoAttemptFailureDiagnostics.Sanitize(result.Failure));

@@ -321,7 +321,7 @@ public static class VideoFrameSelectedOneShotCommandRunner
                 db, options.Producer);
             var adapter = new VideoFrameEvidenceWorkerAdapter(db, producer);
             cycle = await new VideoWorkerAttemptCoordinator(db)
-                .RunOneAsync(budget, adapter, token, selectedJobId: job);
+                .RunOneAsync(budget, adapter, selectedJobId: job, token: token);
         }
         finally
         {

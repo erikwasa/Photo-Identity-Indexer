@@ -45,9 +45,9 @@ public sealed class VideoWorkerAttemptCoordinator(PostgresCatalogueDatabase data
     public async Task<VideoWorkerCycleResult> RunOneAsync(
         VideoProcessingBudget budget,
         IVideoPublishedDerivativeAdapter adapter,
-        CancellationToken token = default,
         Guid? selectedJobId = null,
-        bool requireArchiveCoverage = false)
+        bool requireArchiveCoverage = false,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(budget);
         ArgumentNullException.ThrowIfNull(adapter);

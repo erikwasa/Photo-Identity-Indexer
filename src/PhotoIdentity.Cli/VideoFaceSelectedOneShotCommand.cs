@@ -312,7 +312,7 @@ public static class VideoFaceSelectedOneShotCommandRunner
             var producer = new VideoFaceNativeEvidenceProducer(db, options.Producer);
             var adapter = new VideoFaceEvidenceWorkerAdapter(db, producer);
             cycle = await new VideoWorkerAttemptCoordinator(db).RunOneAsync(
-                budget, adapter, token, selectedJobId: job);
+                budget, adapter, selectedJobId: job, token: token);
         }
         finally
         {
