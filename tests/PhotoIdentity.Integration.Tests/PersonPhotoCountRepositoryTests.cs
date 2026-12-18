@@ -76,19 +76,19 @@ public sealed class PersonPhotoCountRepositoryTests
         DateTimeOffset now)
     {
         List<FaceOccurrenceId> ids = [];
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
         for (int ordinal = 0; ordinal < count; ordinal++)
         {
             FaceOccurrenceId faceId = FaceOccurrenceId.New();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($id, $revision_id, $ordinal, $created_at_utc);
+                VALUES (@id, @revision_id, @ordinal, @created_at_utc);
                 """;
-            command.Parameters.AddWithValue("$id", faceId.ToString());
-            command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-            command.Parameters.AddWithValue("$ordinal", ordinal);
-            command.Parameters.AddWithValue("$created_at_utc", now.AddSeconds(ordinal).ToString("O"));
+            command.Parameters.AddWithValue("id", faceId.Value);
+            command.Parameters.AddWithValue("revision_id", revisionId.Value);
+            command.Parameters.AddWithValue("ordinal", ordinal);
+            command.Parameters.AddWithValue("created_at_utc", now.AddSeconds(ordinal));
             await command.ExecuteNonQueryAsync();
             ids.Add(faceId);
         }

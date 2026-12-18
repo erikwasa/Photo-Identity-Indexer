@@ -52,12 +52,12 @@ public sealed class CollectionThumbnailApplicationTests
             FaceOccurrenceId faceId = FaceOccurrenceId.New();
             string contentHash = Convert.ToHexString(SHA256.HashData(image)).ToLowerInvariant();
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
-            using (PostgresCompatibilityCommand command = connection.CreateCommand())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
+            using (NpgsqlCommand command = connection.CreateCommand())
             {
                 command.CommandText = """
                     INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                    VALUES ($source_id, 'local-folder', $root_locator, $created_at_utc);
+                    VALUES (@source_id, 'local-folder', @root_locator, @created_at_utc);
 
                     INSERT INTO assets (
                         id,
@@ -67,11 +67,11 @@ public sealed class CollectionThumbnailApplicationTests
                         last_seen_at_utc,
                         deleted_at_utc)
                     VALUES (
-                        $asset_id,
-                        $source_id,
+                        @asset_id,
+                        @source_id,
                         'photo.png',
-                        $created_at_utc,
-                        $created_at_utc,
+                        @created_at_utc,
+                        @created_at_utc,
                         NULL);
 
                     INSERT INTO asset_revisions (
@@ -84,17 +84,17 @@ public sealed class CollectionThumbnailApplicationTests
                         width,
                         height)
                     VALUES (
-                        $revision_id,
-                        $asset_id,
-                        $content_hash,
-                        $size_bytes,
-                        $created_at_utc,
+                        @revision_id,
+                        @asset_id,
+                        @content_hash,
+                        @size_bytes,
+                        @created_at_utc,
                         'image/png',
                         1600,
                         1200);
 
                     INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                    VALUES ($face_id, $revision_id, 0, $created_at_utc);
+                    VALUES (@face_id, @revision_id, 0, @created_at_utc);
 
                     INSERT INTO face_observations (
                         face_occurrence_id,
@@ -105,23 +105,23 @@ public sealed class CollectionThumbnailApplicationTests
                         landmarks_json,
                         observed_at_utc)
                     VALUES (
-                        $face_id,
+                        @face_id,
                         'test-detector',
-                        $detector_hash,
+                        @detector_hash,
                         0.99,
                         '{"x":250,"y":180,"width":900,"height":700}',
                         '[]',
-                        $created_at_utc);
+                        @created_at_utc);
                     """;
-                command.Parameters.AddWithValue("$source_id", sourceId.ToString());
-                command.Parameters.AddWithValue("$root_locator", sourceRoot);
-                command.Parameters.AddWithValue("$created_at_utc", now.ToString("O"));
-                command.Parameters.AddWithValue("$asset_id", assetId.ToString());
-                command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-                command.Parameters.AddWithValue("$face_id", faceId.ToString());
-                command.Parameters.AddWithValue("$content_hash", contentHash);
-                command.Parameters.AddWithValue("$size_bytes", image.LongLength);
-                command.Parameters.AddWithValue("$detector_hash", new string('d', 64));
+                command.Parameters.AddWithValue("source_id", sourceId.Value);
+                command.Parameters.AddWithValue("root_locator", sourceRoot);
+                command.Parameters.AddWithValue("created_at_utc", now);
+                command.Parameters.AddWithValue("asset_id", assetId.Value);
+                command.Parameters.AddWithValue("revision_id", revisionId.Value);
+                command.Parameters.AddWithValue("face_id", faceId.Value);
+                command.Parameters.AddWithValue("content_hash", contentHash);
+                command.Parameters.AddWithValue("size_bytes", image.LongLength);
+                command.Parameters.AddWithValue("detector_hash", new string('d', 64));
                 await command.ExecuteNonQueryAsync();
             }
 

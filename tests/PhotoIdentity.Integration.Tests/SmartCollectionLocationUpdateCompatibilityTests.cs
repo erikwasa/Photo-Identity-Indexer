@@ -89,7 +89,7 @@ public sealed class SmartCollectionLocationUpdateCompatibilityTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

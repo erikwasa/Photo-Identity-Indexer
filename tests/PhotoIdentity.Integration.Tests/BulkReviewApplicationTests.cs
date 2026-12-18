@@ -49,7 +49,7 @@ public sealed class BulkReviewApplicationTests
             Assert.Equal(person.Id.ToString(), preview.Person?.Id);
             Assert.Equal(64, preview.PreviewToken.Length);
 
-            await using (PostgresCompatibilityConnection beforeCommit = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection beforeCommit = await database.OpenConnectionAsync())
             {
                 Assert.Equal(0, await ReadInt64Async(beforeCommit, "SELECT COUNT(*) FROM person_labels;"));
                 Assert.Equal(1, await ReadInt64Async(beforeCommit, "SELECT COUNT(*) FROM review_actions;"));
@@ -79,7 +79,7 @@ public sealed class BulkReviewApplicationTests
             Assert.Equal(2, result.AffectedCount);
             Assert.Equal(person.Id.ToString(), result.Person?.Id);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(2, await ReadInt64Async(connection, "SELECT COUNT(*) FROM person_labels WHERE label_kind = 'manual';"));
             Assert.Equal(2, await ReadInt64Async(connection, "SELECT COUNT(*) FROM review_actions WHERE action_kind = 'assign';"));
             Assert.Equal(1, await ReadInt64Async(connection, "SELECT COUNT(*) FROM review_actions WHERE action_kind = 'reject';"));
@@ -150,7 +150,7 @@ public sealed class BulkReviewApplicationTests
             string conflict = await commitResponse.Content.ReadAsStringAsync();
             Assert.Contains("Preview", conflict, StringComparison.OrdinalIgnoreCase);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(1, await ReadInt64Async(connection, "SELECT COUNT(*) FROM review_actions;"));
             CatalogueReviewFace untouched = Assert.IsType<CatalogueReviewFace>(
                 await repository.GetFaceAsync(faces[1]));
@@ -171,25 +171,25 @@ public sealed class BulkReviewApplicationTests
         string assetId = Guid.NewGuid().ToString("D");
         string revisionId = Guid.NewGuid().ToString("D");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using (PostgresCompatibilityCommand seed = connection.CreateCommand())
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using (NpgsqlCommand seed = connection.CreateCommand())
         {
             seed.CommandText = """
                 INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                    VALUES ($source_id, 'local-folder', $root_locator, $now);
+                    VALUES (@source_id::uuid, 'local-folder', @root_locator, @now::timestamptz);
                 INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
-                    VALUES ($asset_id, $source_id, 'bulk-photo.jpg', $now, $now);
+                    VALUES (@asset_id::uuid, @source_id::uuid, 'bulk-photo.jpg', @now::timestamptz, @now::timestamptz);
                 INSERT INTO asset_revisions (
                     id, asset_id, content_sha256, size_bytes, observed_at_utc,
                     media_type, width, height)
-                    VALUES ($revision_id, $asset_id, $hash, 1234, $now, 'image/jpeg', 640, 480);
+                    VALUES (@revision_id::uuid, @asset_id::uuid, @hash, 1234, @now::timestamptz, 'image/jpeg', 640, 480);
                 """;
-            seed.Parameters.AddWithValue("$source_id", sourceId);
-            seed.Parameters.AddWithValue("$root_locator", Path.Combine(Path.GetTempPath(), sourceId));
-            seed.Parameters.AddWithValue("$asset_id", assetId);
-            seed.Parameters.AddWithValue("$revision_id", revisionId);
-            seed.Parameters.AddWithValue("$hash", new string('a', 64));
-            seed.Parameters.AddWithValue("$now", now);
+            seed.Parameters.AddWithValue("source_id", sourceId);
+            seed.Parameters.AddWithValue("root_locator", Path.Combine(Path.GetTempPath(), sourceId));
+            seed.Parameters.AddWithValue("asset_id", assetId);
+            seed.Parameters.AddWithValue("revision_id", revisionId);
+            seed.Parameters.AddWithValue("hash", new string('a', 64));
+            seed.Parameters.AddWithValue("now", now);
             await seed.ExecuteNonQueryAsync();
         }
 
@@ -198,24 +198,24 @@ public sealed class BulkReviewApplicationTests
             .ToArray();
         for (int index = 0; index < faces.Length; index++)
         {
-            using PostgresCompatibilityCommand insert = connection.CreateCommand();
+            using NpgsqlCommand insert = connection.CreateCommand();
             insert.CommandText = """
                 INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                    VALUES ($face_id, $revision_id, $ordinal, $now);
+                    VALUES (@face_id, @revision_id::uuid, @ordinal, @now::timestamptz);
                 """;
-            insert.Parameters.AddWithValue("$face_id", faces[index].ToString());
-            insert.Parameters.AddWithValue("$revision_id", revisionId);
-            insert.Parameters.AddWithValue("$ordinal", index);
-            insert.Parameters.AddWithValue("$now", now);
+            insert.Parameters.AddWithValue("face_id", faces[index].Value);
+            insert.Parameters.AddWithValue("revision_id", revisionId);
+            insert.Parameters.AddWithValue("ordinal", index);
+            insert.Parameters.AddWithValue("now", now);
             await insert.ExecuteNonQueryAsync();
         }
 
         return faces;
     }
 
-    private static async Task<long> ReadInt64Async(PostgresCompatibilityConnection connection, string sql)
+    private static async Task<long> ReadInt64Async(NpgsqlConnection connection, string sql)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         object? value = await command.ExecuteScalarAsync();
         return Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);

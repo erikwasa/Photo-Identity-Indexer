@@ -200,15 +200,15 @@ public sealed class PersonFeaturedFaceApplicationTests
                 100));
 
         FaceOccurrenceId faceId = FaceOccurrenceId.New();
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-            VALUES ($id, $revision_id, 0, $created_at_utc);
+            VALUES (@id, @revision_id, 0, @created_at_utc);
             """;
-        command.Parameters.AddWithValue("$id", faceId.ToString());
-        command.Parameters.AddWithValue("$revision_id", revision.Id.ToString());
-        command.Parameters.AddWithValue("$created_at_utc", createdAtUtc.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("id", faceId.Value);
+        command.Parameters.AddWithValue("revision_id", revision.Id.Value);
+        command.Parameters.AddWithValue("created_at_utc", createdAtUtc.ToUniversalTime());
         await command.ExecuteNonQueryAsync();
 
         await review.AssignAsync(faceId, personId, "test", createdAtUtc.AddSeconds(1));
@@ -227,7 +227,7 @@ public sealed class PersonFeaturedFaceApplicationTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

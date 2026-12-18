@@ -134,15 +134,15 @@ public sealed class PhotoPlaceFoundationApplicationTests
 
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(3, await ReadCountAsync(
                 connection,
-                "SELECT COUNT(*) FROM photo_place_actions WHERE asset_revision_id = $revision_id;",
-                seeded.RevisionId.ToString()));
+                "SELECT COUNT(*) FROM photo_place_actions WHERE asset_revision_id = @revision_id;",
+                seeded.RevisionId.Value));
             Assert.Equal(0, await ReadCountAsync(
                 connection,
-                "SELECT COUNT(*) FROM photo_tag_actions WHERE asset_revision_id = $revision_id;",
-                seeded.RevisionId.ToString()));
+                "SELECT COUNT(*) FROM photo_tag_actions WHERE asset_revision_id = @revision_id;",
+                seeded.RevisionId.Value));
             Assert.False(Directory.Exists(seeded.SourceRoot));
         }
         finally
@@ -238,13 +238,13 @@ public sealed class PhotoPlaceFoundationApplicationTests
     }
 
     private static async Task<long> ReadCountAsync(
-        PostgresCompatibilityConnection connection,
+        NpgsqlConnection connection,
         string sql,
-        string revisionId)
+        Guid revisionId)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
-        command.Parameters.AddWithValue("$revision_id", revisionId);
+        command.Parameters.AddWithValue("revision_id", revisionId);
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 

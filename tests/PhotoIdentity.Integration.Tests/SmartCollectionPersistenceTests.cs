@@ -71,7 +71,7 @@ public sealed class SmartCollectionPersistenceTests
             Assert.False(await repository.DeleteAsync(created.Id));
             Assert.Null(await repository.GetAsync(created.Id));
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(0, await ReadCountAsync(connection, "SELECT COUNT(*) FROM smart_collections;"));
         }
         finally
@@ -114,7 +114,7 @@ public sealed class SmartCollectionPersistenceTests
             Assert.Contains(secondEvaluation.Items, item => item.RevisionId == first.Id);
             Assert.Contains(secondEvaluation.Items, item => item.RevisionId == second.Id);
 
-            await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
             Assert.Equal(
                 0,
                 await ReadCountAsync(
@@ -235,9 +235,9 @@ public sealed class SmartCollectionPersistenceTests
                 100));
     }
 
-    private static async Task<long> ReadCountAsync(PostgresCompatibilityConnection connection, string sql)
+    private static async Task<long> ReadCountAsync(NpgsqlConnection connection, string sql)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         return (long)(await command.ExecuteScalarAsync() ?? 0L);
     }
@@ -254,7 +254,7 @@ public sealed class SmartCollectionPersistenceTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

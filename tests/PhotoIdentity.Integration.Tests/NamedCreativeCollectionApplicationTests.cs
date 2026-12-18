@@ -34,9 +34,9 @@ public sealed class NamedCreativeCollectionApplicationTests
                     noveltyEnabled: true);
             DateTimeOffset created = new(2026, 9, 1, 12, 0, 0, TimeSpan.Zero);
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
-                using PostgresCompatibilityCommand insert = connection.CreateCommand();
+                using NpgsqlCommand insert = connection.CreateCommand();
                 insert.CommandText = """
                     INSERT INTO creative_collection_recipes (
                         id,
@@ -52,27 +52,27 @@ public sealed class NamedCreativeCollectionApplicationTests
                         created_at_utc,
                         updated_at_utc)
                     VALUES (
-                        $anchor,
+                        @anchor,
                         'Family trips Creative',
-                        $anchor,
-                        $target,
-                        $gap,
-                        $moment,
-                        $context,
-                        $selection,
-                        $ordering,
+                        @anchor,
+                        @target,
+                        @gap,
+                        @moment,
+                        @context,
+                        @selection,
+                        @ordering,
                         TRUE,
-                        $created,
-                        $created);
+                        @created,
+                        @created);
                     """;
-                insert.Parameters.AddWithValue("$anchor", anchor.Id.ToString());
-                insert.Parameters.AddWithValue("$target", legacySettings.TargetCount);
-                insert.Parameters.AddWithValue("$gap", legacySettings.MomentGapMinutes);
-                insert.Parameters.AddWithValue("$moment", legacySettings.MomentPolicyVersion);
-                insert.Parameters.AddWithValue("$context", legacySettings.ContextPolicyVersion);
-                insert.Parameters.AddWithValue("$selection", legacySettings.SelectionPolicyVersion);
-                insert.Parameters.AddWithValue("$ordering", legacySettings.OrderingPolicyVersion);
-                insert.Parameters.AddWithValue("$created", created.ToString("O", CultureInfo.InvariantCulture));
+                insert.Parameters.AddWithValue("anchor", anchor.Id.Value);
+                insert.Parameters.AddWithValue("target", legacySettings.TargetCount);
+                insert.Parameters.AddWithValue("gap", legacySettings.MomentGapMinutes);
+                insert.Parameters.AddWithValue("moment", legacySettings.MomentPolicyVersion);
+                insert.Parameters.AddWithValue("context", legacySettings.ContextPolicyVersion);
+                insert.Parameters.AddWithValue("selection", legacySettings.SelectionPolicyVersion);
+                insert.Parameters.AddWithValue("ordering", legacySettings.OrderingPolicyVersion);
+                insert.Parameters.AddWithValue("created", created);
                 await insert.ExecuteNonQueryAsync();
             }
 
@@ -261,7 +261,7 @@ public sealed class NamedCreativeCollectionApplicationTests
 
     private static void DeleteTemporaryDirectory(string directory)
     {
-        PostgresCompatibilityConnection.ClearAllPools();
+        NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(directory))
         {
             Directory.Delete(directory, recursive: true);

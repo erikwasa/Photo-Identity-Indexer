@@ -41,15 +41,15 @@ public sealed class StructuredSmartCollectionDateApplicationTests
             Assert.Equal("2020-01-01", structured.Filter.Taken!.From);
             Assert.Equal("2021-12-31", structured.Filter.Taken.To);
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
-                using PostgresCompatibilityCommand persisted = connection.CreateCommand();
+                using NpgsqlCommand persisted = connection.CreateCommand();
                 persisted.CommandText = """
                     SELECT filter_schema_version, filter_json
                     FROM smart_collections
-                    WHERE id = $id;
+                    WHERE id = @id::uuid;
                     """;
-                persisted.Parameters.AddWithValue("$id", structured.Id);
+                persisted.Parameters.AddWithValue("id", structured.Id);
 
                 await using NpgsqlDataReader reader = await persisted.ExecuteReaderAsync();
                 Assert.True(await reader.ReadAsync());
@@ -103,7 +103,7 @@ public sealed class StructuredSmartCollectionDateApplicationTests
         }
         finally
         {
-            PostgresCompatibilityConnection.ClearAllPools();
+            NpgsqlConnection.ClearAllPools();
             if (Directory.Exists(directory))
             {
                 Directory.Delete(directory, recursive: true);

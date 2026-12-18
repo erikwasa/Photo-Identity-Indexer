@@ -268,16 +268,16 @@ public sealed class SourceMoveReconciliationTests
 
         public async Task<AssetRow?> FindAssetAsync(string sourceKey)
         {
-            await using PostgresCompatibilityConnection connection = await _database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await _database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT asset.id, asset.source_key, observation.verified_revision_id, asset.deleted_at_utc
                 FROM assets AS asset
                 LEFT JOIN archive_source_observations AS observation ON observation.asset_id = asset.id
-                WHERE asset.source_id = $source_id AND asset.source_key = $source_key;
+                WHERE asset.source_id = @source_id AND asset.source_key = @source_key;
                 """;
-            command.Parameters.AddWithValue("$source_id", SourceId.ToString());
-            command.Parameters.AddWithValue("$source_key", sourceKey);
+            command.Parameters.AddWithValue("source_id", SourceId.Value);
+            command.Parameters.AddWithValue("source_key", sourceKey);
             await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
             if (!await reader.ReadAsync())
             {
@@ -293,33 +293,33 @@ public sealed class SourceMoveReconciliationTests
 
         public async Task<int> CountAssetsAsync()
         {
-            await using PostgresCompatibilityConnection connection = await _database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM assets WHERE source_id = $source_id;";
-            command.Parameters.AddWithValue("$source_id", SourceId.ToString());
+            await using NpgsqlConnection connection = await _database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM assets WHERE source_id = @source_id;";
+            command.Parameters.AddWithValue("source_id", SourceId.Value);
             return Convert.ToInt32(await command.ExecuteScalarAsync());
         }
 
         public async Task AddFaceHistoryAsync(AssetRevisionId revisionId, DateTimeOffset createdAtUtc)
         {
-            await using PostgresCompatibilityConnection connection = await _database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
+            await using NpgsqlConnection connection = await _database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
             command.CommandText = """
                 INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
-                VALUES ($id, $revision_id, 0, $created_at_utc);
+                VALUES (@id, @revision_id, 0, @created_at_utc);
                 """;
-            command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
-            command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
-            command.Parameters.AddWithValue("$created_at_utc", Format(createdAtUtc));
+            command.Parameters.AddWithValue("id", Guid.NewGuid());
+            command.Parameters.AddWithValue("revision_id", revisionId.Value);
+            command.Parameters.AddWithValue("created_at_utc", createdAtUtc.ToUniversalTime());
             await command.ExecuteNonQueryAsync();
         }
 
         public async Task<int> CountFaceHistoryAsync(AssetRevisionId revisionId)
         {
-            await using PostgresCompatibilityConnection connection = await _database.OpenConnectionAsync();
-            using PostgresCompatibilityCommand command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM face_occurrences WHERE asset_revision_id = $revision_id;";
-            command.Parameters.AddWithValue("$revision_id", revisionId.ToString());
+            await using NpgsqlConnection connection = await _database.OpenConnectionAsync();
+            using NpgsqlCommand command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM face_occurrences WHERE asset_revision_id = @revision_id;";
+            command.Parameters.AddWithValue("revision_id", revisionId.Value);
             return Convert.ToInt32(await command.ExecuteScalarAsync());
         }
 
@@ -328,9 +328,6 @@ public sealed class SourceMoveReconciliationTests
             Directory.Delete(_root, recursive: true);
             return ValueTask.CompletedTask;
         }
-
-        private static string Format(DateTimeOffset value) =>
-            value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
     }
 }

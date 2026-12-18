@@ -76,7 +76,7 @@ public sealed class PhotoTagApplicationTests
 
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
                 Assert.Equal(2, await ReadCountAsync(connection, "SELECT COUNT(*) FROM photo_tags;"));
                 Assert.Equal(1, await ReadCountAsync(connection, "SELECT COUNT(*) FROM photo_tag_actions;"));
@@ -92,7 +92,7 @@ public sealed class PhotoTagApplicationTests
             WebPhotoTagResponse[] afterReAdd = await PostTagAsync(client, revisionId, "Beach/Day");
             Assert.Single(afterReAdd);
 
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
                 Assert.Equal(2, await ReadCountAsync(connection, "SELECT COUNT(*) FROM photo_tags;"));
                 Assert.Equal(3, await ReadCountAsync(connection, "SELECT COUNT(*) FROM photo_tag_actions;"));
@@ -163,7 +163,7 @@ public sealed class PhotoTagApplicationTests
 
             Assert.Empty(await repository.GetManualTagsAsync(revisionId));
 
-            await using PostgresCompatibilityConnection verify = await database.OpenConnectionAsync();
+            await using NpgsqlConnection verify = await database.OpenConnectionAsync();
             Assert.Equal(1, await ReadCountAsync(verify, "SELECT COUNT(*) FROM photo_tags;"));
             Assert.Equal(2, await ReadCountAsync(verify, "SELECT COUNT(*) FROM photo_tag_actions;"));
         }
@@ -204,9 +204,9 @@ public sealed class PhotoTagApplicationTests
         return (await new PostgresAssetCatalogueRepository(database).SaveRevisionAsync(source, asset, revision)).Id;
     }
 
-    private static async Task<long> ReadCountAsync(PostgresCompatibilityConnection connection, string sql)
+    private static async Task<long> ReadCountAsync(NpgsqlConnection connection, string sql)
     {
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         return (long)(await command.ExecuteScalarAsync() ?? 0L);
     }

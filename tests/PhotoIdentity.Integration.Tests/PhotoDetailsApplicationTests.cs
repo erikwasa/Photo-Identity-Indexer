@@ -92,31 +92,31 @@ public sealed class PhotoDetailsApplicationTests
         string suggestedFaceId = Guid.NewGuid().ToString("D");
         string now = new DateTimeOffset(2026, 8, 16, 20, 30, 0, TimeSpan.Zero).ToString("O");
 
-        await using PostgresCompatibilityConnection connection = await database.OpenConnectionAsync();
-        using PostgresCompatibilityCommand command = connection.CreateCommand();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO sources (id, kind, root_locator, created_at_utc)
-                VALUES ($source_id, 'local-folder', $source_root, $now);
+                VALUES (@source_id::uuid, 'local-folder', @source_root, @now::timestamptz);
             INSERT INTO people (id, display_name, created_at_utc, merged_into_person_id)
                 VALUES
-                    ($ada_person_id, 'Ada', $now, NULL),
-                    ($bob_person_id, 'Bob', $now, NULL);
+                    (@ada_person_id::uuid, 'Ada', @now::timestamptz, NULL),
+                    (@bob_person_id::uuid, 'Bob', @now::timestamptz, NULL);
             INSERT INTO assets (id, source_id, source_key, created_at_utc, last_seen_at_utc)
-                VALUES ($asset_id, $source_id, '1970/01/private-folder/IMG_0001.JPG', $now, $now);
+                VALUES (@asset_id::uuid, @source_id::uuid, '1970/01/private-folder/IMG_0001.JPG', @now::timestamptz, @now::timestamptz);
             INSERT INTO asset_revisions (
                 id, asset_id, content_sha256, size_bytes, observed_at_utc,
                 media_type, width, height)
-                VALUES ($revision_id, $asset_id, $content_hash, 12345, $now, 'image/jpeg', 2000, 1500);
+                VALUES (@revision_id::uuid, @asset_id::uuid, @content_hash, 12345, @now::timestamptz, 'image/jpeg', 2000, 1500);
             INSERT INTO face_occurrences (id, asset_revision_id, ordinal, created_at_utc)
                 VALUES
-                    ($confirmed_face_one_id, $revision_id, 0, $now),
-                    ($confirmed_face_two_id, $revision_id, 1, $now),
-                    ($suggested_face_id, $revision_id, 2, $now);
+                    (@confirmed_face_one_id::uuid, @revision_id::uuid, 0, @now::timestamptz),
+                    (@confirmed_face_two_id::uuid, @revision_id::uuid, 1, @now::timestamptz),
+                    (@suggested_face_id::uuid, @revision_id::uuid, 2, @now::timestamptz);
             INSERT INTO person_labels (
                 person_id, face_occurrence_id, label_kind, assigned_by, assigned_at_utc)
                 VALUES
-                    ($ada_person_id, $confirmed_face_one_id, 'manual', 'details:test', $now),
-                    ($ada_person_id, $confirmed_face_two_id, 'manual', 'details:test', $now);
+                    (@ada_person_id::uuid, @confirmed_face_one_id::uuid, 'manual', 'details:test', @now::timestamptz),
+                    (@ada_person_id::uuid, @confirmed_face_two_id::uuid, 'manual', 'details:test', @now::timestamptz);
             INSERT INTO review_actions (
                 face_occurrence_id, action_kind, person_id, person_label_id,
                 actor, created_at_utc, reversed_at_utc, reverses_action_id)
@@ -130,24 +130,24 @@ public sealed class PhotoDetailsApplicationTests
                     NULL,
                     NULL
                 FROM person_labels AS label
-                WHERE label.person_id = $ada_person_id;
+                WHERE label.person_id = @ada_person_id::uuid;
             INSERT INTO identity_suggestions (
                 face_occurrence_id, suggested_person_id, model_id, model_hash,
                 score, status, created_at_utc)
-                VALUES ($suggested_face_id, $bob_person_id, 'sface', $model_hash, 0.91, 'pending', $now);
+                VALUES (@suggested_face_id::uuid, @bob_person_id::uuid, 'sface', @model_hash, 0.91, 'pending', @now::timestamptz);
             """;
-        command.Parameters.AddWithValue("$source_id", sourceId);
-        command.Parameters.AddWithValue("$source_root", sourceRoot);
-        command.Parameters.AddWithValue("$asset_id", assetId);
-        command.Parameters.AddWithValue("$revision_id", revisionId);
-        command.Parameters.AddWithValue("$ada_person_id", adaPersonId);
-        command.Parameters.AddWithValue("$bob_person_id", bobPersonId);
-        command.Parameters.AddWithValue("$confirmed_face_one_id", confirmedFaceOneId);
-        command.Parameters.AddWithValue("$confirmed_face_two_id", confirmedFaceTwoId);
-        command.Parameters.AddWithValue("$suggested_face_id", suggestedFaceId);
-        command.Parameters.AddWithValue("$content_hash", new string('a', 64));
-        command.Parameters.AddWithValue("$model_hash", new string('b', 64));
-        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("source_id", sourceId);
+        command.Parameters.AddWithValue("source_root", sourceRoot);
+        command.Parameters.AddWithValue("asset_id", assetId);
+        command.Parameters.AddWithValue("revision_id", revisionId);
+        command.Parameters.AddWithValue("ada_person_id", adaPersonId);
+        command.Parameters.AddWithValue("bob_person_id", bobPersonId);
+        command.Parameters.AddWithValue("confirmed_face_one_id", confirmedFaceOneId);
+        command.Parameters.AddWithValue("confirmed_face_two_id", confirmedFaceTwoId);
+        command.Parameters.AddWithValue("suggested_face_id", suggestedFaceId);
+        command.Parameters.AddWithValue("content_hash", new string('a', 64));
+        command.Parameters.AddWithValue("model_hash", new string('b', 64));
+        command.Parameters.AddWithValue("now", now);
         await command.ExecuteNonQueryAsync();
 
         return new SeededPhoto(sourceRoot, revisionId, adaPersonId);

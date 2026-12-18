@@ -25,19 +25,19 @@ public sealed class ReviewCropFileResolverTests
 
             PostgresTestCatalogueDatabase database = new(databasePath);
             await database.InitializeAsync();
-            await using (PostgresCompatibilityConnection connection = await database.OpenConnectionAsync())
+            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             {
-                using PostgresCompatibilityCommand command = connection.CreateCommand();
+                using NpgsqlCommand command = connection.CreateCommand();
                 command.CommandText = """
                     INSERT INTO processing_runs (
                         id, status, configuration_json, started_at_utc, completed_at_utc)
-                    VALUES ($id, 'completed', $configuration, $started_at_utc, $started_at_utc);
+                    VALUES (@id, 'completed', @configuration::jsonb, @started_at_utc, @started_at_utc);
                     """;
-                command.Parameters.AddWithValue("$id", runId.ToString());
+                command.Parameters.AddWithValue("id", runId);
                 command.Parameters.AddWithValue(
-                    "$configuration",
+                    "configuration",
                     JsonSerializer.Serialize(new { outputRoot }));
-                command.Parameters.AddWithValue("$started_at_utc", DateTimeOffset.UtcNow.ToString("O"));
+                command.Parameters.AddWithValue("started_at_utc", DateTimeOffset.UtcNow);
                 await command.ExecuteNonQueryAsync();
             }
 
@@ -48,7 +48,7 @@ public sealed class ReviewCropFileResolverTests
         }
         finally
         {
-            PostgresCompatibilityConnection.ClearAllPools();
+            NpgsqlConnection.ClearAllPools();
             if (Directory.Exists(directory))
             {
                 Directory.Delete(directory, recursive: true);
