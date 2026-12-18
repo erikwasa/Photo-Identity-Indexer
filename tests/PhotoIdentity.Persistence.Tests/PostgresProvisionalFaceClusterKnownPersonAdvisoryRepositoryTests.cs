@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Clustering;
 using PhotoIdentity.Core.Identifiers;
@@ -210,7 +211,7 @@ public sealed class PostgresProvisionalFaceClusterKnownPersonAdvisoryRepositoryT
         command.Parameters.AddWithValue("created_at", createdAtUtc);
         command.Parameters.AddWithValue("detector_hash", new string('d', 64));
         command.Parameters.AddWithValue("crop_id", cropId);
-        command.Parameters.AddWithValue("crop_hash", ordinal.ToString("x").PadLeft(64, 'e')[..64]);
+        command.Parameters.AddWithValue("crop_hash", ordinal.ToString("x", CultureInfo.InvariantCulture).PadLeft(64, 'e')[..64]);
         command.Parameters.AddWithValue("crop_path", $"crops/cluster-advisory-{ordinal}.jpg");
         command.Parameters.AddWithValue("model_id", modelId);
         command.Parameters.AddWithValue("model_hash", modelHash);

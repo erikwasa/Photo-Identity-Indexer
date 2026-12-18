@@ -43,11 +43,12 @@ internal static class RedundancyPilotProxyMapCommand
                     throw new ArgumentException("Unknown or duplicate proxy-map argument.");
             }
             if (values.Count != (values.ContainsKey("--validation-audit") ? 3 : 2) ||
-                !values.ContainsKey("--input") || !values.ContainsKey("--output"))
+                !values.TryGetValue("--input", out string? inputArgument) ||
+                !values.TryGetValue("--output", out string? outputArgument))
                 throw new ArgumentException("Required proxy-map arguments are missing.");
 
-            string input = RedundancyCandidateExportCommand.PrivatePath(values["--input"]);
-            string output = RedundancyCandidateExportCommand.PrivatePath(values["--output"]);
+            string input = RedundancyCandidateExportCommand.PrivatePath(inputArgument);
+            string output = RedundancyCandidateExportCommand.PrivatePath(outputArgument);
             if (input == output || File.Exists(output))
                 throw new IOException("Proxy-map output must be a new, distinct private file.");
 

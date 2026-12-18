@@ -330,7 +330,7 @@ public static class ModelManifestValidator
 
     private static void ValidateInputShapePolicy(
         ModelInputManifest input,
-        ICollection<string> errors)
+        List<string> errors)
     {
         if (input.ShapePolicy is null)
         {
@@ -381,7 +381,7 @@ public static class ModelManifestValidator
     private static void ValidateLicence(
         LicenceRecord? licence,
         string path,
-        ICollection<string> errors)
+        List<string> errors)
     {
         if (licence is null)
         {
@@ -401,7 +401,7 @@ public static class ModelManifestValidator
     private static void Required(
         string? value,
         string path,
-        ICollection<string> errors)
+        List<string> errors)
     {
         if (string.IsNullOrWhiteSpace(value))
         {

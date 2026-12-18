@@ -81,8 +81,8 @@ internal static class YuNetTilePlanner
             return [];
         }
 
-        IReadOnlyList<int> xStarts = AxisStarts(imageSize.Width, tileWidth, overlap);
-        IReadOnlyList<int> yStarts = AxisStarts(imageSize.Height, tileHeight, overlap);
+        List<int> xStarts = AxisStarts(imageSize.Width, tileWidth, overlap);
+        List<int> yStarts = AxisStarts(imageSize.Height, tileHeight, overlap);
         List<YuNetSourceRegion> tiles = new(checked(xStarts.Count * yStarts.Count));
         foreach (int y in yStarts)
         {
@@ -95,7 +95,7 @@ internal static class YuNetTilePlanner
         return tiles;
     }
 
-    private static IReadOnlyList<int> AxisStarts(int length, int tileLength, double overlap)
+    private static List<int> AxisStarts(int length, int tileLength, double overlap)
     {
         if (tileLength >= length)
         {

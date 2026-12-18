@@ -128,8 +128,8 @@ public sealed class VideoFaceNativeEvidenceProducer(
             string yunetFile = Path.Combine(options.ModelDirectory, yunet.FileName);
             string sfaceFile = Path.Combine(options.ModelDirectory, sface.FileName);
             ModelFileVerifier verifier = new();
-            await verifier.VerifyOrThrowAsync(yunetFile, yunet);
-            await verifier.VerifyOrThrowAsync(sfaceFile, sface);
+            await verifier.VerifyOrThrowAsync(yunetFile, yunet, CancellationToken.None);
+            await verifier.VerifyOrThrowAsync(sfaceFile, sface, CancellationToken.None);
             await RequirePermit(work.Token);
 
             using YuNetFaceDetector detector = new(yunet, yunetFile);

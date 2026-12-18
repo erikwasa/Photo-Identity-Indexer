@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using Npgsql;
 using PhotoIdentity.Core.Clustering;
 using PhotoIdentity.Core.Identifiers;
@@ -210,7 +211,7 @@ public sealed class PostgresProvisionalClusterEvaluationRepositoryTests
         command.Parameters.AddWithValue("created_at", createdAtUtc);
         command.Parameters.AddWithValue("detector_hash", new string('c', 64));
         command.Parameters.AddWithValue("crop_id", cropId);
-        command.Parameters.AddWithValue("crop_hash", ordinal.ToString("x").PadLeft(64, 'd')[..64]);
+        command.Parameters.AddWithValue("crop_hash", ordinal.ToString("x", CultureInfo.InvariantCulture).PadLeft(64, 'd')[..64]);
         command.Parameters.AddWithValue("crop_path", $"crops/{ordinal}.jpg");
         command.Parameters.AddWithValue("model_id", modelId);
         command.Parameters.AddWithValue("model_hash", modelHash);

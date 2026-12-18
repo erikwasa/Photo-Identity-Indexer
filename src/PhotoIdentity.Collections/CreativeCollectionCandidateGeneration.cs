@@ -19,10 +19,7 @@ public sealed record CreativeCollectionContextPolicy
         int maximumContextPhotosPerAnchoredMoment)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
-        if (maximumContextPhotosPerAnchoredMoment < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maximumContextPhotosPerAnchoredMoment));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumContextPhotosPerAnchoredMoment);
 
         Version = version.Trim();
         MaximumContextPhotosPerAnchoredMoment = maximumContextPhotosPerAnchoredMoment;

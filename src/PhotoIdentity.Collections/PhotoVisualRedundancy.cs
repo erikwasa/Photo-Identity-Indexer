@@ -389,7 +389,7 @@ public static class PhotoSimilarityBurstReviewGrouper
     }
 
     private static bool CanAppend(
-        IReadOnlyList<PhotoVisualRedundancyGroup> pending,
+        List<PhotoVisualRedundancyGroup> pending,
         PhotoVisualRedundancyGroup next)
     {
         PhotoVisualRedundancyGroup first = pending[0];
@@ -403,8 +403,8 @@ public static class PhotoSimilarityBurstReviewGrouper
     }
 
     private static PhotoVisualRedundancyGroup CombinePending(
-        IReadOnlyList<PhotoVisualRedundancyGroup> pending,
-        IReadOnlyDictionary<AssetRevisionId, PhotoVisualFingerprint> byRevision)
+        List<PhotoVisualRedundancyGroup> pending,
+        Dictionary<AssetRevisionId, PhotoVisualFingerprint> byRevision)
     {
         PhotoVisualRedundancyMember[] originalMembers = pending
             .SelectMany(group => group.Members)

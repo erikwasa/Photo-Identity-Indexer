@@ -221,7 +221,7 @@ public static class VideoPosterCleanupCommandRunner
             return false;
         await using FileStream stream = new(path, FileMode.Open, FileAccess.Read,
             FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        return Convert.ToHexString(await SHA256.HashDataAsync(stream, token)).ToLowerInvariant()
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token))
             == row.PosterSha256;
     }
 

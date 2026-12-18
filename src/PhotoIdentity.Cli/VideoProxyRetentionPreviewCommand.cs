@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Npgsql;
@@ -85,7 +86,7 @@ public static class VideoProxyRetentionPreviewCommandRunner
             check.CommandText = """
                 SELECT COALESCE(MAX(version),0) FROM photo_identity_schema_migrations;
                 """;
-            if (Convert.ToInt32(await check.ExecuteScalarAsync(token)) !=
+            if (Convert.ToInt32(await check.ExecuteScalarAsync(token), CultureInfo.InvariantCulture) !=
                 PostgresCatalogueDatabase.CurrentSchemaVersion)
                 throw new InvalidOperationException(
                     "Video retention preview requires current schema; no migration attempted.");
@@ -110,10 +111,7 @@ public static class VideoProxyRetentionPreviewCommandRunner
             report.ProjectedRegisteredBytes,
             registeredOnly = true,
             filesystemQuotaEnforced = false
-        }, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        }));
+        }, CliJsonOptions.CamelCase));
         return report.Admitted ? 0 : 1;
     }
 }

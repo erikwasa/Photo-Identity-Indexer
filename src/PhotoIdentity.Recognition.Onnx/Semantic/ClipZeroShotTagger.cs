@@ -384,7 +384,7 @@ internal sealed class ClipBpeTokenizer
 
     private readonly IReadOnlyDictionary<string, int> _vocabulary;
     private readonly IReadOnlyDictionary<(string Left, string Right), int> _mergeRanks;
-    private readonly IReadOnlyDictionary<byte, char> _byteEncoder;
+    private readonly Dictionary<byte, char> _byteEncoder;
     private readonly Dictionary<string, string[]> _cache = new(StringComparer.Ordinal);
 
     private ClipBpeTokenizer(
@@ -426,7 +426,7 @@ internal sealed class ClipBpeTokenizer
         foreach (string rawLine in File.ReadLines(mergesPath))
         {
             string line = rawLine.Trim();
-            if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal))
+            if (line.Length == 0 || line.StartsWith('#'))
             {
                 continue;
             }
@@ -463,10 +463,7 @@ internal sealed class ClipBpeTokenizer
     public int[] Encode(string text, int maximumLength)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (maximumLength < 2)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maximumLength));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumLength, 2);
 
         string cleaned = CleanText(text);
         List<int> tokens = [StartOfTextId];
@@ -576,7 +573,7 @@ internal sealed class ClipBpeTokenizer
         return result;
     }
 
-    private static IReadOnlyDictionary<byte, char> BuildByteEncoder()
+    private static Dictionary<byte, char> BuildByteEncoder()
     {
         List<int> bytes = [];
         bytes.AddRange(Enumerable.Range('!', '~' - '!' + 1));

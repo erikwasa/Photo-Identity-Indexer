@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <WarningsNotAsErrors>CA1512;CA1822;CA1859</WarningsNotAsErrors>
-  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../PhotoIdentity.Core/PhotoIdentity.Core.csproj" />
   </ItemGroup>

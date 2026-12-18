@@ -266,7 +266,7 @@ public static class VideoFrameScratchRecoveryCommandRunner
             videoJobsEnqueued = false, schemaChanged = false,
             databaseOpened = false, azureInvoked = false,
             activeWorkspacesDeleted = false
-        }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        }, CliJsonOptions.CamelCase));
         return report.Blocked ? 1 : 0;
     }
 }

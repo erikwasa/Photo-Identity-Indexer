@@ -30,7 +30,7 @@ public sealed class PhotoQualityBenchmarkReviewTests
                 manifestPath,
                 manifest);
 
-            PhotoQualityBenchmarkReviewStore store =
+            using PhotoQualityBenchmarkReviewStore store =
                 await PhotoQualityBenchmarkReviewStore.OpenAsync(
                     manifestPath,
                     root);
@@ -56,7 +56,7 @@ public sealed class PhotoQualityBenchmarkReviewTests
                 backupBefore,
                 await File.ReadAllTextAsync(backupPath));
 
-            PhotoQualityBenchmarkReviewStore resumed =
+            using PhotoQualityBenchmarkReviewStore resumed =
                 await PhotoQualityBenchmarkReviewStore.OpenAsync(
                     manifestPath,
                     root);
