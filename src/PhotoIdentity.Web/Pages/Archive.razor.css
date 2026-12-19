@@ -2,7 +2,6 @@
     align-items: end;
 }
 
-.archive-configuration,
 .archive-analysis,
 .archive-folders,
 .archive-items {
@@ -13,7 +12,6 @@
     background: var(--surface, #fff);
 }
 
-.archive-form-grid,
 .archive-item-filters {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
@@ -21,52 +19,37 @@
     align-items: end;
 }
 
-.archive-form-grid input,
 .archive-item-filters select {
     width: 100%;
 }
 
-.archive-form-action {
-    display: flex;
-    align-items: end;
-}
-
-.field-help {
-    margin: 0.35rem 0 0;
-    color: var(--muted, #666);
-    font-size: 0.9rem;
-}
-
-.coverage-chips {
+.archive-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    margin-top: 1rem;
 }
 
-.coverage-chip {
-    padding: 0.35rem 0.65rem;
-    border-radius: 999px;
-    background: rgba(127, 127, 127, 0.12);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.85rem;
+.archive-folders summary {
+    cursor: pointer;
 }
 
-.archive-summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-    gap: 0.75rem;
-    margin-top: 1.5rem;
+.archive-folders summary h2 {
+    display: inline;
+    margin: 0 0.75rem 0 0;
 }
 
-.archive-summary article {
-    padding: 1rem;
-    border: 1px solid var(--border, #d9d9d9);
-    border-radius: 0.85rem;
-    background: var(--surface, #fff);
+.archive-folders summary .eyebrow {
+    display: block;
 }
 
-.archive-summary span,
+.archive-folder-summary {
+    color: var(--muted, #666);
+}
+
+.archive-folders[open] summary {
+    margin-bottom: 1rem;
+}
+
 .run-progress span {
     display: block;
     color: var(--muted, #666);
@@ -75,13 +58,6 @@
     letter-spacing: 0.04em;
 }
 
-.archive-summary strong {
-    display: block;
-    margin-top: 0.2rem;
-    font-size: 1.75rem;
-}
-
-.archive-summary article.attention,
 .failure-count {
     color: #a32727;
 }
@@ -191,10 +167,4 @@
 .empty-state.compact {
     min-height: 0;
     padding: 1rem;
-}
-
-@media (max-width: 760px) {
-    .archive-summary {
-        grid-template-columns: repeat(2, 1fr);
-    }
 }

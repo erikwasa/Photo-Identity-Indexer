@@ -35,7 +35,7 @@ Full **Advance archive** already owns its synchronization step. To avoid two sca
 
 - a standalone sync cannot be started while full archive advancement is running;
 - full archive advancement cannot be started while standalone synchronization is active; and
-- Archive coverage controls and duplicate sync actions are disabled while standalone synchronization is active.
+- the Archive page's sync and advance actions are disabled while standalone synchronization is active (coverage itself is edited in Settings → Archive coverage).
 
 After `sync-complete`, normal Archive actions are available again.
 

@@ -148,7 +148,7 @@ dotnet publish `
 
 ## 5. Configure and synchronize permanent archive coverage
 
-Use the **Archive** page for production archive coverage and synchronization.
+Choose the archive root and included folders in **Settings → Archive coverage** (first-time setup and later edits). The **Archive** page only shows progress: when the archive is not set up it links to Settings. It has **Sync included folders**, **Advance archive** and **Pause archive**, the advancement status, a collapsed **Folder status** section whose header shows one summary line (photos · analyzed · pending · online-only · need attention, leaving out zero parts; "need attention" counts failed, needs verification, first verification and availability issues), and the image drill-down. Expand Folder status for the per-folder table and the detector, embedder and profile hash.
 Expanding coverage keeps one permanent archive source identity. A broader included parent can subsume previously listed children without creating another source authority.
 
 Synchronization revisits included coverage for new, changed, missing and newly available files while avoiding repeated unchanged exact-profile work. Browser-triggered long-running synchronization is server-owned and durable; see [Archive background synchronization](archive-background-sync.md).
