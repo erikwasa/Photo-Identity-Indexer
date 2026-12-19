@@ -45,6 +45,7 @@ $zipPath = Join-Path $OutputRoot "$packageName.zip"
 $apiProject = Join-Path $repositoryRoot "src\PhotoIdentity.Api\PhotoIdentity.Api.csproj"
 $launcherScript = Join-Path $repositoryRoot "Start-PhotoIdentity.ps1"
 $packageEntryPoint = Join-Path $repositoryRoot "packaging\windows\PhotoIdentity.cmd"
+$packageStopEntryPoint = Join-Path $repositoryRoot "packaging\windows\Stop-PhotoIdentity.cmd"
 $packageReadme = Join-Path $repositoryRoot "packaging\windows\README.txt"
 $packageConfigurationExample = Join-Path $repositoryRoot "packaging\windows\PhotoIdentity.launcher.example.json"
 $modelInstaller = Join-Path $repositoryRoot "models\install-models.ps1"
@@ -120,6 +121,7 @@ if ($LASTEXITCODE -ne 0) {
 
 Copy-Item -LiteralPath $launcherScript -Destination (Join-Path $packageRoot "Start-PhotoIdentity.ps1") -Force
 Copy-Item -LiteralPath $packageEntryPoint -Destination (Join-Path $packageRoot "PhotoIdentity.cmd") -Force
+Copy-Item -LiteralPath $packageStopEntryPoint -Destination (Join-Path $packageRoot "Stop-PhotoIdentity.cmd") -Force
 Copy-Item -LiteralPath $packageReadme -Destination (Join-Path $packageRoot "README.txt") -Force
 Copy-Item -LiteralPath $packageConfigurationExample -Destination (Join-Path $packageRoot "PhotoIdentity.launcher.example.json") -Force
 

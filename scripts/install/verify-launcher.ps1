@@ -60,6 +60,18 @@ function Invoke-Launcher {
     }
 }
 
+function Invoke-LauncherStop {
+    $output = @(& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $launcherPath -ConfigurationPath $configurationPath -Stop 2>&1)
+    $exitCode = $LASTEXITCODE
+    $message = $output -join [Environment]::NewLine
+    Write-Host $message
+    if ($exitCode -ne 0) {
+        throw "Launcher -Stop exited with code $exitCode. Output: $message"
+    }
+
+    return $message
+}
+
 function Invoke-LauncherExpectFailure {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -486,6 +498,40 @@ try {
     $secondProcessId = [int]$secondProcesses[0].ProcessId
     if ($secondProcessId -ne $firstProcessId) {
         throw "Repeated launch replaced or duplicated the healthy server. Expected PID $firstProcessId; found PID $secondProcessId."
+    }
+
+    # Supported stop: graceful shutdown of the running instance, then a no-op when nothing runs.
+    $stopMessage = Invoke-LauncherStop
+    if ($stopMessage -notmatch "Photo Identity stopped\.") {
+        throw "Launcher -Stop did not report that Photo Identity stopped. Output: $stopMessage"
+    }
+    if ($stopMessage -match "ended forcibly") {
+        throw "Launcher -Stop had to end the process forcibly instead of shutting down gracefully."
+    }
+    if (@(Get-LauncherServerProcesses).Count -ne 0) {
+        throw "Photo Identity process is still running after launcher -Stop."
+    }
+    $healthAfterStop = $null
+    try {
+        $healthAfterStop = Invoke-WebRequest -UseBasicParsing -Uri "$url/health" -TimeoutSec 3
+    }
+    catch {
+    }
+    if ($null -ne $healthAfterStop) {
+        throw "/health still answers after launcher -Stop."
+    }
+    $startedProcessIds = @()
+
+    $idleStopMessage = Invoke-LauncherStop
+    if ($idleStopMessage -notmatch "is not running") {
+        throw "Launcher -Stop without a running instance did not report that nothing was running. Output: $idleStopMessage"
+    }
+
+    # Pause-before-stop and resume-on-next-start, against a scripted fake server.
+    $stopResumeVerification = Join-Path $repositoryRoot "tests\PowerShell\launcher-stop-resume.tests.ps1"
+    & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $stopResumeVerification -Port $Port
+    if ($LASTEXITCODE -ne 0) {
+        throw "Launcher stop/resume verification failed."
     }
 
     Write-Host "Windows launcher verification passed. Healthy server PID: $firstProcessId"
