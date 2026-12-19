@@ -9,7 +9,7 @@ The supported operator package is currently:
 - runtime identifier: `win-x64`;
 - deployment mode: **self-contained**;
 - UI/runtime shape: the existing local ASP.NET Core host plus Blazor WebAssembly application;
-- operator entry point: `PhotoIdentity.cmd`;
+- operator entry points: `PhotoIdentity.cmd` (start) and `Stop-PhotoIdentity.cmd` (stop);
 - local listener: loopback HTTP only by default, normally `http://127.0.0.1:5080`;
 - optional phone listener: explicit trusted-LAN HTTPS on one configured non-loopback IP address.
 
@@ -57,6 +57,8 @@ PhotoIdentity.cmd
 ```
 
 `PhotoIdentity.cmd` pins the executable code location to the package's own `app` directory, then delegates startup-health, duplicate-instance and browser behavior to the WI-0051 launcher. This code-path override is deliberately separate from persistent operator settings.
+
+To stop the application, double-click `Stop-PhotoIdentity.cmd` (or run `Start-PhotoIdentity.ps1 -Stop`). If archive advancement is running it is paused first (completed work is kept) and resumed by the next start. The launcher then asks the server to shut down gracefully through the loopback-only `POST /api/shutdown` endpoint, which refuses requests that arrive through the trusted-LAN HTTPS listener. If the process has not exited after 30 seconds it is ended and the launcher says so. When nothing is running, stop prints that and exits 0. PostgreSQL is not touched.
 
 ## Durable data and settings
 
@@ -144,7 +146,7 @@ Do not place any of these inside the extracted package directory:
 Use side-by-side replacement rather than overwriting a running application folder:
 
 1. extract the new ZIP to a new local folder beside the current package;
-2. stop the currently running `PhotoIdentity.Api.exe` process;
+2. double-click `Stop-PhotoIdentity.cmd` in the current package folder;
 3. start `PhotoIdentity.cmd` from the new folder;
 4. confirm the existing catalogue, settings and expected Review/Library state are present; and
 5. delete the old package folder only after the new package is verified.

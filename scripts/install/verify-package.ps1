@@ -323,12 +323,30 @@ try {
     $markerPath = Join-Path $configurationDirectory "upgrade-preservation.marker"
     Set-Content -LiteralPath $markerPath -Value "preserve-me" -Encoding UTF8
 
-    Stop-PackageServerProcesses -ProcessIds @($firstProcessId)
+    # UPGRADE step 2 of the package README: stop the old instance with the packaged stop command.
+    $stopEntryPoint = Join-Path $installV1 "Stop-PhotoIdentity.cmd"
+    if (-not (Test-Path -LiteralPath $stopEntryPoint -PathType Leaf)) {
+        throw "Packaged stop entry point was not found: $stopEntryPoint"
+    }
+    $stopOutput = (@(& $stopEntryPoint 2>&1) -join [Environment]::NewLine)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Packaged stop entry point exited with code $LASTEXITCODE. Output: $stopOutput"
+    }
+    if ($stopOutput -match "ended forcibly") {
+        throw "Packaged stop had to end the process forcibly instead of shutting down gracefully."
+    }
+    if (@(Get-PackageServerProcesses).Count -ne 0) {
+        throw "Packaged Photo Identity process is still running after Stop-PhotoIdentity.cmd."
+    }
     $startedProcessIds = @()
 
     Expand-Archive -LiteralPath $packageZip -DestinationPath $installV2 -Force
     Invoke-PackageEntryPoint -InstallRoot $installV2
     Assert-Healthy
+    $statusAfterRestart = Invoke-RestMethod -Method Get -Uri "$url/api/archive/status" -TimeoutSec 10
+    if ([int]$statusAfterRestart.totals.analysedImages -lt 1) {
+        throw "Completed archive analysis was not kept across stop and restart."
+    }
 
     $upgradeProcesses = @(Get-PackageServerProcesses)
     if ($upgradeProcesses.Count -ne 1) {

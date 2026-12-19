@@ -11,6 +11,17 @@ If PostgreSQL is reachable but is still completing startup/recovery and returns 
 
 The package is self-contained and does not require a separately installed .NET runtime. The governed CenterFace and SFace ONNX files required for normal archive advancement are installed into app\models\files during packaging and travel with replaceable application code; a separate source checkout is not required at runtime.
 
+STOP
+----
+Double-click Stop-PhotoIdentity.cmd.
+
+- If archive advancement is running, it is paused first. Completed work is kept, and the next start through PhotoIdentity.cmd resumes advancement automatically.
+- Photo Identity is then asked to shut down gracefully so background work stops and logs are written. If it has not exited after 30 seconds, the launcher ends the process and says so.
+- If Photo Identity is not running, the command says so and does nothing.
+- PostgreSQL (Podman) is not stopped or changed.
+
+The same stop is available as: powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File Start-PhotoIdentity.ps1 -Stop
+
 DURABLE DATA AND CONFIGURATION
 ------------------------------
 The package directory is replaceable application code. Do not store the catalogue, analysis output, review proxies, or private configuration inside it.
@@ -105,7 +116,7 @@ Create a narrowly scoped inbound Windows Firewall rule for the configured HTTPS 
 UPGRADE / REPLACEMENT
 ---------------------
 1. Extract the new package to a new folder beside the old package.
-2. Stop the currently running PhotoIdentity.Api.exe process before switching versions.
+2. Double-click Stop-PhotoIdentity.cmd in the old folder before switching versions.
 3. Double-click PhotoIdentity.cmd in the new folder.
 4. Confirm the existing catalogue and settings are present.
 5. Delete the old package folder only after the new package has been verified.
