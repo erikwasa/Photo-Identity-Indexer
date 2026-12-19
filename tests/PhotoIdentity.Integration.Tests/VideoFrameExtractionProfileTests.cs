@@ -1,5 +1,5 @@
-using PhotoIdentity.Cli;
 using PhotoIdentity.Video;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

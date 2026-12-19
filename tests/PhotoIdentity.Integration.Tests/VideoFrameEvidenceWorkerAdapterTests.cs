@@ -1,5 +1,4 @@
 using Npgsql;
-using PhotoIdentity.Cli;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;

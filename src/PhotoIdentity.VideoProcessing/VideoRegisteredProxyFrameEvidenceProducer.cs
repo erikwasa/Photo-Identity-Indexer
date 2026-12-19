@@ -4,9 +4,8 @@ using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Recognition.Onnx.Semantic;
 using PhotoIdentity.Video;
-using PhotoIdentity.VideoProcessing;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Immutable, operator-supplied local tool/model inputs for the separately

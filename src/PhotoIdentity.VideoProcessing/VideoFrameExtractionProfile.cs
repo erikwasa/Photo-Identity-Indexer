@@ -4,7 +4,7 @@ using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Video;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Fixed SDR-only JPEG extraction profile for a separately authorized staged

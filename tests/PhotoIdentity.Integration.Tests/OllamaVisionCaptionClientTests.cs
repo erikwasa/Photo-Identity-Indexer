@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using PhotoIdentity.Cli;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
