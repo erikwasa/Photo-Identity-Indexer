@@ -213,12 +213,15 @@ public sealed partial class VideoArchiveProcessingService(
                         preferences.Current.IncludeOnlineOnly,
                         quality.Version, fullRangeConversion.Version, token);
             }
+            string? facesBlocked = null;
             if (candidate is null && discovery == VideoDiscoveryOutcome.None)
             {
                 // No proxy work this cycle: suggest faces for one local video.
                 string? faces = await TryProcessNextFacesAsync(
                     coverage, ffmpeg, ffmpegHash, token);
-                if (faces is not null)
+                if (VideoFaceReadiness.IsBlocked(faces))
+                    facesBlocked = faces; // reported instead of no-eligible-video
+                else if (faces is not null)
                 {
                     Volatile.Write(ref _lastResult, faces);
                     Volatile.Write(ref _lastActivityResult, faces);
@@ -244,7 +247,7 @@ public sealed partial class VideoArchiveProcessingService(
                             ? "video-inspected-unsupported"
                         : discovery == VideoDiscoveryOutcome.Supported
                             ? "video-inspected"
-                        : "no-eligible-video");
+                        : facesBlocked ?? "no-eligible-video");
                 return discovery != VideoDiscoveryOutcome.None || releaseRequests > 0;
             }
             // Both pending and queued selections bind the same admitted

@@ -27,6 +27,12 @@
                     <p class="field-help">Last substantive video outcome (since app start): <code>@Status.LastActivityResult</code></p>
                     <p class="field-help"><code>no-eligible-video</code> means this scan found no video left to run;
                         earlier playable versions are kept. Online-only videos need their own setting.</p>
+                    @if (VideoProcessingStatusMessages.ForResult(Status.LastResult) is { } facesMessage)
+                    {
+                        <div class="notice warning" role="status">
+                            @facesMessage <code>@VideoProcessingStatusMessages.FaceModelsInstallCommand</code>
+                        </div>
+                    }
                     <p class="field-help">Latest automatic poster result: <code>@Status.LastPosterResult</code>
                         (not-run means no automatic poster was attempted since app start).</p>
                 </div>
