@@ -13,7 +13,8 @@ public sealed class ArchivePhotoNavigationTests
             "online-only",
             "needs-source-verification",
             "pending",
-            100);
+            100,
+            "video");
 
         Assert.True(ArchivePhotoNavigation.TryParseWorkspaceContext(
             returnUrl,
@@ -24,6 +25,16 @@ public sealed class ArchivePhotoNavigationTests
         Assert.Equal("needs-source-verification", context.Verification);
         Assert.Equal("pending", context.Analysis);
         Assert.Equal(100, context.Offset);
+        Assert.Equal("video", context.Type);
+    }
+
+    [Fact]
+    public void Workspace_context_without_type_means_all_types()
+    {
+        Assert.True(ArchivePhotoNavigation.TryParseWorkspaceContext(
+            "/archive?folder=&availability=all&verification=all&analysis=all&offset=0",
+            out ArchivePhotoWorkspaceContext? context));
+        Assert.Equal("all", context!.Type);
     }
 
     [Fact]
@@ -39,7 +50,7 @@ public sealed class ArchivePhotoNavigationTests
         string url = ArchivePhotoNavigation.BuildItemsUrl(context, 49, 3);
 
         Assert.Equal(
-            "api/archive/items/filter?availability=local&verification=verified&analysis=analysed&folder=1970%2F01&offset=49&limit=3",
+            "api/archive/items/filter?availability=local&verification=verified&analysis=analysed&folder=1970%2F01&type=all&offset=49&limit=3",
             url);
     }
 
@@ -76,6 +87,21 @@ public sealed class ArchivePhotoNavigationTests
         Assert.NotNull(next);
         Assert.Equal(54, next.Index);
         Assert.Equal("after", next.RevisionId);
+    }
+
+    [Fact]
+    public void Photo_navigation_skips_video_rows()
+    {
+        ArchiveItemPageResponse page = new(
+            Offset: 0,
+            Limit: 5,
+            Total: 5,
+            Items: [Item("before"), Item("video-a") with { MediaKind = "video" }, Item("current"),
+                    Item("video-b") with { MediaKind = "video" }, Item("after")]);
+
+        Assert.True(ArchivePhotoNavigation.TryFindCurrent(page, "current", out int localIndex, out _));
+        Assert.Equal("before", ArchivePhotoNavigation.FindPreviousNeighbor(page, localIndex)?.RevisionId);
+        Assert.Equal("after", ArchivePhotoNavigation.FindNextNeighbor(page, localIndex)?.RevisionId);
     }
 
     [Theory]

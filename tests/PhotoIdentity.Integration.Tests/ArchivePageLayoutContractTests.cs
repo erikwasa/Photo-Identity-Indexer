@@ -84,6 +84,31 @@ public sealed class ArchivePageLayoutContractTests
     }
 
     [Fact]
+    public void Summary_counts_videos_next_to_photos()
+    {
+        ArchiveFolderStatusResponse totals = Totals(
+            current: 1234, onlineOnly: 0, unavailable: 0, availabilityError: 0,
+            analysed: 1150, pending: 140, failed: 0, needsVerification: 0, unverified: 0) with
+        { CurrentVideos = 56 };
+
+        Assert.Equal(
+            "1,234 photos · 56 videos · 1,150 analyzed · 140 pending",
+            ArchiveStatusSummary.Format(totals, analysisReady: true, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Items_drill_down_has_a_type_filter_and_opens_videos_on_their_details_page()
+    {
+        string page = Page();
+        Assert.Contains("<p class=\"eyebrow\">Items</p>", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Image drill-down", page, StringComparison.Ordinal);
+        Assert.Contains("SupplyParameterFromQuery(Name = \"type\")", page, StringComparison.Ordinal);
+        Assert.Contains("<option value=\"video\">Videos</option>", page, StringComparison.Ordinal);
+        Assert.Contains("$\"/videos/{item.RevisionId}\"", page, StringComparison.Ordinal);
+        Assert.Contains("<th>Videos</th>", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Summary_leaves_out_zero_parts_and_analysis_counts_when_not_ready()
     {
         ArchiveFolderStatusResponse totals = Totals(

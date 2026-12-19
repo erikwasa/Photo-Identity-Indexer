@@ -168,3 +168,9 @@
     min-height: 0;
     padding: 1rem;
 }
+
+/* Video step markers in Items rows (same look as the Videos library cards). */
+.archive-item-steps { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0 0; padding: 0; list-style: none; font-size: .75rem; }
+.archive-item-steps li { padding: 0 .35rem; border: 1px solid currentColor; border-radius: .6rem; opacity: .55; }
+.archive-item-steps li[data-state="done"] { opacity: 1; }
+.archive-item-steps li[data-state="failed"] { opacity: 1; font-weight: 600; }

@@ -61,10 +61,11 @@ public static class VideoLibraryEndpoints
     ];
 
     internal static IReadOnlyList<VideoStepMarkerResponse>? Markers(
-        IReadOnlyDictionary<Guid, VideoProcessingFacts> facts, AssetRevisionId revision) =>
+        IReadOnlyDictionary<Guid, VideoProcessingFacts> facts, AssetRevisionId revision,
+        IReadOnlyCollection<string>? steps = null) =>
         facts.TryGetValue(revision.Value, out VideoProcessingFacts? found)
             ? VideoProcessingSteps.Build(found)
-                .Where(step => MarkerSteps.Contains(step.Step))
+                .Where(step => (steps ?? MarkerSteps).Contains(step.Step))
                 .Select(step => new VideoStepMarkerResponse(step.Step, step.State))
                 .ToArray()
             : null;

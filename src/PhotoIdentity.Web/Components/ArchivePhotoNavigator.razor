@@ -191,10 +191,9 @@
                 int localStart = Math.Min(cursor - page.Offset, page.Items.Count - 1);
                 for (int index = localStart; index >= 0; index--)
                 {
-                    string? revisionId = page.Items[index].RevisionId;
-                    if (!string.IsNullOrWhiteSpace(revisionId))
+                    if (ArchivePhotoNavigation.IsPhotoNeighbor(page.Items[index]))
                     {
-                        return new ArchivePhotoNeighbor(page.Offset + index, revisionId);
+                        return new ArchivePhotoNeighbor(page.Offset + index, page.Items[index].RevisionId!);
                     }
                 }
 
@@ -205,10 +204,9 @@
                 int localStart = Math.Max(0, cursor - page.Offset);
                 for (int index = localStart; index < page.Items.Count; index++)
                 {
-                    string? revisionId = page.Items[index].RevisionId;
-                    if (!string.IsNullOrWhiteSpace(revisionId))
+                    if (ArchivePhotoNavigation.IsPhotoNeighbor(page.Items[index]))
                     {
-                        return new ArchivePhotoNeighbor(page.Offset + index, revisionId);
+                        return new ArchivePhotoNeighbor(page.Offset + index, page.Items[index].RevisionId!);
                     }
                 }
 
@@ -245,7 +243,8 @@
             context.Availability,
             context.Verification,
             context.Analysis,
-            offset);
+            offset,
+            context.Type);
         return ArchiveNavigation.BuildPhotoUrl(neighbor.RevisionId, returnUrl);
     }
 

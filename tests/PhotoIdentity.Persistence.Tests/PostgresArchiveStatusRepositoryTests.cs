@@ -34,8 +34,8 @@ public sealed class PostgresArchiveStatusRepositoryTests
             onlineOnlyRevisionId,
             failedRevisionId);
 
-        // Video is a real current asset in the SAME source/folder, but it
-        // must not appear in any photo archive count or photo-only item page.
+        // Video is a real current asset in the SAME source/folder. It is counted as a video (#1031)
+        // but must not appear in the photo-only item page or photo work queues.
         await using (NpgsqlConnection videoConnection = new(lease.ConnectionString))
         await using (NpgsqlCommand video = videoConnection.CreateCommand())
         {
@@ -71,12 +71,15 @@ public sealed class PostgresArchiveStatusRepositoryTests
         Assert.DoesNotContain(photoItems.Items,
             item => item.RelativePath.EndsWith(".mov", StringComparison.OrdinalIgnoreCase));
 
+        // #1031: photos and videos are counted separately; the other counts include both kinds.
+        // The two videos have no inspection yet, so they are local and pending.
         Assert.Equal("1970", status.RelativeFolder);
         Assert.Equal(4, status.CurrentImages);
-        Assert.Equal(3, status.LocalImages);
+        Assert.Equal(2, status.CurrentVideos);
+        Assert.Equal(5, status.LocalImages);
         Assert.Equal(1, status.OnlineOnlyImages);
         Assert.Equal(1, status.AnalysedImages);
-        Assert.Equal(1, status.PendingImages);
+        Assert.Equal(3, status.PendingImages);
         Assert.Equal(1, status.FailedImages);
         Assert.Equal(1, status.NeedsSourceVerificationImages);
         Assert.Equal(1, status.MissingImages);

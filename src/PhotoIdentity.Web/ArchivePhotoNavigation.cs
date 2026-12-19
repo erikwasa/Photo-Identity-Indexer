@@ -7,7 +7,8 @@ public sealed record ArchivePhotoWorkspaceContext(
     string Availability,
     string Verification,
     string Analysis,
-    int Offset);
+    int Offset,
+    string Type = "all");
 
 public sealed record ArchivePhotoNeighbor(
     int Index,
@@ -53,7 +54,8 @@ public static class ArchivePhotoNavigation
             availability.Trim(),
             verification.Trim(),
             analysis.Trim(),
-            offset);
+            offset,
+            query.TryGetValue("type", out string? type) && !string.IsNullOrWhiteSpace(type) ? type.Trim() : "all");
         return true;
     }
 
@@ -72,6 +74,7 @@ public static class ArchivePhotoNavigation
                $"&verification={Uri.EscapeDataString(context.Verification)}" +
                $"&analysis={Uri.EscapeDataString(context.Analysis)}" +
                $"&folder={Uri.EscapeDataString(context.Folder)}" +
+               $"&type={Uri.EscapeDataString(context.Type)}" +
                $"&offset={offset.ToString(CultureInfo.InvariantCulture)}" +
                $"&limit={limit.ToString(CultureInfo.InvariantCulture)}";
     }
@@ -107,6 +110,11 @@ public static class ArchivePhotoNavigation
         return false;
     }
 
+    /// <summary>Photo navigation steps over video rows: they open the video page, not the photo page.</summary>
+    public static bool IsPhotoNeighbor(ArchiveItemStatusResponse item) =>
+        !string.IsNullOrWhiteSpace(item.RevisionId) &&
+        string.Equals(item.MediaKind, "photo", StringComparison.Ordinal);
+
     public static ArchivePhotoNeighbor? FindPreviousNeighbor(
         ArchiveItemPageResponse page,
         int localIndex)
@@ -119,10 +127,9 @@ public static class ArchivePhotoNavigation
 
         for (int index = localIndex - 1; index >= 0; index--)
         {
-            string? revisionId = page.Items[index].RevisionId;
-            if (!string.IsNullOrWhiteSpace(revisionId))
+            if (IsPhotoNeighbor(page.Items[index]))
             {
-                return new ArchivePhotoNeighbor(page.Offset + index, revisionId);
+                return new ArchivePhotoNeighbor(page.Offset + index, page.Items[index].RevisionId!);
             }
         }
 
@@ -141,10 +148,9 @@ public static class ArchivePhotoNavigation
 
         for (int index = localIndex + 1; index < page.Items.Count; index++)
         {
-            string? revisionId = page.Items[index].RevisionId;
-            if (!string.IsNullOrWhiteSpace(revisionId))
+            if (IsPhotoNeighbor(page.Items[index]))
             {
-                return new ArchivePhotoNeighbor(page.Offset + index, revisionId);
+                return new ArchivePhotoNeighbor(page.Offset + index, page.Items[index].RevisionId!);
             }
         }
 

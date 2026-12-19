@@ -244,7 +244,7 @@ else
     private async Task LoadRemovedAsync()
     {
         RemovedPage = await Http.GetFromJsonAsync<ArchiveItemPageResponse>(
-            $"api/archive/items/filter?availability=all&verification=all&analysis=missing&folder=&offset={RemovedOffset}&limit={RemovedPageSize}");
+            $"api/archive/items/filter?availability=all&verification=all&analysis=missing&type=photo&folder=&offset={RemovedOffset}&limit={RemovedPageSize}");
     }
 
     private async Task LoadDuplicatesAsync()

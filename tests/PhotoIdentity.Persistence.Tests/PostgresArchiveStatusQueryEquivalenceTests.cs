@@ -123,7 +123,7 @@ public sealed class PostgresArchiveStatusQueryEquivalenceTests
                    @t, CASE WHEN abs(hashtext('deleted' || i)) % 20 = 0 THEN @t + interval '1 day' END
             FROM generate_series(1, @photo_count) AS i;
 
-            -- Keys equal to an included folder (top-level and nested), a top-level file, and videos that must never count.
+            -- Keys equal to an included folder (top-level and nested), a top-level file, and videos (counted since #1031).
             INSERT INTO assets (id, source_id, source_key, created_at_utc)
             VALUES (md5('asset-key-2003')::uuid, @source_id, '2003', @t),
                    (md5('asset-key-2005')::uuid, @source_id, '2005', @t),
@@ -212,11 +212,40 @@ public sealed class PostgresArchiveStatusQueryEquivalenceTests
         await vacuum.ExecuteNonQueryAsync();
     }
 
+    // Since #1031 the status also counts videos: photos and videos in their own Current columns,
+    // every other count across both. The generated videos have no video work, so the reference
+    // query run with media_kind = 'video' gives their per-folder counts.
     private static async Task<CatalogueArchiveFolderStatus> LegacyStatusAsync(
         string connectionString,
         SourceId sourceId,
         string folder,
         Sha256Digest? profileHash)
+    {
+        CatalogueArchiveFolderStatus photos = await LegacyStatusAsync(connectionString, sourceId, folder, profileHash, "photo");
+        CatalogueArchiveFolderStatus videos = await LegacyStatusAsync(connectionString, sourceId, folder, profileHash, "video");
+        return new CatalogueArchiveFolderStatus(
+            folder,
+            photos.CurrentImages,
+            photos.LocalImages + videos.LocalImages,
+            photos.OnlineOnlyImages + videos.OnlineOnlyImages,
+            photos.DownloadingImages + videos.DownloadingImages,
+            photos.UnavailableImages + videos.UnavailableImages,
+            photos.AvailabilityErrorImages + videos.AvailabilityErrorImages,
+            photos.AnalysedImages + videos.AnalysedImages,
+            photos.PendingImages + videos.PendingImages,
+            photos.FailedImages + videos.FailedImages,
+            photos.NeedsSourceVerificationImages + videos.NeedsSourceVerificationImages,
+            photos.UnverifiedSourceImages + videos.UnverifiedSourceImages,
+            photos.MissingImages + videos.MissingImages,
+            videos.CurrentImages);
+    }
+
+    private static async Task<CatalogueArchiveFolderStatus> LegacyStatusAsync(
+        string connectionString,
+        SourceId sourceId,
+        string folder,
+        Sha256Digest? profileHash,
+        string mediaKind)
     {
         await using NpgsqlConnection connection = new(connectionString);
         await connection.OpenAsync();
@@ -227,6 +256,7 @@ public sealed class PostgresArchiveStatusQueryEquivalenceTests
         command.Parameters.AddWithValue("folder", folder);
         command.Parameters.AddWithValue("prefix", folder.Length == 0 ? string.Empty : folder + "/");
         command.Parameters.AddWithValue("profile_hash", profileHash?.ToString() ?? string.Empty);
+        command.Parameters.AddWithValue("media_kind", mediaKind);
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
         return new CatalogueArchiveFolderStatus(
@@ -245,7 +275,7 @@ public sealed class PostgresArchiveStatusQueryEquivalenceTests
             reader.GetInt32(11));
     }
 
-    // The per-folder status query used before #1006, kept verbatim as the reference.
+    // The per-folder status query used before #1006, kept as the reference; only the media kind is a parameter.
     private const string LegacyStatusSql =
             """
             WITH current_revision AS (
@@ -265,13 +295,13 @@ public sealed class PostgresArchiveStatusQueryEquivalenceTests
                     ON revision.id = (
                         SELECT candidate.id
                         FROM asset_revisions AS candidate
-                        WHERE candidate.asset_id = asset.id AND candidate.media_kind = 'photo'
+                        WHERE candidate.asset_id = asset.id AND candidate.media_kind = @media_kind
                         ORDER BY candidate.observed_at_utc DESC, candidate.id DESC
                         LIMIT 1)
                 LEFT JOIN archive_source_observations AS source_observation
                     ON source_observation.asset_id = asset.id
                 WHERE asset.source_id = @source_id
-                  AND asset.media_kind = 'photo'
+                  AND asset.media_kind = @media_kind
                   AND (
                       @folder = '' OR
                       asset.source_key = @folder OR

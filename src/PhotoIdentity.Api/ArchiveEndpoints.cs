@@ -613,7 +613,8 @@ public static class ArchiveEndpoints
         status.FailedImages,
         status.NeedsSourceVerificationImages,
         status.UnverifiedSourceImages,
-        status.MissingImages);
+        status.MissingImages,
+        status.CurrentVideos);
 
     private static ArchiveRunStatusResponse ToResponse(CatalogueArchiveRunStatus run) => new(
         run.RunId.ToString(),
