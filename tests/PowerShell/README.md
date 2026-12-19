@@ -36,6 +36,14 @@ Podman, never touch production, and run in Windows CI:
 pwsh -NoProfile -File .\tests\PowerShell\postgres-streaming-backup.tests.ps1
 ~~~
 
+`launcher-stop-resume.tests.ps1` checks `Start-PhotoIdentity.ps1 -Stop` against a scripted loopback fake server:
+with advancement running, stop pauses before shutdown and the next start resumes it; with advancement idle, stop
+only shuts down. It starts no real server, database or media access, and runs from `scripts/install/verify-launcher.ps1` in Windows CI:
+
+~~~powershell
+powershell.exe -NoProfile -File .\tests\PowerShell\launcher-stop-resume.tests.ps1
+~~~
+
 `claude-hooks.tests.ps1` feeds synthetic payloads to the Claude Code hooks in `.claude/hooks/`
 (push rules, guarded paths, malformed input, the Stop hook) and checks the media Read denies in
 `.claude/settings.json`. It uses temporary Git repositories, never pushes, and runs in Windows CI:

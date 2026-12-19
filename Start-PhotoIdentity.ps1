@@ -4,6 +4,7 @@ param(
     [string]$PublishPathOverride,
     [switch]$ValidateConfigurationOnly,
     [switch]$NoBrowser,
+    [switch]$Stop,
     [ValidateRange(1, 300)]
     [int]$StartupTimeoutSeconds = 45
 )
@@ -637,6 +638,117 @@ function Open-PhotoIdentityBrowser {
     Start-Process $BaseUri.AbsoluteUri | Out-Null
 }
 
+function Get-ResumeAdvancementMarkerPath {
+    param([Parameter(Mandatory = $true)]$Configuration)
+
+    return Join-Path $Configuration.LocalApplicationRoot "resume-advancement.marker"
+}
+
+function Resume-ArchiveAdvancementAfterStop {
+    param([Parameter(Mandatory = $true)]$Configuration)
+
+    $marker = Get-ResumeAdvancementMarkerPath -Configuration $Configuration
+    if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) {
+        return
+    }
+
+    try {
+        $startUri = New-Object Uri($Configuration.BaseUri, "/api/archive/advance/start")
+        Invoke-WebRequest -UseBasicParsing -Method Post -Uri $startUri.AbsoluteUri -TimeoutSec 30 | Out-Null
+        Write-Host "Archive advancement resumed (it was paused by the last stop)."
+    }
+    catch {
+        Write-Host "Archive advancement was paused by the last stop but could not be resumed automatically. Press Start on the Archive page." -ForegroundColor Yellow
+    }
+    finally {
+        Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-PhotoIdentityListenerProcess {
+    param([Parameter(Mandatory = $true)][Uri]$BaseUri)
+
+    try {
+        $owners = @(Get-NetTCPConnection -LocalPort $BaseUri.Port -State Listen -ErrorAction Stop |
+            Select-Object -ExpandProperty OwningProcess -Unique)
+    }
+    catch {
+        return $null
+    }
+
+    foreach ($owner in $owners) {
+        $process = Get-Process -Id $owner -ErrorAction SilentlyContinue
+        if ($null -ne $process -and $process.ProcessName -in @("PhotoIdentity.Api", "dotnet")) {
+            return $process
+        }
+    }
+
+    return $null
+}
+
+function Stop-PhotoIdentityServer {
+    param([Parameter(Mandatory = $true)]$Configuration)
+
+    $baseUri = $Configuration.BaseUri
+    if ($null -eq (Get-PhotoIdentityHealth -BaseUri $baseUri)) {
+        Write-Host "Photo Identity is not running at $($baseUri.AbsoluteUri). Nothing to stop."
+        return
+    }
+
+    $process = Get-PhotoIdentityListenerProcess -BaseUri $baseUri
+
+    # Pause archive advancement first so the next start can resume it; completed work is kept.
+    try {
+        $statusUri = New-Object Uri($baseUri, "/api/archive/status")
+        $status = Invoke-RestMethod -Method Get -Uri $statusUri.AbsoluteUri -TimeoutSec 10
+        if ($null -ne $status.advancement -and [bool]$status.advancement.isRunning) {
+            $pauseUri = New-Object Uri($baseUri, "/api/archive/advance/pause")
+            Invoke-WebRequest -UseBasicParsing -Method Post -Uri $pauseUri.AbsoluteUri -TimeoutSec 30 | Out-Null
+            New-Item -ItemType Directory -Path $Configuration.LocalApplicationRoot -Force | Out-Null
+            Set-Content -LiteralPath (Get-ResumeAdvancementMarkerPath -Configuration $Configuration) -Value "paused by Stop" -Encoding UTF8
+            Write-Host "Archive advancement paused; it resumes on the next start."
+        }
+    }
+    catch {
+        # Archive not configured or status unavailable: nothing to pause.
+    }
+
+    Write-Host "Stopping Photo Identity at $($baseUri.AbsoluteUri)..."
+    try {
+        $shutdownUri = New-Object Uri($baseUri, "/api/shutdown")
+        Invoke-WebRequest -UseBasicParsing -Method Post -Uri $shutdownUri.AbsoluteUri -TimeoutSec 10 | Out-Null
+    }
+    catch {
+        Write-Host "The graceful shutdown request failed: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+
+    $timeoutSeconds = 30
+    $deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $stopped = if ($null -ne $process) {
+            $process.Refresh()
+            $process.HasExited
+        }
+        else {
+            $null -eq (Get-PhotoIdentityHealth -BaseUri $baseUri)
+        }
+        if ($stopped) {
+            Write-Host "Photo Identity stopped."
+            return
+        }
+        Start-Sleep -Milliseconds 500
+    }
+
+    if ($null -eq $process) {
+        throw "Photo Identity still answers at $($baseUri.AbsoluteUri) after $timeoutSeconds seconds and its process could not be identified. Stop PhotoIdentity.Api.exe manually."
+    }
+
+    Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+    Wait-Process -Id $process.Id -Timeout 10 -ErrorAction SilentlyContinue
+    Write-Host "Photo Identity did not stop within $timeoutSeconds seconds and was ended forcibly (PID $($process.Id))." -ForegroundColor Yellow
+    Write-Host "Photo Identity stopped."
+}
+
 function Start-PhotoIdentityServer {
     param([Parameter(Mandatory = $true)]$Configuration)
 
@@ -733,6 +845,11 @@ try {
         exit 0
     }
 
+    if ($Stop) {
+        Stop-PhotoIdentityServer -Configuration $configuration
+        exit 0
+    }
+
     $existingHealth = Get-PhotoIdentityHealth -BaseUri $configuration.BaseUri
     if ($null -ne $existingHealth) {
         $actualProvider = [string]$existingHealth.catalogueProvider
@@ -744,6 +861,7 @@ try {
         if ($configuration.MobileAccess.Enabled) {
             Write-Host "The current launcher configuration requests trusted-LAN mobile access at $($configuration.MobileAccess.PhoneUri.AbsoluteUri). Restart the existing Photo Identity process if mobile settings changed."
         }
+        Resume-ArchiveAdvancementAfterStop -Configuration $configuration
         Open-PhotoIdentityBrowser -BaseUri $configuration.BaseUri
         exit 0
     }
@@ -786,6 +904,7 @@ try {
             if ($configuration.MobileAccess.Enabled) {
                 Write-Host "Trusted-LAN mobile HTTPS is enabled at $($configuration.MobileAccess.PhoneUri.AbsoluteUri)"
             }
+            Resume-ArchiveAdvancementAfterStop -Configuration $configuration
             Open-PhotoIdentityBrowser -BaseUri $configuration.BaseUri
             exit 0
         }

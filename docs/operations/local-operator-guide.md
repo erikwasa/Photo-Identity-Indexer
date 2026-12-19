@@ -129,6 +129,7 @@ The launcher:
 - opens the browser only after `/health` reports the application ready;
 - reuses an already healthy Photo Identity instance instead of starting a duplicate;
 - refuses to start when the configured port is occupied by another process;
+- stops the running instance gracefully with `Stop-PhotoIdentity.cmd` / `Start-PhotoIdentity.ps1 -Stop` (archive advancement is paused first and resumed by the next start);
 - resolves the private PostgreSQL connection string from the configured environment-variable name; and
 - writes startup stdout/stderr logs under `%LOCALAPPDATA%\PhotoIdentity\launcher-logs` when troubleshooting is needed.
 

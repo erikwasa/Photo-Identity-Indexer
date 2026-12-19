@@ -301,6 +301,7 @@ public partial class Program
             catalogueProvider = "postgresql",
             postgres = postgresHealth,
         }));
+        app.MapShutdownEndpoints();
         app.MapReviewEndpoints();
         app.MapSimilarFaceEndpoints();
         app.MapReviewSuggestionEndpoints();
