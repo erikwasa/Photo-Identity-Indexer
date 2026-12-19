@@ -34,6 +34,10 @@
         <strong>@Coverage.PlayableVideos</strong> playable ·
         <strong>@Coverage.VideosWithPosters</strong> with registered posters ·
         <strong>@Coverage.PlayableMissingPosters</strong> playable without posters
+        @if (FormatSkipped(Coverage) is string skipped)
+        {
+            <br /><span class="video-library-skipped">@skipped</span>
+        }
     </section>
 }
 
@@ -241,6 +245,20 @@ else
         TimeSpan duration = TimeSpan.FromSeconds((double)seconds.Value);
         return duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss") :
             duration.ToString(@"m\:ss");
+    }
+
+    /// <summary>"Skipped: 28 not SDR · 1 unsupported"; zero counts hidden, null when none.</summary>
+    public static string? FormatSkipped(VideoLibraryCoverageResponse coverage)
+    {
+        string[] parts = new (long Count, string Label)[]
+            {
+                (coverage.NotSdr, "not SDR"), (coverage.Unsupported, "unsupported"),
+                (coverage.NotInspected, "not inspected"), (coverage.Failed, "failed"),
+            }
+            .Where(reason => reason.Count > 0)
+            .Select(reason => $"{reason.Count} {reason.Label}")
+            .ToArray();
+        return parts.Length == 0 ? null : "Skipped: " + string.Join(" · ", parts);
     }
 
     public static string FormatFacesToReview(int count) =>
