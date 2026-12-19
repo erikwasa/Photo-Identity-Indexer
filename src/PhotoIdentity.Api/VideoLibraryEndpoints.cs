@@ -29,7 +29,7 @@ public static class VideoLibraryEndpoints
             "PhotoIdentity", "video-derivatives");
 
     private static async Task<IResult> ListAsync(
-        int? offset, int? limit, bool? playableOnly,
+        int? offset, int? limit, bool? playableOnly, bool? facesToReview,
         PostgresVideoLibraryRepository videos, PostgresVideoProcessingStatusRepository processing,
         IConfiguration settings, HttpContext context, CancellationToken token)
     {
@@ -40,7 +40,8 @@ public static class VideoLibraryEndpoints
         if (start < 0 || count is < 1 or > 60)
             return Results.BadRequest(new { error = "Invalid bounded video page." });
 
-        VideoLibraryPage page = await videos.ListAsync(start, count, playableOnly ?? false, token);
+        VideoLibraryPage page = await videos.ListAsync(
+            start, count, playableOnly ?? false, facesToReview ?? false, token);
         IReadOnlyDictionary<Guid, VideoProcessingFacts> facts = await processing.ReadAsync(
             page.Items.Select(item => item.RevisionId).ToArray(), token);
         return Results.Ok(new VideoLibraryResponse(
@@ -48,7 +49,8 @@ public static class VideoLibraryEndpoints
                 item.RevisionId.ToString(), item.InspectionStatus,
                 item.DurationSeconds, item.Width, item.Height,
                 item.RotationDegrees, item.CaptureAtUtc, item.HasPoster,
-                item.HasPlayableProxy, Markers(facts, item.RevisionId))).ToArray(),
+                item.HasPlayableProxy, Markers(facts, item.RevisionId),
+                item.FacesToReview)).ToArray(),
             page.Offset, page.Limit, page.HasMore));
     }
 
@@ -78,7 +80,7 @@ public static class VideoLibraryEndpoints
             coverage.TotalVideos, coverage.PlayableVideos,
             coverage.VideosWithPosters, coverage.PlayableWithPosters,
             coverage.PlayableMissingPosters,
-            coverage.UninspectedOrUnsupported));
+            coverage.UninspectedOrUnsupported, coverage.VideosWithFacesToReview));
     }
 
     private static string ProxyRoot(IConfiguration settings) =>

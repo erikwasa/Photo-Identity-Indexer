@@ -11,7 +11,8 @@ public sealed record VideoLibraryItemResponse(
     DateTimeOffset? CaptureAtUtc,
     bool HasPoster,
     bool HasPlayableProxy,
-    IReadOnlyList<VideoStepMarkerResponse>? Markers = null);
+    IReadOnlyList<VideoStepMarkerResponse>? Markers = null,
+    int FacesToReview = 0);
 
 /// <summary>Card marker: step name and state only (no dates, reasons or text).</summary>
 public sealed record VideoStepMarkerResponse(string Step, string State);
@@ -26,4 +27,4 @@ public sealed record VideoLibraryResponse(
 public sealed record VideoLibraryCoverageResponse(
     long TotalVideos, long PlayableVideos, long VideosWithPosters,
     long PlayableWithPosters, long PlayableMissingPosters,
-    long UninspectedOrUnsupported);
+    long UninspectedOrUnsupported, long VideosWithFacesToReview = 0);

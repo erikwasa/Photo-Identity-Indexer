@@ -14,7 +14,8 @@ public sealed record VideoLibraryEntry(
     int? RotationDegrees,
     DateTimeOffset? CaptureAtUtc,
     bool HasPoster,
-    bool HasPlayableProxy);
+    bool HasPlayableProxy,
+    int FacesToReview = 0);
 
 public sealed record VideoLibraryPage(
     IReadOnlyList<VideoLibraryEntry> Items, int Offset, int Limit, bool HasMore);
@@ -22,7 +23,7 @@ public sealed record VideoLibraryPage(
 public sealed record VideoLibraryCoverage(
     long TotalVideos, long PlayableVideos, long VideosWithPosters,
     long PlayableWithPosters, long PlayableMissingPosters,
-    long UninspectedOrUnsupported);
+    long UninspectedOrUnsupported, long VideosWithFacesToReview = 0);
 
 /// <summary>
 /// Explicit video-only read boundary. No photo, search, collection or slideshow
@@ -63,7 +64,8 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
                    COALESCE(CASE WHEN manual_capture.action_kind = 'set'
                                  THEN manual_capture.captured_at_utc
                                  ELSE metadata.capture_at_utc END,
-                            latest.observed_at_utc) AS sort_at
+                            latest.observed_at_utc) AS sort_at,
+                   faces.faces_to_review
             FROM assets asset
             JOIN LATERAL (
                 SELECT revision.id, revision.observed_at_utc
@@ -90,6 +92,26 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
                 ORDER BY poster.generated_at_utc DESC, poster.tool_sha256
                 LIMIT 1
             ) poster ON TRUE
+            -- Faces in the current, complete face batch whose latest human
+            -- decision is missing or was cleared. Same fence as face review.
+            LEFT JOIN LATERAL (
+                SELECT count(*)::int AS faces_to_review
+                FROM video_face_evidence_batches batch
+                JOIN asset_revisions revision ON revision.id = batch.asset_revision_id
+                JOIN sources source ON source.id = asset.source_id
+                JOIN video_face_observations face ON face.batch_id = batch.id
+                WHERE batch.asset_revision_id = latest.id
+                  AND batch.source_sha256 = revision.content_sha256
+                  AND source.kind = 'local-folder'
+                  AND metadata.inspection_status = 'supported'
+                  AND batch.observation_count = (
+                      SELECT count(*) FROM video_face_observations complete
+                      WHERE complete.batch_id = batch.id)
+                  AND COALESCE((
+                      SELECT action.decision FROM video_face_review_actions action
+                      WHERE action.observation_id = face.id
+                      ORDER BY action.id DESC LIMIT 1), 'clear') = 'clear'
+            ) faces ON TRUE
             WHERE asset.media_kind = 'video' AND asset.deleted_at_utc IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM source_copy_exclusions exclusion
@@ -99,10 +121,11 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
 
     public Task<VideoLibraryPage> ListAsync(
         int offset, int limit, CancellationToken token = default) =>
-        ListAsync(offset, limit, playableOnly: false, token);
+        ListAsync(offset, limit, playableOnly: false, token: token);
 
     public async Task<VideoLibraryPage> ListAsync(
-        int offset, int limit, bool playableOnly, CancellationToken token = default)
+        int offset, int limit, bool playableOnly, bool facesToReviewOnly = false,
+        CancellationToken token = default)
     {
         if (offset < 0 || limit is < 1 or > 60)
             throw new ArgumentOutOfRangeException(nameof(limit), "Video library page must be bounded.");
@@ -112,15 +135,17 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
         command.CommandText = $"""
             SELECT id, inspection_status, duration_seconds, coded_width,
                    coded_height, display_rotation_degrees, capture_at_utc,
-                   has_poster, has_playable_proxy
+                   has_poster, has_playable_proxy, faces_to_review
             FROM ({CurrentVideoSql}) AS catalogue
-            WHERE NOT @playable_only OR has_playable_proxy
+            WHERE (NOT @playable_only OR has_playable_proxy)
+              AND (NOT @faces_to_review_only OR faces_to_review > 0)
             ORDER BY sort_at DESC, id DESC
             LIMIT @take OFFSET @skip;
             """;
         command.Parameters.AddWithValue("take", limit + 1);
         command.Parameters.AddWithValue("skip", offset);
         command.Parameters.AddWithValue("playable_only", playableOnly);
+        command.Parameters.AddWithValue("faces_to_review_only", facesToReviewOnly);
         List<VideoLibraryEntry> rows = [];
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
         while (await reader.ReadAsync(token))
@@ -133,7 +158,7 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
                 reader.IsDBNull(4) ? null : reader.GetInt32(4),
                 reader.IsDBNull(5) ? null : reader.GetInt32(5),
                 reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6),
-                reader.GetBoolean(7), reader.GetBoolean(8)));
+                reader.GetBoolean(7), reader.GetBoolean(8), reader.GetInt32(9)));
         }
         return new VideoLibraryPage(rows.Take(limit).ToArray(), offset, limit,
             rows.Count > limit);
@@ -156,7 +181,8 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
                    COUNT(*) FILTER (WHERE has_poster),
                    COUNT(*) FILTER (WHERE has_playable_proxy AND has_poster),
                    COUNT(*) FILTER (WHERE has_playable_proxy AND NOT has_poster),
-                   COUNT(*) FILTER (WHERE inspection_status IS DISTINCT FROM 'supported')
+                   COUNT(*) FILTER (WHERE inspection_status IS DISTINCT FROM 'supported'),
+                   COUNT(*) FILTER (WHERE faces_to_review > 0)
             FROM ({CurrentVideoSql}) AS catalogue;
             """;
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
@@ -164,7 +190,8 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
             throw new InvalidDataException("Video coverage query returned no aggregate.");
         return new VideoLibraryCoverage(
             reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2),
-            reader.GetInt64(3), reader.GetInt64(4), reader.GetInt64(5));
+            reader.GetInt64(3), reader.GetInt64(4), reader.GetInt64(5),
+            reader.GetInt64(6));
     }
 
     /// <summary>Bounded, database-only candidates; authorization and file
