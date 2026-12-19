@@ -1,5 +1,6 @@
 @page "/archive"
 @implements IAsyncDisposable
+@using System.Globalization
 @inject HttpClient Http
 @inject NavigationManager Navigation
 
@@ -8,8 +9,8 @@
 <section class="hero archive-hero">
     <div>
         <p class="eyebrow">Permanent archive</p>
-        <h1>Archive coverage</h1>
-        <p>Add recursive folders under one stable source root, synchronize lightweight OneDrive observations, verify changed or first-time online-only sources under the bounded storage policy, and analyze exact immutable revisions with the governed CenterFace/SFace profile.</p>
+        <h1>Archive progress</h1>
+        <p>See how far the photo archive has come and start or pause processing. Choose which folders to include in Settings.</p>
     </div>
     <button class="button secondary" disabled="@Busy" @onclick="RefreshAsync">Refresh</button>
 </section>
@@ -34,101 +35,15 @@
         <p>Loading archive status…</p>
     </section>
 }
+else if (!Status.Configured)
+{
+    <div class="notice archive-not-configured" role="status">
+        The archive is not set up yet. Choose the archive root and folders in
+        <a href="settings">Settings → Archive coverage</a>.
+    </div>
+}
 else
 {
-    <section class="archive-configuration" aria-labelledby="archive-configuration-heading">
-        <div class="section-heading">
-            <div>
-                <p class="eyebrow">Coverage</p>
-                <h2 id="archive-configuration-heading">@(Status.Configured ? Status.RootName ?? "Configured archive" : "Configure archive")</h2>
-            </div>
-            @if (Status.Configured)
-            {
-                <button class="button secondary" disabled="@(Busy || HasActiveArchiveWork(Status.Advancement))" @onclick="SyncAsync">
-                    @(IsStandaloneSyncActive(Status.Advancement) ? "Syncing included folders…" : "Sync included folders")
-                </button>
-            }
-        </div>
-
-        <div class="archive-form-grid">
-            @if (!Status.Configured)
-            {
-                <div>
-                    <label class="field-label" for="archive-root">Permanent archive root</label>
-                    <input id="archive-root" @bind="RootPath" disabled="@(Busy || HasActiveArchiveWork(Status.Advancement))" placeholder="C:\…\Kamerabilder" />
-                    <p class="field-help">This root becomes the permanent source identity for this catalogue.</p>
-                </div>
-            }
-            <div>
-                <label class="field-label" for="archive-folder">Folder to include</label>
-                <input id="archive-folder" @bind="RelativeFolder" disabled="@(Busy || HasActiveArchiveWork(Status.Advancement))" placeholder="1970/01" />
-                <p class="field-help">Use a root-relative folder. A parent such as <code>1970</code> automatically subsumes included month folders.</p>
-            </div>
-            <div class="archive-form-action">
-                <button class="button primary" disabled="@(Busy || HasActiveArchiveWork(Status.Advancement) || string.IsNullOrWhiteSpace(RelativeFolder) || (!Status.Configured && string.IsNullOrWhiteSpace(RootPath)))" @onclick="IncludeAsync">
-                    Add folder
-                </button>
-            </div>
-        </div>
-
-        @if (Status.IncludedFolders.Count > 0)
-        {
-            <div class="coverage-chips" aria-label="Included archive folders">
-                @foreach (string folder in Status.IncludedFolders)
-                {
-                    <span class="coverage-chip">@(string.IsNullOrEmpty(folder) ? "." : folder)</span>
-                }
-            </div>
-        }
-    </section>
-
-    <section class="archive-summary" aria-label="Archive availability summary">
-        <article>
-            <span>Current images</span>
-            <strong>@Status.Totals.CurrentImages</strong>
-        </article>
-        <article>
-            <span>Local</span>
-            <strong>@Status.Totals.LocalImages</strong>
-        </article>
-        <article class="@(Status.Totals.OnlineOnlyImages > 0 ? "attention" : null)">
-            <span>Online-only</span>
-            <strong>@Status.Totals.OnlineOnlyImages</strong>
-        </article>
-        <article class="@(Status.Totals.DownloadingImages > 0 ? "attention" : null)">
-            <span>Downloading</span>
-            <strong>@Status.Totals.DownloadingImages</strong>
-        </article>
-        <article class="@(Status.Totals.AvailabilityErrorImages + Status.Totals.UnavailableImages > 0 ? "attention" : null)">
-            <span>Availability issues</span>
-            <strong>@(Status.Totals.AvailabilityErrorImages + Status.Totals.UnavailableImages)</strong>
-        </article>
-        <article>
-            <span>Analyzed</span>
-            <strong>@AnalysisCount(Status.Totals.AnalysedImages)</strong>
-        </article>
-        <article>
-            <span>Pending</span>
-            <strong>@AnalysisCount(Status.Totals.PendingImages)</strong>
-        </article>
-        <article class="@(Status.Totals.NeedsSourceVerificationImages > 0 ? "attention" : null)">
-            <span>Needs verification</span>
-            <strong>@Status.Totals.NeedsSourceVerificationImages</strong>
-        </article>
-        <article class="@(Status.Totals.UnverifiedSourceImages > 0 ? "attention" : null)">
-            <span>First verification</span>
-            <strong>@Status.Totals.UnverifiedSourceImages</strong>
-        </article>
-        <article class="@(Status.Totals.FailedImages > 0 ? "attention" : null)">
-            <span>Failed</span>
-            <strong>@AnalysisCount(Status.Totals.FailedImages)</strong>
-        </article>
-        <article>
-            <span>Missing</span>
-            <strong>@Status.Totals.MissingImages</strong>
-        </article>
-    </section>
-
     @if (Status.Totals.OnlineOnlyImages + Status.Totals.DownloadingImages > 0)
     {
         <div class="notice warning">
@@ -143,20 +58,22 @@ else
                 <h2 id="archive-analysis-heading">Archive advancement</h2>
                 <p>Start once and leave it running. The server waits for OneDrive transitions and continues until the selected coverage is complete, paused or blocked.</p>
             </div>
-            @if (Status.Advancement?.IsRunning == true)
-            {
-                <button class="button secondary" disabled="@Busy" @onclick="PauseAdvancementAsync">Pause archive</button>
-            }
-            else
-            {
-                <button class="button primary" disabled="@(Busy || HasActiveArchiveWork(Status.Advancement) || !Status.Configured || !Status.AnalysisReady)" @onclick="AnalyzePendingAsync">Advance archive</button>
-            }
+            <div class="archive-actions">
+                <button class="button secondary" disabled="@(Busy || HasActiveArchiveWork(Status.Advancement))" @onclick="SyncAsync">
+                    @(IsStandaloneSyncActive(Status.Advancement) ? "Syncing included folders…" : "Sync included folders")
+                </button>
+                @if (Status.Advancement?.IsRunning == true)
+                {
+                    <button class="button secondary" disabled="@Busy" @onclick="PauseAdvancementAsync">Pause archive</button>
+                }
+                else
+                {
+                    <button class="button primary" disabled="@(Busy || HasActiveArchiveWork(Status.Advancement) || !Status.AnalysisReady)" @onclick="AnalyzePendingAsync">Advance archive</button>
+                }
+            </div>
         </div>
 
         <dl class="profile-details">
-            <div><dt>Detector</dt><dd>@Status.DetectorModelId · confidence @Status.DetectorConfidence</dd></div>
-            <div><dt>Embedder</dt><dd>@Status.EmbedderModelId</dd></div>
-            <div><dt>Profile</dt><dd><code>@(Status.ProfileHash is null ? "unavailable" : HashPrefix(Status.ProfileHash))</code></dd></div>
             <div><dt>Archive advancement</dt><dd>@AdvancementLabel(Status.Advancement)</dd></div>
             <div><dt>Last progress</dt><dd>@AdvancementProgressLabel(Status.Advancement)</dd></div>
         </dl>
@@ -192,36 +109,20 @@ else
                 </div>
             </div>
         }
-        else if (Status.LatestRun is ArchiveRunStatusResponse run)
-        {
-            <div class="run-progress">
-                <div>
-                    <span>Latest analysis batch</span>
-                    <code>@run.RunId</code>
-                </div>
-                <div>
-                    <span>Batch status</span>
-                    <strong>@run.Status</strong>
-                </div>
-                <div>
-                    <span>Batch jobs</span>
-                    <strong>@(run.SucceededJobs + run.FailedJobs + run.CancelledJobs) / @run.TotalJobs</strong>
-                </div>
-                <div>
-                    <span>Queued in batch</span>
-                    <strong>@run.QueuedJobs</strong>
-                </div>
-            </div>
-        }
     </section>
 
-    <section class="archive-folders" aria-labelledby="archive-folders-heading">
-        <div class="section-heading">
-            <div>
-                <p class="eyebrow">Included coverage</p>
-                <h2 id="archive-folders-heading">Folder status</h2>
-            </div>
-        </div>
+    <details class="archive-folders">
+        <summary>
+            <span class="eyebrow">Included coverage</span>
+            <h2 id="archive-folders-heading">Folder status</h2>
+            <span class="archive-folder-summary">@ArchiveStatusSummary.Format(Status.Totals, Status.AnalysisReady, CultureInfo.CurrentCulture)</span>
+        </summary>
+
+        <dl class="profile-details">
+            <div><dt>Detector</dt><dd>@Status.DetectorModelId · confidence @Status.DetectorConfidence</dd></div>
+            <div><dt>Embedder</dt><dd>@Status.EmbedderModelId</dd></div>
+            <div><dt>Profile</dt><dd><code>@(Status.ProfileHash is null ? "unavailable" : HashPrefix(Status.ProfileHash))</code></dd></div>
+        </dl>
 
         @if (Status.Folders.Count == 0)
         {
@@ -269,7 +170,7 @@ else
                 </table>
             </div>
         }
-    </section>
+    </details>
 
     <section class="archive-items" aria-labelledby="archive-items-heading">
         <div class="section-heading">
@@ -407,8 +308,6 @@ else
 
     private ArchiveStatusResponse? Status { get; set; }
     private ArchiveItemPageResponse? ItemPage { get; set; }
-    private string RootPath { get; set; } = string.Empty;
-    private string RelativeFolder { get; set; } = string.Empty;
     private string ItemFolder { get; set; } = string.Empty;
     private string ItemAvailability { get; set; } = "all";
     private string ItemVerification { get; set; } = "all";
@@ -498,35 +397,6 @@ else
         finally
         {
             ItemLoading = false;
-        }
-    }
-
-    private async Task IncludeAsync()
-    {
-        Busy = true;
-        Error = null;
-        Message = null;
-        try
-        {
-            using HttpResponseMessage response = await Http.PostAsJsonAsync(
-                "api/archive/include",
-                new ArchiveIncludeRequest(Status?.Configured == true ? null : RootPath, RelativeFolder));
-            Status = await ReadResponseAsync<ArchiveStatusResponse>(response);
-            Message = $"Included '{RelativeFolder}'.";
-            RelativeFolder = string.Empty;
-            ItemOffset = 0;
-            if (!UpdateArchiveUrl())
-            {
-                await LoadItemsAsync();
-            }
-        }
-        catch (Exception exception)
-        {
-            Error = exception.Message;
-        }
-        finally
-        {
-            Busy = false;
         }
     }
 

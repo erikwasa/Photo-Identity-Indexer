@@ -5,8 +5,7 @@
         <div>
             <p class="eyebrow">Photo-first archive</p>
             <h2 id="video-processing-settings-heading">Video processing</h2>
-            <p>Run eligible videos after the photo archive has no pending work.
-               The usual Advance archive and Pause archive buttons control the session.</p>
+            <p>Videos run after all photo work is done. Advance archive and Pause archive control them.</p>
         </div>
     </div>
 
@@ -26,12 +25,8 @@
                     <h3 id="video-queue-heading">Video queue and status</h3>
                     <p class="field-help">Latest Archive video step: <code>@Status.LastResult</code></p>
                     <p class="field-help">Last substantive video outcome (since app start): <code>@Status.LastActivityResult</code></p>
-                    <p class="field-help">
-                        <code>no-eligible-video</code> means this particular scan had no
-                        eligible video left; it does not undo a previously published
-                        proxy. A first-time online-only inspection requires its
-                        separate opt-in and may precede a proxy publication.
-                    </p>
+                    <p class="field-help"><code>no-eligible-video</code> means this scan found no video left to run;
+                        earlier playable versions are kept. Online-only videos need their own setting.</p>
                     <p class="field-help">Latest automatic poster result: <code>@Status.LastPosterResult</code>
                         (not-run means no automatic poster was attempted since app start).</p>
                 </div>
@@ -106,8 +101,7 @@
                                @bind="Enabled" disabled="@Saving" />
                         Process videos
                     </label>
-                    <p>Off by default. When on, eligible videos run one at a time
-                       after photo processing. No parallel video jobs.</p>
+                    <p>Off by default. When on, videos run one at a time after photo processing.</p>
                 </div>
                 <div>
                     <label class="field-label video-settings-check-row" for="video-processing-online">
@@ -115,9 +109,8 @@
                                @bind="IncludeOnlineOnly" disabled="@(Saving || !Enabled)" />
                         Include online-only videos
                     </label>
-                    <p>Off by default. Allows bounded OneDrive downloads for video
-                       processing and requests online-only again afterwards.
-                       Videos already stored locally are left as they were.</p>
+                    <p>Off by default. Downloads online-only videos one at a time and makes them online-only again
+                       afterwards. Videos already stored locally are left as they were.</p>
                 </div>
             </div>
             <fieldset class="review-filter-panel">
@@ -128,15 +121,8 @@
                            disabled="@Saving" />
                     Stop each Archive advance after one video step
                 </label>
-                <p class="field-help">
-                    Optional. After the normal photo-first processing completes,
-                    a video step may inspect one new video or attempt one queued
-                    proxy. This setting ends that Archive advance after its
-                    first such step instead of continuing through the remaining
-                    videos. It does not change video eligibility, start a run,
-                    recall online-only files, or delete old proxies. Leave it
-                    enabled during a small acceptance test.
-                </p>
+                <p class="field-help">Each Archive advance stops after one video (inspection or playable version)
+                    instead of running all of them. Useful for a small test; changes nothing else.</p>
             </fieldset>
             <fieldset class="review-filter-panel">
                 <legend class="field-label">Video posters</legend>
@@ -145,15 +131,8 @@
                            @bind="AutomaticPostersForNewProxies" disabled="@Saving" />
                     Automatically create a poster for newly processed videos
                 </label>
-                <p class="field-help">
-                    Off by default. When enabled, a successfully published playable
-                    video proxy gets one verified, bounded JPEG poster during that
-                    same operator-started Archive advance. It uses the retained proxy,
-                    not the original video. Poster failure does not invalidate the
-                    playable video. This does not backfill older videos, hydrate
-                    online-only originals or process anything when you browse the
-                    gallery. Changes take effect after Save and the next Archive run.
-                </p>
+                <p class="field-help">Off by default. Each new playable video gets a poster made from the playable version,
+                    not the original video. This does not backfill older videos or run while you browse.</p>
             </fieldset>
             <fieldset class="review-filter-panel">
                 <legend class="field-label">Video camera metadata</legend>
@@ -162,20 +141,12 @@
                            @bind="ExtractSamsungMetadata" disabled="@Saving" />
                     Extract Samsung camera metadata when FFprobe does not provide it
                 </label>
-                <p class="field-help">
-                    Off by default. During an approved Archive video inspection,
-                    use the separately pinned ExifTool only if FFprobe left
-                    the camera make or model unknown. Preserve existing camera
-                    values and keep Samsung provenance separate from FFprobe.
-                    No additional downloads, bulk rescans, or processing when
-                    merely browsing videos. Older videos still require a
-                    deliberately selected metadata refresh.
-                </p>
+                <p class="field-help">Off by default. Uses ExifTool during video inspection when FFprobe left camera make or model
+                    unknown; existing values are kept. No additional downloads, bulk rescans, or processing when browsing.</p>
                 @if (!Status.SamsungMetadataToolConfigured)
                 {
-                    <p class="field-help">Set ExifToolPath and ExifToolSha256
-                        in the private launcher configuration before enabling.
-                        Save verifies the physical executable and its SHA-256.</p>
+                    <p class="field-help">Set ExifToolPath and ExifToolSha256 in the private launcher configuration first.
+                        Save checks the executable and its SHA-256.</p>
                 }
             </fieldset>
             <fieldset class="review-filter-panel">
@@ -188,23 +159,8 @@
                     <option value="standard-720p">Standard 720p — current default</option>
                     <option value="compact-540p">Compact 540p — smaller picture / lower bitrate</option>
                 </select>
-                <p class="field-help">
-                    Standard 720p offers higher resolution and quality.
-                    Compact 540p produces smaller proxy files. Both choices
-                    accept all approved input formats, including independently
-                    verified full-range Rec.709. The worker selects the
-                    source-appropriate conversion automatically. Unsupported
-                    HDR and unknown colour remain excluded.
-                    With online-only processing enabled, a previously
-                    uninspected MOV/MP4 source can be hydrated for bounded
-                    first inspection under the same managed storage policy.
-                    Online-only processing requires its separate opt-in;
-                    one-video-step mode is optional for either quality.
-                    Choosing an output quality does not read videos, start jobs
-                    or replace existing proxies. A later Archive advance may
-                    create a distinct durable job. Pause the Archive before
-                    changing an active processing profile.
-                </p>
+                <p class="field-help">720p gives better quality; 540p gives smaller files. Both accept the same videos (HDR and unknown colour
+                    are skipped). Changing it starts nothing and keeps existing proxies; pause the Archive before changing it.</p>
             </fieldset>
             <fieldset class="review-filter-panel">
                 <legend class="field-label">Manual proxy retention</legend>
@@ -217,12 +173,8 @@
                     <option value="168">7 days</option>
                     <option value="720">30 days</option>
                 </select>
-                <p class="field-help">
-                    This applies only when you explicitly preview and confirm
-                    proxy cleanup after stopping video processing. Invalid
-                    or excluded registered copies may be removed earlier
-                    for privacy and integrity. Nothing is deleted on Save.
-                </p>
+                <p class="field-help">Used only when you preview and confirm proxy cleanup below. Invalid or excluded copies
+                    may be removed earlier. Nothing is deleted on Save.</p>
             </fieldset>
             <fieldset class="review-filter-panel">
                 <legend class="field-label">Local video proxy storage</legend>
@@ -231,12 +183,8 @@
                            @bind="OverrideProxyLimits" disabled="@Saving" />
                     Override launcher proxy limits
                 </label>
-                <p class="field-help">
-                    Optional. When unchecked, the application uses its existing
-                    launcher configuration, if any. Quotas affect newly published
-                    video proxies only; they do not delete existing proxies,
-                    measure temporary files, or change original photos/videos.
-                </p>
+                <p class="field-help">Optional. Unchecked uses the launcher configuration. Limits apply to new proxies only;
+                    existing proxies and originals are not touched.</p>
                 <div class="review-filter-grid">
                     <div>
                         <label class="field-label" for="video-processing-cache-mib">
@@ -259,45 +207,29 @@
                                required="@OverrideProxyLimits" />
                     </div>
                 </div>
-                <p class="field-help">
-                    These limits take effect for the next video attempt.
-                    If the configured space is unavailable, publication is
-                    rejected; automatic eviction is not enabled. Pause the
-                    Archive run before changing the limits.
-                </p>
+                <p class="field-help">Applies from the next video. If space runs out, the proxy is not published (nothing is evicted).
+                    Pause the Archive before changing the limits.</p>
             </fieldset>
             <p class="field-help video-settings-save-hint">Use the Save button above to apply your changes.</p>
-            <p class="field-help">
-                Changes take effect after Save. Use Advance archive
-                to start processing; use Pause archive to interrupt it.
-                An interrupted video restarts from scratch when retried.
-            </p>
+            <p class="field-help">Changes take effect after Save. Advance archive starts processing and Pause archive stops it;
+                an interrupted video starts over when retried.</p>
         </form>
 
         @if (!Status.ToolsConfigured)
         {
             <div class="notice warning">
-                Video execution is not configured. Add approved FFmpeg/FFprobe
-                executable paths and SHA-256 hashes in application configuration.
-                No video runs until those tools are configured.
+                Video processing is not set up: add the FFmpeg/FFprobe paths and SHA-256 hashes to the
+                application configuration. No video runs until then.
             </div>
         }
 
         <details class="video-settings-maintenance">
             <summary id="video-retention-heading">Advanced storage maintenance — proxy cleanup</summary>
             <div class="video-settings-maintenance-content">
-                <p class="field-help">Optional storage recovery, not part of normal playback.
-                    Previewing never deletes files; removal requires another explicit confirmation.
-                    Leave this closed unless you intend to reclaim registered proxy storage.</p>
-            <p class="field-help">
-                Only app-generated, registered video proxy copies are eligible.
-                The review checks up to 8 registered entries using their
-                stored SHA-256 hashes. Copies younger than the selected
-                retention period (@RetentionAgeHours hours) are protected unless
-                they are already invalid. Originals are
-                never deleted. The video lane must be fully disabled and
-                paused, with no running jobs. Cleanup never runs automatically.
-            </p>
+                <p class="field-help">Optional, to free proxy storage. Previewing never deletes files; removal needs a second confirmation.
+                    Turn video processing off and pause the Archive first.</p>
+            <p class="field-help">Checks up to 8 app-made proxies against their SHA-256. Valid copies younger than @RetentionAgeHours hours
+                are kept. Originals are never deleted, and cleanup never runs automatically.</p>
             <button class="button secondary" type="button"
                     disabled="@(Saving || Enabled || Status.Enabled || Status.Processing)"
                     @onclick="PreviewRetentionAsync">

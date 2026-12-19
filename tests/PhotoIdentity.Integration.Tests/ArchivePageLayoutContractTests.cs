@@ -1,0 +1,126 @@
+using System.Globalization;
+using PhotoIdentity.Web;
+using Xunit;
+
+namespace PhotoIdentity_Integration_Tests;
+
+/// <summary>
+/// Source-level contract for the simplified Archive page (#1030). Coverage is
+/// edited only in Settings; the Archive page shows progress.
+/// </summary>
+public sealed class ArchivePageLayoutContractTests
+{
+    [Fact]
+    public void Archive_page_has_no_coverage_form_tiles_or_batch_details()
+    {
+        string page = Page();
+
+        foreach (string removed in new[]
+        {
+            "Folder to include", "Permanent archive root", "Add folder",
+            "coverage-chip", "api/archive/include", "IncludeAsync",
+            "archive-summary", "Current images", "Latest analysis batch", "run.RunId",
+            "CenterFace", "governed",
+        })
+        {
+            Assert.DoesNotContain(removed, page, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Unconfigured_archive_links_to_settings_instead_of_a_form()
+    {
+        string page = Page();
+        Assert.Contains("else if (!Status.Configured)", page, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"settings\">Settings → Archive coverage</a>", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("<input", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Folder_status_is_collapsed_by_default_with_summary_and_profile_inside()
+    {
+        string page = Page();
+        int details = page.IndexOf("<details class=\"archive-folders\">", StringComparison.Ordinal);
+        int summary = page.IndexOf("ArchiveStatusSummary.Format(", StringComparison.Ordinal);
+        int summaryEnd = page.IndexOf("</summary>", StringComparison.Ordinal);
+        int detector = page.IndexOf("<dt>Detector</dt>", StringComparison.Ordinal);
+        int table = page.IndexOf("<th>Folder</th>", StringComparison.Ordinal);
+        int close = page.IndexOf("</details>", StringComparison.Ordinal);
+
+        Assert.True(details > 0, "Folder status must be a <details> section.");
+        Assert.DoesNotContain("<details class=\"archive-folders\" open", page, StringComparison.Ordinal);
+        Assert.True(summary > details && summary < summaryEnd, "Summary line belongs in the header.");
+        Assert.True(detector > summaryEnd && detector < close, "Profile details belong inside Folder status.");
+        Assert.True(table > summaryEnd && table < close, "Per-folder table shows only when expanded.");
+        Assert.Contains("<dt>Profile</dt>", page[details..close], StringComparison.Ordinal);
+        Assert.Contains("<dt>Embedder</dt>", page[details..close], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Sync_advance_and_pause_stay_together_and_polling_is_unchanged()
+    {
+        string page = Page();
+        int actions = page.IndexOf("class=\"archive-actions\"", StringComparison.Ordinal);
+        int actionsEnd = page.IndexOf("<dl class=\"profile-details\">", actions, StringComparison.Ordinal);
+        string strip = page[actions..actionsEnd];
+
+        Assert.Contains("Sync included folders", strip, StringComparison.Ordinal);
+        Assert.Contains("Advance archive", strip, StringComparison.Ordinal);
+        Assert.Contains("Pause archive", strip, StringComparison.Ordinal);
+        Assert.Contains("ArchiveProgressPoller.RunAsync(", page, StringComparison.Ordinal);
+        Assert.Contains("Analysis coverage", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_lists_non_zero_parts_and_combines_attention_states()
+    {
+        ArchiveFolderStatusResponse totals = Totals(
+            current: 1234, onlineOnly: 12, unavailable: 1, availabilityError: 0,
+            analysed: 1100, pending: 80, failed: 1, needsVerification: 1, unverified: 0);
+
+        Assert.Equal(
+            "1,234 photos · 1,100 analyzed · 80 pending · 12 online-only · 3 need attention",
+            ArchiveStatusSummary.Format(totals, analysisReady: true, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Summary_leaves_out_zero_parts_and_analysis_counts_when_not_ready()
+    {
+        ArchiveFolderStatusResponse totals = Totals(
+            current: 1, onlineOnly: 0, unavailable: 0, availabilityError: 0,
+            analysed: 1, pending: 0, failed: 0, needsVerification: 0, unverified: 0);
+
+        Assert.Equal("1 photo · 1 analyzed",
+            ArchiveStatusSummary.Format(totals, analysisReady: true, CultureInfo.InvariantCulture));
+        Assert.Equal("1 photo",
+            ArchiveStatusSummary.Format(totals, analysisReady: false, CultureInfo.InvariantCulture));
+
+        ArchiveFolderStatusResponse attention = totals with { UnverifiedSourceImages = 1 };
+        Assert.Equal("1 photo · 1 analyzed · 1 needs attention",
+            ArchiveStatusSummary.Format(attention, analysisReady: true, CultureInfo.InvariantCulture));
+    }
+
+    private static ArchiveFolderStatusResponse Totals(
+        int current, int onlineOnly, int unavailable, int availabilityError,
+        int analysed, int pending, int failed, int needsVerification, int unverified) =>
+        new(string.Empty, current, current - onlineOnly, onlineOnly, 0, unavailable,
+            availabilityError, analysed, pending, failed, needsVerification, unverified, 0);
+
+    private static string Page() =>
+        File.ReadAllText(Path.Combine(ResolveRepositoryRoot(),
+            "src", "PhotoIdentity.Web", "Pages", "Archive.razor"));
+
+    private static string ResolveRepositoryRoot()
+    {
+        foreach (string location in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            DirectoryInfo? dir = new(Path.GetFullPath(location));
+            for (int depth = 0; dir is not null && depth < 12; depth++, dir = dir.Parent)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "PhotoIdentity.slnx")))
+                    return dir.FullName;
+            }
+        }
+        throw new DirectoryNotFoundException("Photo Identity repository root missing.");
+    }
+}
