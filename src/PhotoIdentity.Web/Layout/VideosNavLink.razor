@@ -1,0 +1,14 @@
+@* Primary "Videos" link; rendered only when the server's video library is on. *@
+@if (Enabled)
+{
+    bool active = AppSurfaceNavigation.IsActive(CurrentPath, AppSurfaceNavigation.VideoSections);
+    <a class="@(active ? "primary-link active" : "primary-link")" href="/videos"
+       aria-current="@(active ? "page" : null)">Videos</a>
+}
+
+@code {
+    [Parameter] public bool Enabled { get; set; }
+
+    /// <summary>Base-relative current path, e.g. "videos/abc/faces".</summary>
+    [Parameter] public string CurrentPath { get; set; } = string.Empty;
+}

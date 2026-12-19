@@ -1,4 +1,7 @@
 @inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject HttpClient Http
 
 <div class="app-shell">
     <header class="topbar">
@@ -11,12 +14,13 @@
         </a>
 
         <nav class="primary-nav" aria-label="Primary navigation">
-            <a class="primary-link" href="/">Review</a>
-            <a class="primary-link" href="/search">Search</a>
-            <a class="primary-link" href="/smart-collections">Smart collections</a>
-            <a class="primary-link" href="/slideshow-collections">Manage collections</a>
-            <a class="primary-link" href="@AppSurfaceNavigation.SlideshowsPath">Slideshows</a>
-            <a class="primary-link" href="/settings">Settings</a>
+            <a class="@LinkClass("")" aria-current="@Current("")" href="/">Review</a>
+            <a class="@LinkClass("search")" aria-current="@Current("search")" href="/search">Search</a>
+            <VideosNavLink Enabled="VideoLibraryEnabled" CurrentPath="CurrentPath" />
+            <a class="@LinkClass("smart-collections")" aria-current="@Current("smart-collections")" href="/smart-collections">Smart collections</a>
+            <a class="@LinkClass("slideshow-collections")" aria-current="@Current("slideshow-collections")" href="/slideshow-collections">Manage collections</a>
+            <a class="@LinkClass("slideshows")" aria-current="@Current("slideshows")" href="@AppSurfaceNavigation.SlideshowsPath">Slideshows</a>
+            <a class="@LinkClass("settings")" aria-current="@Current("settings")" href="/settings">Settings</a>
 
             <details class="advanced-menu">
                 <summary class="primary-link">Advanced</summary>
@@ -31,8 +35,6 @@
                         <strong>Archive operations</strong>
                         <a href="/archive/lifecycle">Lifecycle</a>
                         <a href="/quality-suggestions">Quality suggestions</a>
-                        <a href="/videos">Videos (opt-in)</a>
-                        <a href="/video-search">Video search (opt-in)</a>
                     </div>
                     <div class="advanced-menu-section">
                         <strong>Detector engineering</strong>
@@ -66,3 +68,35 @@
         Review data stays in the configured local catalogue. Browser responses omit source roots and crop storage paths.
     </footer>
 </div>
+
+@code {
+    private bool VideoLibraryEnabled { get; set; }
+    private string CurrentPath => Navigation.ToBaseRelativePath(Navigation.Uri);
+
+    private string LinkClass(string section) =>
+        AppSurfaceNavigation.IsActive(CurrentPath, section) ? "primary-link active" : "primary-link";
+
+    private string? Current(string section) =>
+        AppSurfaceNavigation.IsActive(CurrentPath, section) ? "page" : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        try
+        {
+            // Same probe as Video search: the list API is 404 unless
+            // PhotoIdentity:VideoLibraryEnabled is true on the server.
+            using HttpResponseMessage response = await Http.GetAsync("/api/videos?offset=0&limit=1");
+            VideoLibraryEnabled = response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            VideoLibraryEnabled = false;
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}
