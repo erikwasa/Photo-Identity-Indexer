@@ -22,6 +22,10 @@
 {
     <div class="notice" role="status">@Message</div>
 }
+@if (PollingReconnecting)
+{
+    <div class="notice" role="status">Reconnecting to update progress… The archive work continues on the server.</div>
+}
 
 @if (Loading || Status is null)
 {
@@ -417,6 +421,7 @@ else
     private bool Busy { get; set; }
     private bool Initialized { get; set; }
     private CancellationTokenSource? AdvancementPolling { get; set; }
+    private bool PollingReconnecting { get; set; }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -607,40 +612,56 @@ else
     {
         try
         {
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
-                Status = await Http.GetFromJsonAsync<ArchiveStatusResponse>("api/archive/status", cancellationToken);
-                await InvokeAsync(StateHasChanged);
-
-                if (!HasActiveArchiveWork(Status?.Advancement))
+            Exception? failure = await ArchiveProgressPoller.RunAsync(
+                token => Http.GetFromJsonAsync<ArchiveStatusResponse>("api/archive/status", token),
+                OnPolledStatusAsync,
+                async _ =>
                 {
-                    if (Status?.Configured == true)
-                    {
-                        await LoadItemsAsync();
-                    }
-                    if (string.Equals(Status?.Advancement?.State, "sync-complete", StringComparison.Ordinal))
-                    {
-                        Message = "Archive synchronization completed.";
-                    }
+                    PollingReconnecting = true;
                     await InvokeAsync(StateHasChanged);
-                    return;
-                }
+                },
+                ArchiveProgressPoller.Interval,
+                ArchiveProgressPoller.RequestTimeout,
+                cancellationToken);
+            if (failure is not null)
+            {
+                PollingReconnecting = false;
+                Error = $"Archive progress polling stopped after {ArchiveProgressPoller.MaxConsecutiveFailures} failed attempts in a row: {failure.Message}";
+                await InvokeAsync(StateHasChanged);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch (Exception exception)
-        {
-            Error = $"Archive progress polling stopped: {exception.Message}";
-            await InvokeAsync(StateHasChanged);
-        }
         finally
         {
+            PollingReconnecting = false;
             AdvancementPolling?.Dispose();
             AdvancementPolling = null;
         }
+    }
+
+    private async Task<bool> OnPolledStatusAsync(ArchiveStatusResponse? status)
+    {
+        Status = status;
+        PollingReconnecting = false;
+        await InvokeAsync(StateHasChanged);
+
+        if (HasActiveArchiveWork(Status?.Advancement))
+        {
+            return true;
+        }
+
+        if (Status?.Configured == true)
+        {
+            await LoadItemsAsync();
+        }
+        if (string.Equals(Status?.Advancement?.State, "sync-complete", StringComparison.Ordinal))
+        {
+            Message = "Archive synchronization completed.";
+        }
+        await InvokeAsync(StateHasChanged);
+        return false;
     }
 
     private void StopAdvancementPolling() => AdvancementPolling?.Cancel();
