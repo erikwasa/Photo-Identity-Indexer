@@ -2,7 +2,6 @@ using Npgsql;
 using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
-using PhotoIdentity.Recognition.Onnx.Models;
 using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Worker;
@@ -27,21 +26,32 @@ public sealed partial class VideoArchiveProcessingService
         MaximumExtractedFrames: VideoFaceEvidenceLeaseIdentity.MaximumFrames,
         MaximumJobSeconds: 30 * 60);
 
-    /// <returns>A fixed result code, or null when no video needs faces.</returns>
+    private string? _facesBlocked;
+
+    /// <returns>A fixed result code, or null when no video needs faces.
+    /// A <see cref="VideoFaceReadiness"/> blocked code means a video waits
+    /// but the models or the analysis configuration are missing.</returns>
     private async Task<string?> TryProcessNextFacesAsync(
         ArchiveCoverageState coverage, string ffmpeg, string ffmpegHash,
         CancellationToken token)
     {
-        if (!operatorConfiguration.TryResolveAnalysisConfiguration(
-                out ArchiveAnalysisConfiguration? models, out _) || models is null)
-            return null;
-        string manifests = Path.Combine(models.RepositoryRoot, "models", "manifests");
-        if (!await FaceModelsInstalledAsync(manifests, models.ModelDirectory, token))
-            return null;
-
         VideoArchiveCandidate? video = await FindNextFaceCandidateAsync(
             coverage, ffmpegHash, token);
         if (video is null) return null;
+
+        bool configured = operatorConfiguration.TryResolveAnalysisConfiguration(
+            out ArchiveAnalysisConfiguration? models, out _) && models is not null;
+        string manifests = configured
+            ? Path.Combine(models!.RepositoryRoot, "models", "manifests") : "";
+        bool installed = configured && await VideoFaceReadiness.ModelsInstalledAsync(
+            manifests, models!.ModelDirectory, token);
+        string? blocked = VideoFaceReadiness.BlockedCode(
+            faceWorkWaiting: true, configured, installed);
+        string? previous = Interlocked.Exchange(ref _facesBlocked, blocked);
+        if (VideoFaceReadiness.ShouldWarn(previous, blocked))
+            logger.LogWarning(
+                "Video faces cannot run: {Code}. See Settings > Video processing.", blocked);
+        if (blocked is not null) return blocked;
 
         int frames = VideoFaceEvidenceLeaseIdentity.FrameTimestamps(
             video.DurationMilliseconds).Count;
@@ -61,7 +71,7 @@ public sealed partial class VideoArchiveProcessingService
         string scratch = PrepareFaceScratch();
         var producer = new VideoFaceNativeEvidenceProducer(database,
             new VideoFaceNativeProducerOptions(
-                scratch, ffmpeg, ffmpegHash, manifests, models.ModelDirectory));
+                scratch, ffmpeg, ffmpegHash, manifests, models!.ModelDirectory));
         VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
             .RunOneAsync(FaceJobBudget,
                 new VideoFaceEvidenceWorkerAdapter(database, producer),
@@ -70,32 +80,6 @@ public sealed partial class VideoArchiveProcessingService
             Volatile.Write(ref _lastAttemptFailure,
                 VideoAttemptFailureDiagnostics.Sanitize(result.Failure));
         return result.Published ? "video-faces-published" : "video-faces-" + result.ReasonCode;
-    }
-
-    /// <summary>Faces are skipped quietly until the YuNet and SFace files are installed.</summary>
-    private static async Task<bool> FaceModelsInstalledAsync(
-        string manifests, string modelDirectory, CancellationToken token)
-    {
-        try
-        {
-            ModelManifestLoader loader = new();
-            foreach (string id in new[] {
-                VideoFaceEvidenceLeaseIdentity.DetectorModelId,
-                VideoFaceEvidenceLeaseIdentity.EmbedderModelId })
-            {
-                ModelManifest manifest = await loader.LoadAsync(
-                    Path.Combine(manifests, id + ".json"), token);
-                if (!File.Exists(Path.Combine(modelDirectory, manifest.FileName)))
-                    return false;
-            }
-            return true;
-        }
-        catch (Exception error) when (
-            error is IOException or UnauthorizedAccessException or ModelManifestException
-                or System.Text.Json.JsonException)
-        {
-            return false;
-        }
     }
 
     /// <summary>
