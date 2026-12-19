@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 internal sealed record LocalVisionModelDescriptor(
     string Name,

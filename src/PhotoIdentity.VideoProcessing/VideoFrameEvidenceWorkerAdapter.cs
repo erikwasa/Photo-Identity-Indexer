@@ -1,8 +1,7 @@
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Video;
-using PhotoIdentity.VideoProcessing;
 
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// A future reviewed producer can use only an already-claimed FrameEvidence

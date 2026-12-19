@@ -7,6 +7,7 @@ using PhotoIdentity.Collections;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 

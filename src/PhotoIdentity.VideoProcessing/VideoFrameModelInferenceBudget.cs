@@ -1,4 +1,4 @@
-namespace PhotoIdentity.Cli;
+namespace PhotoIdentity.VideoProcessing;
 
 /// <summary>
 /// Independent, bounded caption/embedding clock. Unlike the FFmpeg supervisor
