@@ -125,7 +125,7 @@ public sealed class PostgresVideoPlaybackRepositoryTests
             Assert.Equal(0, coverage.VideosWithPosters);
             Assert.Equal(0, coverage.PlayableWithPosters);
             Assert.Equal(1, coverage.PlayableMissingPosters);
-            Assert.Equal(1, coverage.UninspectedOrUnsupported);
+            Assert.Equal(1, coverage.NotInspected);
             Assert.Single(await browse.ListMissingProxyPostersAsync(3));
             string file = Path.Combine(cache, VideoDerivativeArtifactPath.ForLease(lease)
                 .Replace('/', Path.DirectorySeparatorChar));

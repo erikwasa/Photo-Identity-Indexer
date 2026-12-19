@@ -11,6 +11,100 @@ namespace PhotoIdentity.Persistence.Tests;
 public sealed class PostgresVideoLibraryRepositoryTests
 {
     [Fact]
+    public async Task Coverage_counts_each_skip_reason_once_from_stored_rows()
+    {
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
+        await database.InitializeAsync();
+        Guid source = Guid.NewGuid();
+        DateTimeOffset now = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        // Synthetic rows only: no metadata, unsupported, HLG, no colour marking,
+        // SDR whose proxy failed, HLG whose proxy failed, SDR retried after a failure.
+        string[] kinds = ["uninspected", "unsupported", "hlg", "unmarked", "sdr-failed", "hlg-failed", "sdr-retried"];
+        Dictionary<string, Guid> revisions = kinds.ToDictionary(kind => kind, _ => Guid.NewGuid());
+
+        await using (NpgsqlConnection db = await database.OpenConnectionAsync())
+        {
+            await using (NpgsqlCommand seed = db.CreateCommand())
+            {
+                seed.CommandText = "INSERT INTO sources(id, kind, root_locator, created_at_utc) VALUES (@source, 'local-folder', 'synthetic-root', @now);";
+                seed.Parameters.AddWithValue("source", source);
+                seed.Parameters.AddWithValue("now", now);
+                await seed.ExecuteNonQueryAsync();
+            }
+            foreach (string kind in kinds)
+            {
+                (string? status, string? transfer) = kind switch
+                {
+                    "uninspected" => (null, null),
+                    "unsupported" => ("unsupported", null),
+                    "hlg" or "hlg-failed" => ("supported", "arib-std-b67"),
+                    "unmarked" => ((string?)"supported", (string?)null),
+                    _ => ("supported", "bt709"),
+                };
+                Guid asset = Guid.NewGuid();
+                await using NpgsqlCommand insert = db.CreateCommand();
+                insert.CommandText = """
+                    INSERT INTO assets(id, source_id, source_key, media_kind, created_at_utc)
+                    VALUES (@asset, @source, @key, 'video', @now);
+                    INSERT INTO asset_revisions(id, asset_id, content_sha256,
+                        size_bytes, observed_at_utc, media_type, media_kind)
+                    VALUES (@revision, @asset, repeat('a',64), 100, @now, 'video/quicktime', 'video');
+                    """ + (status is null ? "" : """
+                    INSERT INTO video_revision_metadata(asset_revision_id, inspection_status,
+                        unsupported_reason_code, color_transfer, inspected_at_utc,
+                        tool_sha256, inspection_profile_id)
+                    VALUES (@revision, @status, @reason, @transfer, @now, repeat('e',64), 'synthetic');
+                    """);
+                insert.Parameters.AddWithValue("asset", asset);
+                insert.Parameters.AddWithValue("source", source);
+                insert.Parameters.AddWithValue("key", $"synthetic/{kind}.mov");
+                insert.Parameters.AddWithValue("revision", revisions[kind]);
+                insert.Parameters.AddWithValue("now", now);
+                insert.Parameters.AddWithValue("status", (object?)status ?? DBNull.Value);
+                insert.Parameters.AddWithValue("reason", status == "unsupported" ? "codec" : DBNull.Value);
+                insert.Parameters.AddWithValue("transfer", (object?)transfer ?? DBNull.Value);
+                await insert.ExecuteNonQueryAsync();
+            }
+            await AddProxyJobAsync(db, revisions["sdr-failed"], now, failed: true);
+            await AddProxyJobAsync(db, revisions["hlg-failed"], now, failed: true);
+            await AddProxyJobAsync(db, revisions["sdr-retried"], now.AddHours(-1), failed: true);
+            await AddProxyJobAsync(db, revisions["sdr-retried"], now, failed: false);
+        }
+
+        VideoLibraryCoverage coverage = await new PostgresVideoLibraryRepository(database).GetCoverageAsync();
+
+        Assert.Equal(7, coverage.TotalVideos);
+        Assert.Equal(1, coverage.NotInspected);
+        Assert.Equal(1, coverage.Unsupported);
+        Assert.Equal(2, coverage.NotSdr); // hlg, unmarked; failed wins for hlg-failed
+        Assert.Equal(2, coverage.Failed); // only the latest proxy job counts
+    }
+
+    private static async Task AddProxyJobAsync(
+        NpgsqlConnection db, Guid revision, DateTimeOffset requested, bool failed)
+    {
+        await using NpgsqlCommand job = db.CreateCommand();
+        job.CommandText = """
+            INSERT INTO video_processing_jobs(id, asset_revision_id, idempotency_key,
+                derivative_kind, policy_version, preset_version, tool_sha256,
+                source_bytes, reserved_temporary_bytes, requested_frames,
+                status, requested_at_utc, completed_at_utc, failure_code)
+            VALUES (@id, @revision, @key, 'PlayableProxy', 'wi0188-v1',
+                'wi0210-rec709-fullrange-720p-production-v1', repeat('c',64), 100, 100, 0,
+                @status, @requested, @completed, @failure);
+            """;
+        job.Parameters.AddWithValue("id", Guid.NewGuid());
+        job.Parameters.AddWithValue("revision", revision);
+        job.Parameters.AddWithValue("key", Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"));
+        job.Parameters.AddWithValue("status", failed ? "failed" : "queued");
+        job.Parameters.AddWithValue("requested", requested);
+        job.Parameters.AddWithValue("completed", failed ? requested : DBNull.Value);
+        job.Parameters.AddWithValue("failure", failed ? "worker-error" : DBNull.Value);
+        await job.ExecuteNonQueryAsync();
+    }
+
+    [Fact]
     public async Task Current_video_only_page_and_poster_hide_excluded_photo_and_superseded_revisions()
     {
         await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
@@ -110,7 +204,7 @@ public sealed class PostgresVideoLibraryRepositoryTests
             Assert.Equal(0, counts.PlayableVideos);
             Assert.Equal(0, counts.PlayableWithPosters);
             Assert.Equal(0, counts.PlayableMissingPosters);
-            Assert.Equal(0, counts.UninspectedOrUnsupported);
+            Assert.Equal(0, counts.NotInspected + counts.Unsupported + counts.NotSdr + counts.Failed);
             Assert.Empty((await library.ListAsync(0, 24, playableOnly: true)).Items);
             Assert.False(page.HasMore);
             Assert.Empty((await library.ListAsync(1, 24)).Items);

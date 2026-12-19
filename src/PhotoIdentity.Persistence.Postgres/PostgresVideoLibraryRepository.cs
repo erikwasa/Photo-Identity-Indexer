@@ -23,7 +23,8 @@ public sealed record VideoLibraryPage(
 public sealed record VideoLibraryCoverage(
     long TotalVideos, long PlayableVideos, long VideosWithPosters,
     long PlayableWithPosters, long PlayableMissingPosters,
-    long UninspectedOrUnsupported, long VideosWithFacesToReview = 0);
+    long VideosWithFacesToReview = 0, long NotInspected = 0, long Unsupported = 0,
+    long NotSdr = 0, long Failed = 0);
 
 /// <summary>
 /// Explicit video-only read boundary. No photo, search, collection or slideshow
@@ -39,7 +40,7 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
     // A single read-only visibility predicate drives both the browse page and
     // aggregate counts. Never enumerate originals or expose source keys in an API.
     private const string CurrentVideoSql = """
-            SELECT latest.id, metadata.inspection_status,
+            SELECT latest.id, metadata.inspection_status, metadata.color_transfer,
                    metadata.duration_seconds, metadata.coded_width,
                    metadata.coded_height, metadata.display_rotation_degrees,
                    CASE WHEN manual_capture.action_kind = 'set' THEN manual_capture.captured_at_utc
@@ -168,6 +169,8 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
     /// Aggregate visibility across the full catalogue, not only the current page.
     /// Reads metadata/receipts only; never accesses media files or original paths.
     /// "Has poster" means registered evidence, not a new filesystem read.
+    /// Skip reasons match <see cref="VideoProcessingSteps"/> and are exclusive:
+    /// failed (latest proxy job failed) wins over not SDR. Online-only is not counted.
     /// </summary>
     public async Task<VideoLibraryCoverage> GetCoverageAsync(
         CancellationToken token = default)
@@ -181,9 +184,21 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
                    COUNT(*) FILTER (WHERE has_poster),
                    COUNT(*) FILTER (WHERE has_playable_proxy AND has_poster),
                    COUNT(*) FILTER (WHERE has_playable_proxy AND NOT has_poster),
-                   COUNT(*) FILTER (WHERE inspection_status IS DISTINCT FROM 'supported'),
-                   COUNT(*) FILTER (WHERE faces_to_review > 0)
-            FROM ({CurrentVideoSql}) AS catalogue;
+                   COUNT(*) FILTER (WHERE faces_to_review > 0),
+                   COUNT(*) FILTER (WHERE inspection_status IS NULL),
+                   COUNT(*) FILTER (WHERE inspection_status = 'unsupported'),
+                   COUNT(*) FILTER (WHERE inspection_status = 'supported'
+                       AND color_transfer IS DISTINCT FROM 'bt709'
+                       AND playable.failure_code IS NULL),
+                   COUNT(*) FILTER (WHERE inspection_status = 'supported'
+                       AND NOT has_playable_proxy AND playable.failure_code IS NOT NULL)
+            FROM ({CurrentVideoSql}) AS catalogue
+            LEFT JOIN LATERAL (
+                SELECT job.failure_code FROM video_processing_jobs job
+                WHERE job.asset_revision_id = catalogue.id
+                  AND job.derivative_kind = 'PlayableProxy'
+                ORDER BY job.requested_at_utc DESC, job.id DESC LIMIT 1
+            ) playable ON TRUE;
             """;
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token))
@@ -191,7 +206,7 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
         return new VideoLibraryCoverage(
             reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2),
             reader.GetInt64(3), reader.GetInt64(4), reader.GetInt64(5),
-            reader.GetInt64(6));
+            reader.GetInt64(6), reader.GetInt64(7), reader.GetInt64(8), reader.GetInt64(9));
     }
 
     /// <summary>Bounded, database-only candidates; authorization and file

@@ -54,6 +54,25 @@ public sealed class VideoLibraryBrowsingLayoutContractTests
     }
 
     [Fact]
+    public void Skipped_line_lists_each_reason_and_hides_zero_counts()
+    {
+        static PhotoIdentity.Web.Contracts.VideoLibraryCoverageResponse Coverage(
+            long notInspected, long unsupported, long notSdr, long failed) =>
+            new(70, 27, 13, 13, 14, 0, notInspected, unsupported, notSdr, failed);
+
+        Assert.Equal("Skipped: 28 not SDR · 1 unsupported",
+            PhotoIdentity.Web.Pages.Videos.FormatSkipped(Coverage(0, 1, 28, 0)));
+        Assert.Equal("Skipped: 3 not SDR · 2 unsupported · 1 not inspected · 4 failed",
+            PhotoIdentity.Web.Pages.Videos.FormatSkipped(Coverage(1, 2, 3, 4)));
+        Assert.Equal("Skipped: 1 not inspected",
+            PhotoIdentity.Web.Pages.Videos.FormatSkipped(Coverage(1, 0, 0, 0)));
+        Assert.Null(PhotoIdentity.Web.Pages.Videos.FormatSkipped(Coverage(0, 0, 0, 0)));
+        string page = File.ReadAllText(Path.Combine(RepositoryRoot(), "src",
+            "PhotoIdentity.Web", "Pages", "Videos.razor"));
+        Assert.Contains("@if (FormatSkipped(Coverage) is string skipped)", page);
+    }
+
+    [Fact]
     public void Gallery_posters_are_fitted_inside_a_fixed_stage_without_cropping_or_player_regression()
     {
         string root = RepositoryRoot();

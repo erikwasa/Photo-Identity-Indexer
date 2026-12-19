@@ -27,4 +27,5 @@ public sealed record VideoLibraryResponse(
 public sealed record VideoLibraryCoverageResponse(
     long TotalVideos, long PlayableVideos, long VideosWithPosters,
     long PlayableWithPosters, long PlayableMissingPosters,
-    long UninspectedOrUnsupported, long VideosWithFacesToReview = 0);
+    long VideosWithFacesToReview = 0, long NotInspected = 0, long Unsupported = 0,
+    long NotSdr = 0, long Failed = 0);

@@ -80,7 +80,8 @@ public static class VideoLibraryEndpoints
             coverage.TotalVideos, coverage.PlayableVideos,
             coverage.VideosWithPosters, coverage.PlayableWithPosters,
             coverage.PlayableMissingPosters,
-            coverage.UninspectedOrUnsupported, coverage.VideosWithFacesToReview));
+            coverage.VideosWithFacesToReview, coverage.NotInspected,
+            coverage.Unsupported, coverage.NotSdr, coverage.Failed));
     }
 
     private static string ProxyRoot(IConfiguration settings) =>
