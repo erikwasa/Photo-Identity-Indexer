@@ -103,8 +103,11 @@ public sealed class VideoCompatibilitySurvey
         Dimension("audio-codec", Known(row.Audio, "aac", "pcm_s16le", "pcm_s24le", "mp3", "opus"));
         Dimension("rotation", row.Rotation switch
         {
-            0 => "0", 90 or -90 => "90", 180 or -180 => "180",
-            null => "unknown", _ => "other"
+            0 => "0",
+            90 or -90 => "90",
+            180 or -180 => "180",
+            null => "unknown",
+            _ => "other"
         });
         Dimension("coded-resolution", row.Width is null || row.Height is null ? "unknown" :
             Math.Max(row.Width.Value, row.Height.Value) <= 1280 ? "up-to-720p" :
@@ -192,16 +195,24 @@ public sealed class VideoCompatibilitySurvey
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0210-compatibility-inventory-v1",
-            readOnly = true, schemaChanged = false, originalBytesOpened = false,
-            filesystemAvailabilityChecked = false, oneDriveHydrationRequested = false,
-            jobsEnqueued = false, outputsAreAggregated = true,
+            readOnly = true,
+            schemaChanged = false,
+            originalBytesOpened = false,
+            filesystemAvailabilityChecked = false,
+            oneDriveHydrationRequested = false,
+            jobsEnqueued = false,
+            outputsAreAggregated = true,
             availabilityIsLastRecordedNotLive = true,
             currentNonExcludedVideoCount = ActiveVideoCount,
             excludedCurrentVideoCount = ExcludedCurrentCount,
-            dimensions, stages, workerPrimaryGates = gates, overlappingCandidateGaps = gaps,
+            dimensions,
+            stages,
+            workerPrimaryGates = gates,
+            overlappingCandidateGaps = gaps,
             singleGateProjections,
             // This report does not choose an expansion or validate a derivative.
-            selectionApproved = false, mediaDecodingPerformed = false
+            selectionApproved = false,
+            mediaDecodingPerformed = false
         }));
     }
 }

@@ -271,8 +271,11 @@ public static class VideoProxyPosterCreator
     {
         ProcessStartInfo start = new()
         {
-            FileName = ffmpeg, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true
+            FileName = ffmpeg,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
         };
         foreach (string arg in arguments) start.ArgumentList.Add(arg);
         using Process process = new() { StartInfo = start };

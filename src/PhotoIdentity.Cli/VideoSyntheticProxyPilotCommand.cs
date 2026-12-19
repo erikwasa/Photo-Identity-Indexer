@@ -427,10 +427,20 @@ public static class VideoSyntheticProxyPilotCommandRunner
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0188-synthetic-proxy-pilot-v1",
-            profile, dryRun, status, schemaUsed = false, originalsOpened = false,
-            videoWorkersActivated = false, derivativesRetained = false,
-            failureStage, failureOrientation, failureClass,
-            toolExitCode, nativeErrorCode, failureCheckpoint, results
+            profile,
+            dryRun,
+            status,
+            schemaUsed = false,
+            originalsOpened = false,
+            videoWorkersActivated = false,
+            derivativesRetained = false,
+            failureStage,
+            failureOrientation,
+            failureClass,
+            toolExitCode,
+            nativeErrorCode,
+            failureCheckpoint,
+            results
         }, CliJsonOptions.CamelCase));
     }
 }

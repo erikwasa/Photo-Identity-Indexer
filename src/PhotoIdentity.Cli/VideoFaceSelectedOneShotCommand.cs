@@ -368,7 +368,10 @@ public static class VideoFaceSelectedOneShotCommandRunner
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = Protocol,
-            dryRun, admitted, published, reasonCode,
+            dryRun,
+            admitted,
+            published,
+            reasonCode,
             sampledFaceObservations,
             maximumFrames = VideoFaceEvidenceLeaseIdentity.MaximumFrames,
             maximumConcurrentJobs = 1,

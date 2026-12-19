@@ -143,7 +143,7 @@ public sealed class PostgresPhotoCaptureDateRepository : IPhotoCaptureDateReposi
         }
 
         PhotoCaptureDateValue? manual = history.FirstOrDefault() is
-            { ActionKind: PhotoCaptureDateActionKinds.Set, Value: not null } latest
+        { ActionKind: PhotoCaptureDateActionKinds.Set, Value: not null } latest
                 ? latest.Value
                 : null;
 

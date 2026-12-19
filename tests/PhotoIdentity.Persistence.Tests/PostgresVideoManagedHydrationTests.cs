@@ -102,7 +102,7 @@ public sealed class PostgresVideoManagedHydrationTests
                 """;
             enqueue.Parameters.AddWithValue("job", job);
             enqueue.Parameters.AddWithValue("revision", videoRevision);
-            enqueue.Parameters.AddWithValue("key", new string('e',64));
+            enqueue.Parameters.AddWithValue("key", new string('e', 64));
             await enqueue.ExecuteNonQueryAsync();
         }
         Assert.False(await managed.TryRequestIdleVideoReleaseAsync(

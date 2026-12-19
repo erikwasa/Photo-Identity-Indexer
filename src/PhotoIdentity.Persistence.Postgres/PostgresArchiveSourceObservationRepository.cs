@@ -667,24 +667,24 @@ public sealed class PostgresArchiveSourceObservationRepository : IArchiveSourceO
 
     private static string ToStorageValue(
         ArchiveSourceObservationVerificationState state) => state switch
-    {
-        ArchiveSourceObservationVerificationState.Verified => "verified",
-        ArchiveSourceObservationVerificationState.NeedsSourceVerification =>
-            "needs-source-verification",
-        ArchiveSourceObservationVerificationState.Unverified => "unverified",
-        _ => throw new ArgumentOutOfRangeException(nameof(state)),
-    };
+        {
+            ArchiveSourceObservationVerificationState.Verified => "verified",
+            ArchiveSourceObservationVerificationState.NeedsSourceVerification =>
+                "needs-source-verification",
+            ArchiveSourceObservationVerificationState.Unverified => "unverified",
+            _ => throw new ArgumentOutOfRangeException(nameof(state)),
+        };
 
     private static ArchiveSourceObservationVerificationState ParseVerificationState(
         string value) => value switch
-    {
-        "verified" => ArchiveSourceObservationVerificationState.Verified,
-        "needs-source-verification" =>
-            ArchiveSourceObservationVerificationState.NeedsSourceVerification,
-        "unverified" => ArchiveSourceObservationVerificationState.Unverified,
-        _ => throw new InvalidDataException(
-            $"Unknown archive source verification state '{value}'."),
-    };
+        {
+            "verified" => ArchiveSourceObservationVerificationState.Verified,
+            "needs-source-verification" =>
+                ArchiveSourceObservationVerificationState.NeedsSourceVerification,
+            "unverified" => ArchiveSourceObservationVerificationState.Unverified,
+            _ => throw new InvalidDataException(
+                $"Unknown archive source verification state '{value}'."),
+        };
 
     private static string ToStorageValue(AssetAvailability availability) =>
         availability switch

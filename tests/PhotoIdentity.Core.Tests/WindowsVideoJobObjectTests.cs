@@ -49,13 +49,22 @@ public sealed class WindowsVideoJobObjectTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             (sample with { MaximumObservedWriteBytes = 2L * 1024 * 1024 }).Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            (sample with { MaximumObservedReadBytes = 0,
-                           MaximumObservedWriteBytes = 2L * 1024 * 1024 }).Validate());
+            (sample with
+            {
+                MaximumObservedReadBytes = 0,
+                MaximumObservedWriteBytes = 2L * 1024 * 1024
+            }).Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            (sample with { MaximumObservedReadBytes = 3L * 1024 * 1024 * 1024,
-                           MaximumObservedWriteBytes = 2L * 1024 * 1024 }).Validate());
-        (sample with { MaximumObservedReadBytes = 2L * 1024 * 1024,
-                       MaximumObservedWriteBytes = 2L * 1024 * 1024 }).Validate();
+            (sample with
+            {
+                MaximumObservedReadBytes = 3L * 1024 * 1024 * 1024,
+                MaximumObservedWriteBytes = 2L * 1024 * 1024
+            }).Validate());
+        (sample with
+        {
+            MaximumObservedReadBytes = 2L * 1024 * 1024,
+            MaximumObservedWriteBytes = 2L * 1024 * 1024
+        }).Validate();
 
         VideoToolExecutionBudget budget = new(
             TimeSpan.FromSeconds(5), 1024 * 1024,

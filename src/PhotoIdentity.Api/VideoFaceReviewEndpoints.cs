@@ -111,8 +111,11 @@ public static class VideoFaceReviewEndpoints
         catch (ArgumentException) { return Results.BadRequest(); }
         catch (InvalidOperationException)
         {
-            return Results.Conflict(new { error =
-                "The face, person or video presence changed. Refresh before approving." });
+            return Results.Conflict(new
+            {
+                error =
+                "The face, person or video presence changed. Refresh before approving."
+            });
         }
     }
 
@@ -136,8 +139,11 @@ public static class VideoFaceReviewEndpoints
         catch (ArgumentException) { return Results.BadRequest(); }
         catch (InvalidOperationException)
         {
-            return Results.Conflict(new { error =
-                "The face-to-presence link changed. Refresh before undo." });
+            return Results.Conflict(new
+            {
+                error =
+                "The face-to-presence link changed. Refresh before undo."
+            });
         }
     }
 

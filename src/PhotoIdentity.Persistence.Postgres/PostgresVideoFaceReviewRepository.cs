@@ -211,9 +211,12 @@ public sealed class PostgresVideoFaceReviewRepository(
             Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
             {
                 revision = proposal.RevisionId.Value,
-                proposal.SourceSha256, proposal.ProducerVersion,
-                proposal.DetectorModelId, proposal.DetectorModelHash,
-                proposal.SFaceModelId, proposal.SFaceModelHash,
+                proposal.SourceSha256,
+                proposal.ProducerVersion,
+                proposal.DetectorModelId,
+                proposal.DetectorModelHash,
+                proposal.SFaceModelId,
+                proposal.SFaceModelHash,
                 proposal.AlignmentProtocol,
                 observations = proposal.Observations
             })))).ToLowerInvariant();
@@ -561,7 +564,8 @@ public sealed class PostgresVideoFaceReviewRepository(
         await tx.CommitAsync(token);
         return new VideoFaceReviewBatch(revision.ToString(), batchId.ToString("D"),
             producer, detector, sface, alignment,
-            faces.Select(face => face with {
+            faces.Select(face => face with
+            {
                 Suggestions = suggestions.TryGetValue(face.Id, out var list) ? list : []
             }).ToArray());
     }

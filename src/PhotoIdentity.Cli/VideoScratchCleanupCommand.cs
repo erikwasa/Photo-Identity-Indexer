@@ -57,7 +57,10 @@ public static class VideoScratchCleanupCommandRunner
         {
             protocol = "wi0188-video-scratch-cleanup-v1",
             dryRun = report.DryRun,
-            report.Considered, report.Eligible, report.Deleted, report.Refused
+            report.Considered,
+            report.Eligible,
+            report.Deleted,
+            report.Refused
         }, CliJsonOptions.CamelCase));
         return 0;
     }

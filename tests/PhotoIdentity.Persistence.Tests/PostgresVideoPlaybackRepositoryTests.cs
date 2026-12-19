@@ -1,5 +1,5 @@
-using Npgsql;
 using System.Security.Cryptography;
+using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;

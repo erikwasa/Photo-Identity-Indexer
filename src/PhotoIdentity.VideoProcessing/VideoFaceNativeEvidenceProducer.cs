@@ -1,9 +1,9 @@
 using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Recognition.Onnx.Models;
 using PhotoIdentity.Recognition.Onnx.SFace;
 using PhotoIdentity.Recognition.Onnx.YuNet;
-using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Source.OneDriveSync;
 using PhotoIdentity.Video;
 

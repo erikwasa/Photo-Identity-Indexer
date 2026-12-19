@@ -29,15 +29,25 @@ public sealed class VideoFrameEvidenceModelProvenanceTests
                 plan, Good(source), expected, true, false, true).ReasonCode;
 
         Assert.Equal("validated-not-published", Result(expected));
-        Assert.Equal("provenance-invalid", Result(expected with {
-            CaptionModelSha256 = new string('c', 64) }));
-        Assert.Equal("provenance-invalid", Result(expected with {
-            CaptionPromptVersion = "different-prompt" }));
-        Assert.Equal("provenance-invalid", Result(expected with {
-            CaptionModelId = "../unsafe" }));
-        Assert.Equal("provenance-invalid", Result(expected with {
-            CaptionModelSha256 = null }));
-        Assert.Equal("provenance-invalid", Result(expected with {
-            ModelSha256 = new string('d', 64) }));
+        Assert.Equal("provenance-invalid", Result(expected with
+        {
+            CaptionModelSha256 = new string('c', 64)
+        }));
+        Assert.Equal("provenance-invalid", Result(expected with
+        {
+            CaptionPromptVersion = "different-prompt"
+        }));
+        Assert.Equal("provenance-invalid", Result(expected with
+        {
+            CaptionModelId = "../unsafe"
+        }));
+        Assert.Equal("provenance-invalid", Result(expected with
+        {
+            CaptionModelSha256 = null
+        }));
+        Assert.Equal("provenance-invalid", Result(expected with
+        {
+            ModelSha256 = new string('d', 64)
+        }));
     }
 }

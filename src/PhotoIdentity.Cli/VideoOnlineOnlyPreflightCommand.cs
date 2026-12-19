@@ -212,7 +212,9 @@ public static class VideoOnlineOnlyPreflightCommandRunner
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0207-online-only-preflight-v1",
-            dryRun = true, readOnly = true, schemaChanged = false,
+            dryRun = true,
+            readOnly = true,
+            schemaChanged = false,
             originalContentOpened = false,
             oneDriveHydrationRequested = false,
             oneDriveReleaseRequested = false,

@@ -1,6 +1,6 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using PhotoIdentity.Web.Contracts;
-using System.Globalization;
 
 namespace PhotoIdentity.Web.Pages;
 
@@ -107,30 +107,30 @@ public partial class DetectorComparison
     private static string ComponentTitle(
         DetectorEvaluationComparisonPhotoResponse photo,
         DetectorEvaluationComparisonExceptionComponentResponse component) => component.Kind switch
-    {
-        "unmatched" when component.CandidateDetections.Count > 0 && component.GroundTruthFaces.Count == 0 => "Extra candidate detection",
-        "unmatched" when IsAutomaticMissComponent(photo, component) && component.GroundTruthFaces.Count == 1 => "Detector missed one reference face",
-        "unmatched" when IsAutomaticMissComponent(photo, component) => $"Detector missed {component.GroundTruthFaces.Count} reference faces",
-        "unmatched" when IsReferenceOnlyComponent(component) => "Reference face without an automatic match",
-        "duplicate" => "Possible duplicate detection",
-        "ambiguous" => "Possible match needs review",
-        _ => "Review required",
-    };
+        {
+            "unmatched" when component.CandidateDetections.Count > 0 && component.GroundTruthFaces.Count == 0 => "Extra candidate detection",
+            "unmatched" when IsAutomaticMissComponent(photo, component) && component.GroundTruthFaces.Count == 1 => "Detector missed one reference face",
+            "unmatched" when IsAutomaticMissComponent(photo, component) => $"Detector missed {component.GroundTruthFaces.Count} reference faces",
+            "unmatched" when IsReferenceOnlyComponent(component) => "Reference face without an automatic match",
+            "duplicate" => "Possible duplicate detection",
+            "ambiguous" => "Possible match needs review",
+            _ => "Review required",
+        };
 
     private static string ComponentHelp(
         DetectorEvaluationComparisonPhotoResponse photo,
         DetectorEvaluationComparisonExceptionComponentResponse component) => component.Kind switch
-    {
-        "unmatched" when component.CandidateDetections.Count > 0 && component.GroundTruthFaces.Count == 0 =>
-            "The evaluated detector found this box, but it did not automatically match a reference face. Mark it neutral when it is a legitimate face outside the fixed countable-face scope; otherwise classify it as false or duplicate.",
-        "unmatched" when IsAutomaticMissComponent(photo, component) =>
-            "The baseline review confirms these are countable faces, and this photo has no candidate boxes available for manual matching. They are counted as detector misses automatically; no checkbox is needed.",
-        "unmatched" when IsReferenceOnlyComponent(component) =>
-            "No candidate detection automatically matched this reference face. Candidate boxes elsewhere in the photo may still be matched to it, so confirm a miss only when none represents this face.",
-        "duplicate" => "More than one candidate detection may refer to the same reference face. Match the correct detection and mark any additional detection as a duplicate. Use neutral only for a legitimate face outside the fixed reference scope.",
-        "ambiguous" => "Several boxes overlap in a way that cannot be resolved automatically. Match each countable candidate detection to the correct reference face; a legitimate out-of-scope face may be neutral.",
-        _ => "Resolve every candidate detection and reference face shown below.",
-    };
+        {
+            "unmatched" when component.CandidateDetections.Count > 0 && component.GroundTruthFaces.Count == 0 =>
+                "The evaluated detector found this box, but it did not automatically match a reference face. Mark it neutral when it is a legitimate face outside the fixed countable-face scope; otherwise classify it as false or duplicate.",
+            "unmatched" when IsAutomaticMissComponent(photo, component) =>
+                "The baseline review confirms these are countable faces, and this photo has no candidate boxes available for manual matching. They are counted as detector misses automatically; no checkbox is needed.",
+            "unmatched" when IsReferenceOnlyComponent(component) =>
+                "No candidate detection automatically matched this reference face. Candidate boxes elsewhere in the photo may still be matched to it, so confirm a miss only when none represents this face.",
+            "duplicate" => "More than one candidate detection may refer to the same reference face. Match the correct detection and mark any additional detection as a duplicate. Use neutral only for a legitimate face outside the fixed reference scope.",
+            "ambiguous" => "Several boxes overlap in a way that cannot be resolved automatically. Match each countable candidate detection to the correct reference face; a legitimate out-of-scope face may be neutral.",
+            _ => "Resolve every candidate detection and reference face shown below.",
+        };
 
     private static int CompletedDecisionCount(DetectorEvaluationComparisonPhotoResponse photo, PhotoCorrectionDraft draft)
     {

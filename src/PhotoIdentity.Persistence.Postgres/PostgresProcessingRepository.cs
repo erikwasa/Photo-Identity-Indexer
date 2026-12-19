@@ -956,55 +956,55 @@ public sealed class PostgresProcessingRepository :
 
     private static string Format(
         ProcessingRunStatus status) => status switch
-    {
-        ProcessingRunStatus.Pending => "pending",
-        ProcessingRunStatus.Running => "running",
-        ProcessingRunStatus.Completed => "completed",
-        ProcessingRunStatus.Failed => "failed",
-        ProcessingRunStatus.Cancelled => "cancelled",
-        _ => throw new ArgumentOutOfRangeException(nameof(status)),
-    };
+        {
+            ProcessingRunStatus.Pending => "pending",
+            ProcessingRunStatus.Running => "running",
+            ProcessingRunStatus.Completed => "completed",
+            ProcessingRunStatus.Failed => "failed",
+            ProcessingRunStatus.Cancelled => "cancelled",
+            _ => throw new ArgumentOutOfRangeException(nameof(status)),
+        };
 
     private static ProcessingRunStatus ParseRunStatus(
         string status) => status switch
-    {
-        "pending" => ProcessingRunStatus.Pending,
-        "running" => ProcessingRunStatus.Running,
-        "completed" => ProcessingRunStatus.Completed,
-        "failed" => ProcessingRunStatus.Failed,
-        "cancelled" => ProcessingRunStatus.Cancelled,
-        _ => throw new InvalidDataException(
-            $"Unknown processing run status '{status}'."),
-    };
+        {
+            "pending" => ProcessingRunStatus.Pending,
+            "running" => ProcessingRunStatus.Running,
+            "completed" => ProcessingRunStatus.Completed,
+            "failed" => ProcessingRunStatus.Failed,
+            "cancelled" => ProcessingRunStatus.Cancelled,
+            _ => throw new InvalidDataException(
+                $"Unknown processing run status '{status}'."),
+        };
 
     private static ProcessingJobStatus ParseJobStatus(
         string status) => status switch
-    {
-        "queued" => ProcessingJobStatus.Queued,
-        "running" => ProcessingJobStatus.Running,
-        "succeeded" => ProcessingJobStatus.Succeeded,
-        "failed" => ProcessingJobStatus.Failed,
-        "cancelled" => ProcessingJobStatus.Cancelled,
-        _ => throw new InvalidDataException(
-            $"Unknown processing job status '{status}'."),
-    };
+        {
+            "queued" => ProcessingJobStatus.Queued,
+            "running" => ProcessingJobStatus.Running,
+            "succeeded" => ProcessingJobStatus.Succeeded,
+            "failed" => ProcessingJobStatus.Failed,
+            "cancelled" => ProcessingJobStatus.Cancelled,
+            _ => throw new InvalidDataException(
+                $"Unknown processing job status '{status}'."),
+        };
 
     private static string Format(
         ProcessingFailureKind failureKind) => failureKind switch
-    {
-        ProcessingFailureKind.Transient => "transient",
-        ProcessingFailureKind.Permanent => "permanent",
-        _ => throw new ArgumentOutOfRangeException(nameof(failureKind)),
-    };
+        {
+            ProcessingFailureKind.Transient => "transient",
+            ProcessingFailureKind.Permanent => "permanent",
+            _ => throw new ArgumentOutOfRangeException(nameof(failureKind)),
+        };
 
     private static ProcessingFailureKind ParseFailureKind(
         string failureKind) => failureKind switch
-    {
-        "transient" => ProcessingFailureKind.Transient,
-        "permanent" => ProcessingFailureKind.Permanent,
-        _ => throw new InvalidDataException(
-            $"Unknown processing failure kind '{failureKind}'."),
-    };
+        {
+            "transient" => ProcessingFailureKind.Transient,
+            "permanent" => ProcessingFailureKind.Permanent,
+            _ => throw new InvalidDataException(
+                $"Unknown processing failure kind '{failureKind}'."),
+        };
 
     private const string RunSelect =
         """

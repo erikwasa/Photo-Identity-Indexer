@@ -243,7 +243,7 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
             FOR UPDATE OF source;
             """;
         command.Parameters.Add(new NpgsqlParameter("revision", NpgsqlDbType.Uuid)
-            { Value = revisionId.Value });
+        { Value = revisionId.Value });
         string? relative = null, sha = null, archiveRoot = null, posterProfile = null;
         long bytes = 0;
         await using (NpgsqlDataReader reader = await command.ExecuteReaderAsync(token))

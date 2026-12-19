@@ -204,13 +204,18 @@ public static class VideoCompatibilityLocalCheckCommandRunner
             output.WriteLine(JsonSerializer.Serialize(new
             {
                 protocol = "wi0210-explicit-local-revision-selection-v1",
-                readOnly = true, candidateClass = "rec709-yuvj420p-pixel-only",
-                revisionIdsShown = true, operatorSelectionRequired = true,
+                readOnly = true,
+                candidateClass = "rec709-yuvj420p-pixel-only",
+                revisionIdsShown = true,
+                operatorSelectionRequired = true,
                 candidateCount = candidates.Count,
                 locallyMatchedCount = matched.Count,
-                sourceContentOpened = false, oneDriveHydrationRequested = false,
-                videosDecoded = false, jobsEnqueued = false,
-                derivativesPublished = false, localIsNotIntegrityProven = true,
+                sourceContentOpened = false,
+                oneDriveHydrationRequested = false,
+                videosDecoded = false,
+                jobsEnqueued = false,
+                derivativesPublished = false,
+                localIsNotIntegrityProven = true,
                 candidates = matched.OrderBy(x => x.DurationSeconds)
                     .ThenBy(x => x.SourceBytes)
                     .ThenBy(x => x.RevisionId).ToArray()
@@ -223,15 +228,18 @@ public static class VideoCompatibilityLocalCheckCommandRunner
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0210-live-local-candidate-availability-v1",
-            readOnly = true, schemaChanged = false,
+            readOnly = true,
+            schemaChanged = false,
             candidateClass = "rec709-yuvj420p-pixel-only",
             candidateCount = candidates.Count,
             filesystemMetadataChecked = true,
             localIsNotIntegrityProven = true,
             sourceContentOpened = false,
             oneDriveHydrationRequested = false,
-            videosDecoded = false, videoJobsEnqueued = false,
-            derivativesPublished = false, outputsAreAggregated = true,
+            videosDecoded = false,
+            videoJobsEnqueued = false,
+            derivativesPublished = false,
+            outputsAreAggregated = true,
             availability = results
         }));
         return 0;

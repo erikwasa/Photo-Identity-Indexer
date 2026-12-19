@@ -1,9 +1,9 @@
 using PhotoIdentity.Core;
-using PhotoIdentity.Faces;
-using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Faces;
+using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 using Xunit;

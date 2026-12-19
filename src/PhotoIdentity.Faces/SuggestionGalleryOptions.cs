@@ -1,4 +1,5 @@
 namespace PhotoIdentity.Faces;
+
 public static class CatalogueSuggestionGallerySorts
 {
     public const string CreatedDescending = "created-desc";

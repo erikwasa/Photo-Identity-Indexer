@@ -191,7 +191,7 @@ public sealed class PostgresVideoDetailsRepository(
         command.Parameters.AddWithValue("revision", revisionId.Value);
         command.Parameters.AddWithValue("action", value.HasValue ? "set" : "clear");
         command.Parameters.Add(new NpgsqlParameter("value", NpgsqlDbType.TimestampTz)
-            { Value = value.HasValue ? value.Value.ToUniversalTime() : DBNull.Value });
+        { Value = value.HasValue ? value.Value.ToUniversalTime() : DBNull.Value });
         command.Parameters.AddWithValue("actor", Actor(actor));
         command.Parameters.AddWithValue("at", timeProvider.GetUtcNow().ToUniversalTime());
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -397,11 +397,11 @@ public sealed class PostgresVideoDetailsRepository(
             """;
         insert.Parameters.AddWithValue("revision", revisionId.Value);
         insert.Parameters.Add(new NpgsqlParameter("tag", NpgsqlDbType.Bigint)
-            { Value = tagId.HasValue ? tagId.Value : DBNull.Value });
+        { Value = tagId.HasValue ? tagId.Value : DBNull.Value });
         insert.Parameters.AddWithValue("kind", kind);
         insert.Parameters.AddWithValue("source", source);
         insert.Parameters.Add(new NpgsqlParameter("provider", NpgsqlDbType.Text)
-            { Value = provider is null ? DBNull.Value : provider });
+        { Value = provider is null ? DBNull.Value : provider });
         insert.Parameters.AddWithValue("actor", Actor(actor));
         insert.Parameters.AddWithValue("at", timeProvider.GetUtcNow().ToUniversalTime());
         await insert.ExecuteNonQueryAsync(cancellationToken);

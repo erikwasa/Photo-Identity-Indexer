@@ -111,7 +111,8 @@ public static class VideoRegisteredDerivativeCommandRunner
             {
                 output.WriteLine(JsonSerializer.Serialize(new
                 {
-                    protocol = "wi0188-derivative-requeue-v1", dryRun = true,
+                    protocol = "wi0188-derivative-requeue-v1",
+                    dryRun = true,
                     changed = false
                 }));
                 return 0;
@@ -120,7 +121,9 @@ public static class VideoRegisteredDerivativeCommandRunner
             bool changed = await maintenance.RequeueRevokedAsync(options.JobId!.Value, token);
             output.WriteLine(JsonSerializer.Serialize(new
             {
-                protocol = "wi0188-derivative-requeue-v1", dryRun = false, changed
+                protocol = "wi0188-derivative-requeue-v1",
+                dryRun = false,
+                changed
             }));
             return changed ? 0 : 1;
         }
@@ -131,10 +134,18 @@ public static class VideoRegisteredDerivativeCommandRunner
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0188-registered-derivative-maintenance-v1",
-            report.DryRun, report.Inspected, report.Planned, report.Invalid,
-            report.Missing, report.Corrupt, report.QuotaSelected, report.Revoked,
-            report.FilesDeleted, report.DeleteFailures,
-            report.RegisteredBytesBefore, report.ProjectedBytesAfter,
+            report.DryRun,
+            report.Inspected,
+            report.Planned,
+            report.Invalid,
+            report.Missing,
+            report.Corrupt,
+            report.QuotaSelected,
+            report.Revoked,
+            report.FilesDeleted,
+            report.DeleteFailures,
+            report.RegisteredBytesBefore,
+            report.ProjectedBytesAfter,
             report.MoreCandidates
         }, CliJsonOptions.CamelCase));
         return report.DeleteFailures == 0 ? 0 : 1;
