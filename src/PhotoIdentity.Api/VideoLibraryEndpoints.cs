@@ -30,8 +30,8 @@ public static class VideoLibraryEndpoints
 
     private static async Task<IResult> ListAsync(
         int? offset, int? limit, bool? playableOnly,
-        PostgresVideoLibraryRepository videos, IConfiguration settings,
-        HttpContext context, CancellationToken token)
+        PostgresVideoLibraryRepository videos, PostgresVideoProcessingStatusRepository processing,
+        IConfiguration settings, HttpContext context, CancellationToken token)
     {
         DisableCaching(context);
         if (!Enabled(settings)) return Results.NotFound();
@@ -41,14 +41,31 @@ public static class VideoLibraryEndpoints
             return Results.BadRequest(new { error = "Invalid bounded video page." });
 
         VideoLibraryPage page = await videos.ListAsync(start, count, playableOnly ?? false, token);
+        IReadOnlyDictionary<Guid, VideoProcessingFacts> facts = await processing.ReadAsync(
+            page.Items.Select(item => item.RevisionId).ToArray(), token);
         return Results.Ok(new VideoLibraryResponse(
             page.Items.Select(item => new VideoLibraryItemResponse(
                 item.RevisionId.ToString(), item.InspectionStatus,
                 item.DurationSeconds, item.Width, item.Height,
                 item.RotationDegrees, item.CaptureAtUtc, item.HasPoster,
-                item.HasPlayableProxy)).ToArray(),
+                item.HasPlayableProxy, Markers(facts, item.RevisionId))).ToArray(),
             page.Offset, page.Limit, page.HasMore));
     }
+
+    private static readonly string[] MarkerSteps =
+    [
+        VideoProcessingSteps.Playable, VideoProcessingSteps.Faces,
+        VideoProcessingSteps.Captions, VideoProcessingSteps.Location,
+    ];
+
+    internal static IReadOnlyList<VideoStepMarkerResponse>? Markers(
+        IReadOnlyDictionary<Guid, VideoProcessingFacts> facts, AssetRevisionId revision) =>
+        facts.TryGetValue(revision.Value, out VideoProcessingFacts? found)
+            ? VideoProcessingSteps.Build(found)
+                .Where(step => MarkerSteps.Contains(step.Step))
+                .Select(step => new VideoStepMarkerResponse(step.Step, step.State))
+                .ToArray()
+            : null;
 
     private static async Task<IResult> GetCoverageAsync(
         PostgresVideoLibraryRepository videos, IConfiguration settings,

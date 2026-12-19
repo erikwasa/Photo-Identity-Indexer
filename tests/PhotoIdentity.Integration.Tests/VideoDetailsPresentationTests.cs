@@ -100,4 +100,46 @@ public sealed class VideoDetailsPresentationTests
         Assert.Equal(instant.ToLocalTime().ToString(
             "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), formatted);
     }
+
+    [Theory]
+    [InlineData("playable", "not-done", null, null, "Not done yet")]
+    [InlineData("playable", "skipped", "online-only", null, "Skipped (online-only)")]
+    [InlineData("faces", "failed", "attempt-limit", null, "Failed, attempts used up (attempt-limit)")]
+    [InlineData("location", "skipped", "no-gps", null, "No GPS in the video")]
+    [InlineData("faces", "done", null, 0, " · no faces in the checked frames")]
+    [InlineData("faces", "done", null, 3, " · 3 faces found")]
+    [InlineData("location", "done", "manual", null, " · set manually")]
+    public void Processing_steps_read_as_plain_text(
+        string step, string state, string? reason, int? faces, string expected)
+    {
+        DateTimeOffset? at = state == "done" ? new DateTimeOffset(2026, 11, 3, 13, 12, 0, TimeSpan.Zero) : null;
+        string text = VideoDetailsPresentation.FormatProcessingStep(step, state, at, reason, faces);
+        if (state == "done")
+        {
+            Assert.StartsWith("Done " + at!.Value.ToLocalTime().ToString(
+                "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), text);
+            Assert.EndsWith(expected, text);
+        }
+        else
+        {
+            Assert.Equal(expected, text);
+        }
+    }
+
+    [Fact]
+    public void Done_without_a_stored_date_shows_done()
+    {
+        Assert.Equal("Done", VideoDetailsPresentation.FormatProcessingStep("poster", "done", null, null, null));
+    }
+
+    [Fact]
+    public void Library_item_json_carries_only_step_states()
+    {
+        string json = System.Text.Json.JsonSerializer.Serialize(new PhotoIdentity.Web.Contracts.VideoLibraryItemResponse(
+            Guid.NewGuid().ToString(), "supported", 1m, 640, 360, 0, null, true, true,
+            [new("faces", "done"), new("location", "skipped")]));
+        Assert.Contains("\"Markers\":[{\"Step\":\"faces\",\"State\":\"done\"}", json);
+        foreach (string forbidden in new[] { "Path", "SourceKey", "Latitude", "Longitude", "Gps", "Caption\"", "Reason", "AtUtc\":\"" })
+            Assert.DoesNotContain(forbidden, json, StringComparison.OrdinalIgnoreCase);
+    }
 }

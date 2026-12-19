@@ -65,6 +65,17 @@ else
                 }
             </dd>
         </dl>
+        @if (Processing is { Count: > 0 })
+        {
+            <h3>Processing</h3>
+            <dl class="video-details-facts video-details-processing">
+                @foreach (VideoProcessingStepResponse step in Processing)
+                {
+                    <dt>@VideoDetailsPresentation.FormatProcessingStepName(step.Step)</dt>
+                    <dd data-state="@step.State">@VideoDetailsPresentation.FormatProcessingStep(step.Step, step.State, step.AtUtc, step.Reason, step.FaceCount)</dd>
+                }
+            </dl>
+        }
         @if (FaceReviewAvailable)
         {
             <p><a class="button secondary" href="@($"/videos/{RevisionId}/faces")">Review sampled faces · manual decisions</a></p>
@@ -186,6 +197,7 @@ else
     public string RevisionId { get; set; } = string.Empty;
 
     private VideoDetailsResponse? Details;
+    private IReadOnlyList<VideoProcessingStepResponse>? Processing;
     private IReadOnlyList<VideoDetailsPersonPickerEntry> People = [];
     private string CaptureInput = "";
     private string PlaceInput = "";
@@ -213,11 +225,20 @@ else
         Notice = null;
         Details = null;
         FaceReviewAvailable = false;
+        Processing = null;
         try
         {
             Details = await Http.GetFromJsonAsync<VideoDetailsResponse>(Url + "/details");
             CaptureInput = VideoDetailsPresentation.FormatLocalRecordingTimeInput(Details?.EffectiveCaptureAtUtc);
             PlaceInput = Details?.Place?.Value ?? "";
+            try
+            {
+                Processing = await Http.GetFromJsonAsync<VideoProcessingStepResponse[]>(Url + "/processing");
+            }
+            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
+            {
+                Processing = null;
+            }
             // The default-off face API returns 404 until explicitly enabled
             // and current revision evidence exists. This metadata check never
             // opens original media or starts inference.

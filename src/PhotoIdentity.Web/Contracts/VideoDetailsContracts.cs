@@ -45,3 +45,8 @@ public sealed record VideoDetailsPlaceRequest(string Value);
 public sealed record VideoDetailsCaptureTimeRequest(string Value);
 public sealed record VideoDetailsPersonPickerEntry(string Id, string DisplayName);
 public sealed record VideoDetailsErrorResponse(string Error);
+
+/// <summary>One processing step: state, date and face count only. Reason is a code such as
+/// online-only, unsupported, not-sdr, no-gps, manual or a job failure code.</summary>
+public sealed record VideoProcessingStepResponse(
+    string Step, string State, DateTimeOffset? AtUtc, string? Reason, int? FaceCount);

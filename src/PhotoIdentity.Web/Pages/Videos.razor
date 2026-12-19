@@ -84,6 +84,16 @@ else
                     <strong>@(video.CaptureAtUtc is DateTimeOffset date ? date.ToString("yyyy-MM-dd HH:mm 'UTC'") : "Recording time unknown")</strong>
                     <span>@FormatResolution(video.Width, video.Height, video.RotationDegrees)</span>
                     <span>@(video.InspectionStatus ?? "Not inspected")</span>
+                    @if (video.Markers is { Count: > 0 } markers)
+                    {
+                        <ul class="video-library-steps" aria-label="Processing steps">
+                            @foreach (VideoStepMarkerResponse marker in markers)
+                            {
+                                string label = $"{VideoDetailsPresentation.FormatProcessingStepName(marker.Step)}: {marker.State.Replace('-', ' ')}";
+                                <li data-state="@marker.State" title="@label" aria-label="@label">@VideoDetailsPresentation.ProcessingMarkerGlyph(marker.State) @VideoDetailsPresentation.FormatProcessingStepName(marker.Step).Split(' ')[0]</li>
+                            }
+                        </ul>
+                    }
                     <a class="button secondary" href="@($"/videos/{video.RevisionId}")">Video details &amp; people</a>
                     @if (video.HasPlayableProxy)
                     {

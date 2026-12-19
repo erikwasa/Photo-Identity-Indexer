@@ -1,0 +1,81 @@
+namespace PhotoIdentity.Persistence.Postgres;
+
+/// <summary>Stored catalogue facts about one video's processing. States, dates and counts only:
+/// no paths, source keys, coordinates or caption text.</summary>
+public sealed record VideoProcessingFacts(
+    Guid RevisionId,
+    DateTimeOffset AddedAtUtc,
+    string? InspectionStatus,
+    string? UnsupportedReasonCode,
+    DateTimeOffset? InspectedAtUtc,
+    string? ColorTransfer,
+    string? Availability,
+    DateTimeOffset? PlayableAtUtc,
+    string? PlayableFailureCode,
+    DateTimeOffset? PosterAtUtc,
+    DateTimeOffset? FacesAtUtc,
+    int? FaceCount,
+    string? FacesFailureCode,
+    DateTimeOffset? CaptionsAtUtc,
+    string? CaptionsFailureCode,
+    bool HasGps,
+    DateTimeOffset? PlaceAtUtc,
+    string? PlaceSource);
+
+public sealed record VideoProcessingStep(
+    string Step, string State, DateTimeOffset? AtUtc = null, string? Reason = null,
+    int? FaceCount = null);
+
+/// <summary>
+/// Derives each step's state from stored rows. Skip reasons are not persisted, so they
+/// are worked out here: done wins over failed, failed over skipped, skipped over not done.
+/// </summary>
+public static class VideoProcessingSteps
+{
+    public const string Done = "done", NotDone = "not-done", Skipped = "skipped", Failed = "failed";
+    public const string Added = "added", Inspected = "inspected", Playable = "playable",
+        Poster = "poster", Faces = "faces", Captions = "captions", Location = "location";
+
+    public static IReadOnlyList<VideoProcessingStep> Build(VideoProcessingFacts facts)
+    {
+        string? skip = DerivativeSkipReason(facts);
+        return
+        [
+            new(Added, Done, facts.AddedAtUtc),
+            facts.InspectionStatus switch
+            {
+                null => new(Inspected, NotDone),
+                "supported" => new(Inspected, Done, facts.InspectedAtUtc),
+                _ => new(Inspected, Skipped, Reason: facts.UnsupportedReasonCode ?? "unsupported"),
+            },
+            Derivative(Playable, facts.PlayableAtUtc, facts.PlayableFailureCode, skip),
+            Derivative(Poster, facts.PosterAtUtc, null, skip),
+            Derivative(Faces, facts.FacesAtUtc, facts.FacesFailureCode, skip) with
+            {
+                FaceCount = facts.FacesAtUtc is null ? null : facts.FaceCount ?? 0,
+            },
+            Derivative(Captions, facts.CaptionsAtUtc, facts.CaptionsFailureCode, skip),
+            LocationStep(facts),
+        ];
+    }
+
+    private static string? DerivativeSkipReason(VideoProcessingFacts facts) =>
+        facts.InspectionStatus is "unsupported" ? "unsupported"
+        : facts.Availability is "online-only" or "unavailable" ? facts.Availability
+        : facts.InspectionStatus is "supported" && facts.ColorTransfer != "bt709" ? "not-sdr"
+        : null;
+
+    private static VideoProcessingStep Derivative(
+        string step, DateTimeOffset? doneAt, string? failureCode, string? skip) =>
+        doneAt is not null ? new(step, Done, doneAt)
+        : failureCode is not null ? new(step, Failed, Reason: failureCode)
+        : skip is not null ? new(step, Skipped, Reason: skip)
+        : new(step, NotDone);
+
+    private static VideoProcessingStep LocationStep(VideoProcessingFacts facts) =>
+        facts.PlaceAtUtc is not null
+            ? new(Location, Done, facts.PlaceAtUtc, facts.PlaceSource == "manual" ? "manual" : null)
+        : facts.InspectionStatus is not null && !facts.HasGps
+            ? new(Location, Skipped, Reason: "no-gps")
+        : new(Location, NotDone);
+}
