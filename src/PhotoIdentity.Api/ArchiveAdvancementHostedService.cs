@@ -30,6 +30,7 @@ public sealed class ArchiveAdvancementHostedService : BackgroundService
     private readonly TimeProvider _timeProvider;
     private readonly ArchiveThroughputMetrics _metrics;
     private readonly ILogger<ArchiveAdvancementHostedService> _logger;
+    private readonly ArchiveAdvancementFailureHandler _failures;
     private readonly VideoArchiveProcessingService _videos;
     private readonly VideoProcessingPreferencesStore _videoPreferences;
 
@@ -76,6 +77,7 @@ public sealed class ArchiveAdvancementHostedService : BackgroundService
         _timeProvider = timeProvider;
         _metrics = metrics ?? throw new ArgumentNullException(nameof(metrics));
         _logger = logger;
+        _failures = new ArchiveAdvancementFailureHandler(control, timeProvider, logger);
         _videos = videos;
         _videoPreferences = videoPreferences;
 
@@ -240,30 +242,10 @@ public sealed class ArchiveAdvancementHostedService : BackgroundService
                     continue;
                 }
 
-                if (IsRetryableTransition(exception))
-                {
-                    string recoveryState = syncOnlyRequested ? "sync-waiting" : "waiting";
-                    await TryPersistRecoveryStateAsync(
-                        recoveryState,
-                        cancellationToken => _control.UpdateRuntimeAsync(
-                            coverage.Source.SourceId,
-                            recoveryState,
-                            syncRequired: null,
-                            exception.Message,
-                            _timeProvider.GetUtcNow(),
-                            cancellationToken),
-                        stoppingToken);
-                    await Task.Delay(IdleDelay, stoppingToken);
-                    continue;
-                }
-
-                await TryPersistRecoveryStateAsync(
-                    "blocked",
-                    cancellationToken => _control.BlockAsync(
-                        coverage.Source.SourceId,
-                        exception.Message,
-                        _timeProvider.GetUtcNow(),
-                        cancellationToken),
+                _ = await _failures.HandleAsync(
+                    coverage.Source.SourceId,
+                    syncOnlyRequested,
+                    exception,
                     stoppingToken);
                 await Task.Delay(IdleDelay, stoppingToken);
             }
@@ -396,40 +378,5 @@ public sealed class ArchiveAdvancementHostedService : BackgroundService
             hasRunnableWork,
             hasOneDriveTransition,
             faceReviewBlockedOnOneDrive);
-    }
-
-    private async Task TryPersistRecoveryStateAsync(
-        string recoveryState,
-        Func<CancellationToken, Task> persistAsync,
-        CancellationToken stoppingToken)
-    {
-        try
-        {
-            await persistAsync(stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Host shutdown owns cancellation; recovery persistence must never turn it into a fault.
-        }
-        catch (Exception recoveryException)
-        {
-            _logger.LogError(
-                recoveryException,
-                "Archive advancement failed to persist recovery state {RecoveryState}; the worker will continue.",
-                recoveryState);
-        }
-    }
-
-    private static bool IsRetryableTransition(Exception exception)
-    {
-        if (exception is not InvalidOperationException)
-        {
-            return false;
-        }
-
-        string message = exception.Message;
-        return message.Contains("Retry after", StringComparison.OrdinalIgnoreCase) ||
-            message.Contains("currently being released", StringComparison.OrdinalIgnoreCase) ||
-            message.Contains("concurrency limit", StringComparison.OrdinalIgnoreCase);
     }
 }
