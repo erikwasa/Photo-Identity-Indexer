@@ -1,0 +1,122 @@
+using Npgsql;
+using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Testing.Postgres;
+using Xunit;
+
+namespace PhotoIdentity.Persistence.Tests;
+
+/// <summary>
+/// Disposable PostgreSQL with synthetic rows only: no originals, media or
+/// embeddings. Verifies the per-card count, the filter and the header total.
+/// </summary>
+[Trait("Category", PostgresTestContainer.Category)]
+public sealed class PostgresVideoLibraryFacesToReviewTests
+{
+    private const string Actor = "test-reviewer";
+
+    [Fact]
+    public async Task Faces_to_review_count_filter_and_total_follow_latest_decisions()
+    {
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
+        await database.InitializeAsync();
+
+        Guid source = Guid.NewGuid(), alice = Guid.NewGuid();
+        Guid noBatch = Guid.NewGuid(), twoFaces = Guid.NewGuid(), oneFace = Guid.NewGuid();
+        DateTimeOffset now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        await using (NpgsqlConnection db = await database.OpenConnectionAsync())
+        await using (NpgsqlCommand seed = db.CreateCommand())
+        {
+            seed.CommandText = """
+                INSERT INTO sources(id, kind, root_locator, created_at_utc)
+                VALUES (@source, 'local-folder', 'synthetic-faces-to-review', @now);
+                INSERT INTO people(id, display_name, created_at_utc)
+                VALUES (@alice, 'Alice Example', @now);
+                INSERT INTO assets(id, source_id, source_key, media_kind, created_at_utc)
+                VALUES (@a1, @source, 'synthetic/none.mp4', 'video', @now),
+                       (@a2, @source, 'synthetic/two.mp4', 'video', @now),
+                       (@a3, @source, 'synthetic/one.mp4', 'video', @now);
+                INSERT INTO asset_revisions(id, asset_id, content_sha256,
+                    size_bytes, observed_at_utc, media_type, media_kind)
+                VALUES (@none, @a1, repeat('1',64), 100, @now, 'video/mp4', 'video'),
+                       (@two, @a2, repeat('2',64), 100, @now - interval '1 hour', 'video/mp4', 'video'),
+                       (@one, @a3, repeat('3',64), 100, @now - interval '2 hours', 'video/mp4', 'video');
+                INSERT INTO video_revision_metadata(asset_revision_id, inspection_status,
+                    color_transfer, inspected_at_utc, tool_sha256, inspection_profile_id)
+                VALUES (@none, 'supported', 'bt709', @now, repeat('f',64), 'synthetic'),
+                       (@two, 'supported', 'bt709', @now, repeat('f',64), 'synthetic'),
+                       (@one, 'supported', 'bt709', @now, repeat('f',64), 'synthetic');
+                """;
+            seed.Parameters.AddWithValue("source", source);
+            seed.Parameters.AddWithValue("alice", alice);
+            seed.Parameters.AddWithValue("a1", Guid.NewGuid());
+            seed.Parameters.AddWithValue("a2", Guid.NewGuid());
+            seed.Parameters.AddWithValue("a3", Guid.NewGuid());
+            seed.Parameters.AddWithValue("none", noBatch);
+            seed.Parameters.AddWithValue("two", twoFaces);
+            seed.Parameters.AddWithValue("one", oneFace);
+            seed.Parameters.AddWithValue("now", now);
+            await seed.ExecuteNonQueryAsync();
+        }
+
+        var faces = new PostgresVideoFaceReviewRepository(database, TimeProvider.System);
+        await faces.PublishAsync(Batch(AssetRevisionId.From(twoFaces), '2', alice, faceCount: 2));
+        await faces.PublishAsync(Batch(AssetRevisionId.From(oneFace), '3', alice, faceCount: 1));
+        var library = new PostgresVideoLibraryRepository(database);
+
+        // No batch → 0; unreviewed batch → every face counts.
+        Assert.Equal("0,2,1", await CountsAsync(library, noBatch, twoFaces, oneFace));
+        Assert.Equal(new[] { twoFaces, oneFace }, await FilteredAsync(library)); // Library order: newest first.
+        Assert.Equal(2, (await library.GetCoverageAsync()).VideosWithFacesToReview);
+
+        // Fully reviewed batch leaves the filter and the total.
+        Guid single = Guid.Parse((await faces.GetCurrentAsync(AssetRevisionId.From(oneFace)))!
+            .Observations[0].Id);
+        await faces.RecordDecisionAsync(AssetRevisionId.From(oneFace), single, "cannot-tell", null, Actor);
+        Assert.Equal("0,2,0", await CountsAsync(library, noBatch, twoFaces, oneFace));
+        Assert.Equal(new[] { twoFaces }, await FilteredAsync(library));
+        Assert.Equal(1, (await library.GetCoverageAsync()).VideosWithFacesToReview);
+
+        Guid[] pair = (await faces.GetCurrentAsync(AssetRevisionId.From(twoFaces)))!
+            .Observations.Select(face => Guid.Parse(face.Id)).ToArray();
+        await faces.RecordDecisionAsync(AssetRevisionId.From(twoFaces), pair[0], "unknown", null, Actor);
+        Assert.Equal("1", await CountsAsync(library, twoFaces));
+        await faces.RecordDecisionAsync(AssetRevisionId.From(twoFaces), pair[1], "not-face", null, Actor);
+        await faces.RecordDecisionAsync(AssetRevisionId.From(twoFaces), pair[1], "known", alice, Actor);
+        Assert.Equal("0,0,0", await CountsAsync(library, noBatch, twoFaces, oneFace));
+        Assert.Empty(await FilteredAsync(library));
+        Assert.Equal(0, (await library.GetCoverageAsync()).VideosWithFacesToReview);
+
+        // A cleared decision returns the face to "to review".
+        await faces.RecordDecisionAsync(AssetRevisionId.From(twoFaces), pair[1], "clear", null, Actor);
+        Assert.Equal("0,1,0", await CountsAsync(library, noBatch, twoFaces, oneFace));
+        Assert.Equal(new[] { twoFaces }, await FilteredAsync(library));
+        Assert.Equal(1, (await library.GetCoverageAsync()).VideosWithFacesToReview);
+
+        // The filter composes with the playable-only filter (no proxies here).
+        Assert.Empty((await library.ListAsync(0, 24, playableOnly: true, facesToReviewOnly: true)).Items);
+    }
+
+    private static VideoFaceEvidencePublication Batch(
+        AssetRevisionId revision, char sha, Guid person, int faceCount) =>
+        new(revision, new string(sha, 64),
+            "wi0155-production-face-evidence-v1", "yunet-2023mar-fp32",
+            new string('b', 64), "sface-2021dec-fp32",
+            new string('c', 64), "sface-five-point-v1",
+            Enumerable.Range(0, faceCount).Select(frame =>
+                new VideoFaceProposedObservation(frame, 1000L * (frame + 1), 0,
+                    1920, 1080, .25, .1, .04, .08, [new(person, .8)])).ToArray());
+
+    private static async Task<string> CountsAsync(
+        PostgresVideoLibraryRepository library, params Guid[] revisions)
+    {
+        VideoLibraryPage page = await library.ListAsync(0, 24, playableOnly: false);
+        return string.Join(",", revisions.Select(id => Assert.Single(page.Items,
+            item => item.RevisionId.Value == id).FacesToReview));
+    }
+
+    private static async Task<Guid[]> FilteredAsync(PostgresVideoLibraryRepository library) =>
+        (await library.ListAsync(0, 24, playableOnly: false, facesToReviewOnly: true))
+            .Items.Select(item => item.RevisionId.Value).ToArray();
+}

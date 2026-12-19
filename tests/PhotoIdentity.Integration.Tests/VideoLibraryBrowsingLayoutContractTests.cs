@@ -38,6 +38,22 @@ public sealed class VideoLibraryBrowsingLayoutContractTests
     }
 
     [Fact]
+    public void Faces_to_review_link_filter_and_total_come_from_the_library_aggregate()
+    {
+        string root = RepositoryRoot();
+        string page = File.ReadAllText(Path.Combine(root, "src",
+            "PhotoIdentity.Web", "Pages", "Videos.razor"));
+
+        Assert.Contains("facesToReview={FacesToReviewOnly.ToString().ToLowerInvariant()}", page);
+        Assert.Contains("@Coverage.VideosWithFacesToReview</strong> videos with faces to review", page);
+        Assert.Contains("href=\"@($\"/videos/{video.RevisionId}/faces\")\">@FormatFacesToReview(video.FacesToReview)", page);
+        // No per-card request: the count arrives on the library page items.
+        Assert.DoesNotContain("face-review", page);
+        Assert.Equal("1 face to review", PhotoIdentity.Web.Pages.Videos.FormatFacesToReview(1));
+        Assert.Equal("3 faces to review", PhotoIdentity.Web.Pages.Videos.FormatFacesToReview(3));
+    }
+
+    [Fact]
     public void Gallery_posters_are_fitted_inside_a_fixed_stage_without_cropping_or_player_regression()
     {
         string root = RepositoryRoot();

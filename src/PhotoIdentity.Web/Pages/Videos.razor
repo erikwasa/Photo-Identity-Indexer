@@ -8,11 +8,19 @@
         <p class="eyebrow">Opt-in catalogue</p>
         <h1>Videos</h1>
         <p>Indexed video posters and playback of already-retained local proxies. Playing or seeking never downloads an online-only original or starts processing.</p>
+        @if (Coverage is not null)
+        {
+            <p class="video-library-faces-total"><strong>@Coverage.VideosWithFacesToReview</strong> videos with faces to review</p>
+        }
     </div>
     <div class="video-library-actions">
         <label class="video-library-filter">
             <input type="checkbox" @bind="PlayableOnly" @bind:after="RefreshAsync" disabled="@Loading" />
             Playable videos only
+        </label>
+        <label class="video-library-filter">
+            <input type="checkbox" @bind="FacesToReviewOnly" @bind:after="RefreshAsync" disabled="@Loading" />
+            Faces to review
         </label>
         <a class="button secondary" href="/video-search">Search indexed videos</a>
         <button class="button secondary" @onclick="RefreshAsync" disabled="@Loading">Refresh</button>
@@ -43,8 +51,16 @@ else if (Error is not null)
 else if (Items.Count == 0)
 {
     <section class="empty-state" role="status">
-        <h2>@(PlayableOnly ? "No playable video proxies" : "No videos indexed yet")</h2>
-        <p>@(PlayableOnly ? "Switch off the playable-only filter to see the full catalogue. Browsing does not start video processing." : "This library only displays videos registered through the opt-in local video workflow.")</p>
+        @if (FacesToReviewOnly)
+        {
+            <h2>No videos with faces to review</h2>
+            <p>Every sampled face in the matching videos has a review decision. Switch off the filter to see the full catalogue.</p>
+        }
+        else
+        {
+            <h2>@(PlayableOnly ? "No playable video proxies" : "No videos indexed yet")</h2>
+            <p>@(PlayableOnly ? "Switch off the playable-only filter to see the full catalogue. Browsing does not start video processing." : "This library only displays videos registered through the opt-in local video workflow.")</p>
+        }
     </section>
 }
 else
@@ -94,6 +110,10 @@ else
                             }
                         </ul>
                     }
+                    @if (video.FacesToReview > 0)
+                    {
+                        <a class="video-library-faces-to-review" href="@($"/videos/{video.RevisionId}/faces")">@FormatFacesToReview(video.FacesToReview)</a>
+                    }
                     <a class="button secondary" href="@($"/videos/{video.RevisionId}")">Video details &amp; people</a>
                     @if (video.HasPlayableProxy)
                     {
@@ -130,6 +150,7 @@ else
     private bool Loading;
     private bool HasMore;
     private bool PlayableOnly;
+    private bool FacesToReviewOnly;
     private VideoLibraryCoverageResponse? Coverage;
     private string? Error;
     private const int PageSize = 24;
@@ -171,7 +192,7 @@ else
         try
         {
             using HttpResponseMessage response = await Http.GetAsync(
-                $"/api/videos?offset={Items.Count}&limit={PageSize}&playableOnly={PlayableOnly.ToString().ToLowerInvariant()}");
+                $"/api/videos?offset={Items.Count}&limit={PageSize}&playableOnly={PlayableOnly.ToString().ToLowerInvariant()}&facesToReview={FacesToReviewOnly.ToString().ToLowerInvariant()}");
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 Error = "Enable PhotoIdentity:VideoLibraryEnabled on the local server after completing video ingestion and poster verification.";
@@ -221,6 +242,9 @@ else
         return duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss") :
             duration.ToString(@"m\:ss");
     }
+
+    public static string FormatFacesToReview(int count) =>
+        count == 1 ? "1 face to review" : $"{count} faces to review";
 
     private static string FormatResolution(int? width, int? height, int? rotation) =>
         width is int w && height is int h

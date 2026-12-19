@@ -82,6 +82,7 @@
 .video-library-steps li { padding: 0 .35rem; border: 1px solid currentColor; border-radius: .6rem; opacity: .55; }
 .video-library-steps li[data-state="done"] { opacity: 1; }
 .video-library-steps li[data-state="failed"] { opacity: 1; font-weight: 600; }
+.video-library-faces-to-review { font-weight: 600; }
 .video-library-more { margin-top: 1.5rem; display: flex; justify-content: center; }
 
 .video-library-player {
