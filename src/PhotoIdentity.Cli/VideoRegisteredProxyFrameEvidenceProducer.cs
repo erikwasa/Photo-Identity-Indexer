@@ -2,9 +2,9 @@ using System.Security.Cryptography;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Persistence.Postgres;
-using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Recognition.Onnx.Semantic;
 using PhotoIdentity.Video;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Cli;
 

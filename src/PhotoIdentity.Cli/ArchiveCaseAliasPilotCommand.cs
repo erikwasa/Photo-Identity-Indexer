@@ -230,9 +230,13 @@ public static class ArchiveCaseAliasPilotCommandRunner
         await using StreamWriter receipt = new(file, new UTF8Encoding(false));
         await AppendReceiptAsync(receipt, new
         {
-            schemaVersion = 1, status = "started", operation = options.Operation,
-            sourceDatabase = options.DatabaseName, manifestSha256 = manifest.Sha256,
-            pairCount = manifest.Pairs.Count, retirementPolicy = options.RetirementPolicy,
+            schemaVersion = 1,
+            status = "started",
+            operation = options.Operation,
+            sourceDatabase = options.DatabaseName,
+            manifestSha256 = manifest.Sha256,
+            pairCount = manifest.Pairs.Count,
+            retirementPolicy = options.RetirementPolicy,
             createdAtUtc = DateTimeOffset.UtcNow
         });
 
@@ -245,8 +249,11 @@ public static class ArchiveCaseAliasPilotCommandRunner
                     manifest.Pairs, manifest.ExpectedAutomaticReviews, cancellationToken);
                 await AppendReceiptAsync(receipt, new
                 {
-                    status = "completed", succeeded = retired, alreadyCompleted = 0,
-                    atomic = true, completedAtUtc = DateTimeOffset.UtcNow
+                    status = "completed",
+                    succeeded = retired,
+                    alreadyCompleted = 0,
+                    atomic = true,
+                    completedAtUtc = DateTimeOffset.UtcNow
                 });
                 await output.WriteLineAsync(
                     $"BULK APPLY: {retired} pairs committed atomically; " +
@@ -258,8 +265,10 @@ public static class ArchiveCaseAliasPilotCommandRunner
             {
                 await AppendReceiptAsync(receipt, new
                 {
-                    status = "failed-or-unconfirmed", atomic = true,
-                    errorType = e.GetType().Name, completedAtUtc = DateTimeOffset.UtcNow
+                    status = "failed-or-unconfirmed",
+                    atomic = true,
+                    errorType = e.GetType().Name,
+                    completedAtUtc = DateTimeOffset.UtcNow
                 });
                 throw; // Transaction disposal rolls back unless commit already succeeded.
             }
@@ -292,8 +301,10 @@ public static class ArchiveCaseAliasPilotCommandRunner
                     // A failed/partial apply may have left later candidates untouched.
                     await AppendReceiptAsync(receipt, new
                     {
-                        status = "not-retired", request.SecondaryAssetId,
-                        request.SurvivorAssetId, completedAtUtc = DateTimeOffset.UtcNow
+                        status = "not-retired",
+                        request.SecondaryAssetId,
+                        request.SurvivorAssetId,
+                        completedAtUtc = DateTimeOffset.UtcNow
                     });
                     continue;
                 }
@@ -304,13 +315,17 @@ public static class ArchiveCaseAliasPilotCommandRunner
                 else succeeded++;
                 await AppendReceiptAsync(receipt, new
                 {
-                    status = outcome.ToString(), request.SecondaryAssetId,
-                    request.SurvivorAssetId, completedAtUtc = DateTimeOffset.UtcNow
+                    status = outcome.ToString(),
+                    request.SecondaryAssetId,
+                    request.SurvivorAssetId,
+                    completedAtUtc = DateTimeOffset.UtcNow
                 });
             }
             await AppendReceiptAsync(receipt, new
             {
-                status = "completed", succeeded, alreadyCompleted,
+                status = "completed",
+                succeeded,
+                alreadyCompleted,
                 completedAtUtc = DateTimeOffset.UtcNow
             });
         }
@@ -318,7 +333,9 @@ public static class ArchiveCaseAliasPilotCommandRunner
         {
             await AppendReceiptAsync(receipt, new
             {
-                status = "failed-stop", succeeded, alreadyCompleted,
+                status = "failed-stop",
+                succeeded,
+                alreadyCompleted,
                 errorType = exception.GetType().Name,
                 completedAtUtc = DateTimeOffset.UtcNow
             });

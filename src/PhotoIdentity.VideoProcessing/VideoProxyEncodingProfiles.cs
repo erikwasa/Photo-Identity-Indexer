@@ -91,13 +91,13 @@ public static class VideoProxyEncodingProfiles
     // Metadata chooses the conversion, never the operator's output quality.
     public static VideoProxyEncodingProfile ResolveForInput(
         string qualityKey, bool fullRange) => (qualityKey, fullRange) switch
-    {
-        (StandardKey, false) => Standard,
-        (CompactKey, false) => Compact,
-        (StandardKey, true) => Rec709FullRange,
-        (CompactKey, true) => Rec709FullRangeCompact,
-        _ => throw new ArgumentException("Select Standard 720p or Compact 540p.")
-    };
+        {
+            (StandardKey, false) => Standard,
+            (CompactKey, false) => Compact,
+            (StandardKey, true) => Rec709FullRange,
+            (CompactKey, true) => Rec709FullRangeCompact,
+            _ => throw new ArgumentException("Select Standard 720p or Compact 540p.")
+        };
 
     public static bool IsEligible(VideoProxyEncodingProfile profile,
         PhotoIdentity.Video.VideoRevisionInspection? input) =>

@@ -6,10 +6,10 @@ using PhotoIdentity.Api;
 using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
+using Xunit;
 using WebPhotoTagDefinitionResponse = PhotoIdentity.Web.Contracts.PhotoTagDefinitionResponse;
 using WebPhotoTagMutationRequest = PhotoIdentity.Web.Contracts.PhotoTagMutationRequest;
 using WebPhotoTagResponse = PhotoIdentity.Web.Contracts.PhotoTagResponse;
-using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
 

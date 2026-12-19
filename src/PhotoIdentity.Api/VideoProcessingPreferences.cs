@@ -1,7 +1,7 @@
-using System.Text.Json;
 using System.Globalization;
-using PhotoIdentity.Video;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using PhotoIdentity.Video;
 using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Api;

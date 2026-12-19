@@ -261,10 +261,14 @@ public static class VideoFrameScratchRecoveryCommandRunner
             rootMarkerVerified = true,
             minimumAgeHours = options.MinimumAgeHours,
             report,
-            originalsOpened = false, oneDriveHydrationRequested = false,
-            captionsReturned = false, embeddingsReturned = false,
-            videoJobsEnqueued = false, schemaChanged = false,
-            databaseOpened = false, azureInvoked = false,
+            originalsOpened = false,
+            oneDriveHydrationRequested = false,
+            captionsReturned = false,
+            embeddingsReturned = false,
+            videoJobsEnqueued = false,
+            schemaChanged = false,
+            databaseOpened = false,
+            azureInvoked = false,
             activeWorkspacesDeleted = false
         }, CliJsonOptions.CamelCase));
         return report.Blocked ? 1 : 0;

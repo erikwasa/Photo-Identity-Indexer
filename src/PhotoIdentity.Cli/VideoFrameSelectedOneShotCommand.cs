@@ -46,7 +46,7 @@ public sealed record VideoFrameSelectedOneShotOptions(
                 "--ollama-sha256" or
                 "--ollama-model" or "--ollama-base-url" or "--max-frames" or
                 "--scene-boundaries-ms") ||
-                i+1 >= args.Length || args[i+1].StartsWith("--", StringComparison.Ordinal) ||
+                i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal) ||
                 !values.TryAdd(key, args[++i]))
                 throw new ArgumentException(
                     "Unknown, repeated or incomplete selected frame job option.");
@@ -354,11 +354,17 @@ public static class VideoFrameSelectedOneShotCommandRunner
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0190-selected-frame-evidence-v1",
-            dryRun, admitted, published, reasonCode,
+            dryRun,
+            admitted,
+            published,
+            reasonCode,
             samplingMode = sceneAnnotated ? "annotated-scene" : "interval",
-            originalsOpened = false, oneDriveHydrationRequested = false,
-            maximumConcurrentJobs = 1, maximumFrames = MaximumFrames,
+            originalsOpened = false,
+            oneDriveHydrationRequested = false,
+            maximumConcurrentJobs = 1,
+            maximumFrames = MaximumFrames,
             executionWallMs,
-            automaticallyEnabled = false, captionsReturned = false
+            automaticallyEnabled = false,
+            captionsReturned = false
         }));
 }

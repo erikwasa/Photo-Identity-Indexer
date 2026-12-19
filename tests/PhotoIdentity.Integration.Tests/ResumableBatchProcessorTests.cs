@@ -1,7 +1,7 @@
+using System.Text.Json;
 using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Worker;
-using System.Text.Json;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;

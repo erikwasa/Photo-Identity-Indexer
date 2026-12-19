@@ -1,5 +1,5 @@
-using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Video;

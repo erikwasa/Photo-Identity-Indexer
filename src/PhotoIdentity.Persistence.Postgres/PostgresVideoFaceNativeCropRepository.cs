@@ -193,7 +193,8 @@ public sealed class PostgresVideoFaceNativeCropRepository(PostgresCatalogueDatab
                         sourceRow.TimestampMs)
                     sourceRow = null;
                 else
-                    sourceRow = sourceRow with {
+                    sourceRow = sourceRow with
+                    {
                         DurationMilliseconds = plan.DurationMilliseconds
                     };
             }

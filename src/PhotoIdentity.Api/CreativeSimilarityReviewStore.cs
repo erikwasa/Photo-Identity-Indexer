@@ -19,7 +19,7 @@ public sealed class CreativeSimilarityReviewStore
     private readonly string _path;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-        { WriteIndented = true };
+    { WriteIndented = true };
 
     public CreativeSimilarityReviewStore(string localRoot)
     {

@@ -392,7 +392,7 @@ public sealed class PostgresVideoFacePresenceRepository(
         write.Parameters.AddWithValue("review", reviewAction);
         write.Parameters.AddWithValue("add", addAction);
         write.Parameters.Add(new Npgsql.NpgsqlParameter("remove", NpgsqlTypes.NpgsqlDbType.Bigint)
-            { Value = removeAction.HasValue ? removeAction.Value : DBNull.Value });
+        { Value = removeAction.HasValue ? removeAction.Value : DBNull.Value });
         write.Parameters.AddWithValue("kind", kind);
         write.Parameters.AddWithValue("actor", actor.Trim());
         write.Parameters.AddWithValue("at", timeProvider.GetUtcNow());

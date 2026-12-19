@@ -101,10 +101,14 @@ public sealed class VideoIngestCommandTests
         Assert.Null(supported.AudioChannels);
         Assert.Null(supported.AudioSampleRateHz);
 
-        VideoPilotMetadata unknown = hlg with {
-            VideoCodec = "mpeg4", Profile = "Simple",
-            AverageFrameRate = "0/0", DurationSeconds = null,
-            HasCreationTime = false, HasLocation = false
+        VideoPilotMetadata unknown = hlg with
+        {
+            VideoCodec = "mpeg4",
+            Profile = "Simple",
+            AverageFrameRate = "0/0",
+            DurationSeconds = null,
+            HasCreationTime = false,
+            HasLocation = false
         };
         var unsupported = VideoSourceInspection.BuildInspection(revision, unknown, hash, when);
         Assert.Equal("unsupported", unsupported.InspectionStatus);

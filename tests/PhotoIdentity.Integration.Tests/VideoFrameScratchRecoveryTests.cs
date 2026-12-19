@@ -1,6 +1,6 @@
 using PhotoIdentity.Cli;
-using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Video;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -162,7 +162,8 @@ public sealed class VideoFrameScratchRecoveryTests
                 string link = Path.Combine(young, "forbidden-junction");
                 try { Directory.CreateSymbolicLink(link, target); }
                 catch (Exception e) when (e is UnauthorizedAccessException or
-                    IOException or PlatformNotSupportedException) { return; }
+                    IOException or PlatformNotSupportedException)
+                { return; }
                 var invalid = VideoFrameScratchRecovery.InspectAndRecover(
                     root, apply: false, DateTimeOffset.UtcNow, minimumAgeHours: 6);
                 Assert.True(invalid.Blocked);

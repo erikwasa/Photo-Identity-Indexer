@@ -1,6 +1,7 @@
 using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
 namespace PhotoIdentity.Catalog;
+
 public sealed record ArchiveSourceScanBaseline(
     string SourceKey,
     bool WasDeleted,

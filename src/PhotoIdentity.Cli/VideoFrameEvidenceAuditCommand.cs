@@ -130,7 +130,9 @@ public static class VideoFrameEvidenceAuditCommandRunner
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0190-frame-evidence-audit-v1",
-            readOnly = true, current, reasonCode = reason,
+            readOnly = true,
+            current,
+            reasonCode = reason,
             expectedFrames = result?.ExpectedFrames ?? 0,
             durableFrames = result?.FrameRows ?? 0,
             embeddingDimensions = result?.Dimensions ?? 0,
@@ -140,9 +142,12 @@ public static class VideoFrameEvidenceAuditCommandRunner
             firstTimestampMs = current ? result!.FirstTimestampMs : (long?)null,
             lastTimestampMs = current ? result!.LastTimestampMs : (long?)null,
             durationMs = current ? (long)(result!.DurationSeconds * 1000m) : (long?)null,
-            originalsOpened = false, oneDriveHydrationRequested = false,
-            captionsReturned = false, embeddingsReturned = false,
-            videoJobsEnqueued = false, schemaChanged = false
+            originalsOpened = false,
+            oneDriveHydrationRequested = false,
+            captionsReturned = false,
+            embeddingsReturned = false,
+            videoJobsEnqueued = false,
+            schemaChanged = false
         }));
         return current ? 0 : 1;
     }

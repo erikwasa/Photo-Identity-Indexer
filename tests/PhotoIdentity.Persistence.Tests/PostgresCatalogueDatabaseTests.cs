@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
+using Npgsql;
 using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
-using PhotoIdentity.Faces;
-using Xunit;
-using Npgsql;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Faces;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
+using Xunit;
 
 namespace PhotoIdentity.Persistence.Tests;
 

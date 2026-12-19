@@ -157,7 +157,7 @@ public sealed class VideoManagedHydrationCoordinator(
                             "Photo work has priority over video inspection.");
                     if (await sourceOwnership.GetAsync(
                             observation.AssetId, token) is
-                            { IsActive: true, IsReleaseRequested: true })
+                        { IsActive: true, IsReleaseRequested: true })
                         throw new InvalidOperationException(
                             "Uninspected video is already being released.");
 

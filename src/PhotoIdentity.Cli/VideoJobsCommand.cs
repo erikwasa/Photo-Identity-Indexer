@@ -116,7 +116,9 @@ public static class VideoJobsCommandRunner
                 schemaVersion = PostgresCatalogueDatabase.CurrentSchemaVersion,
                 executionEnabled = false, // no background worker is registered
                 photoPriority,
-                control, overview, recent
+                control,
+                overview,
+                recent
             }, CliJsonOptions.CamelCase));
             return 0;
         }
@@ -135,7 +137,8 @@ public static class VideoJobsCommandRunner
                 output.WriteLine(JsonSerializer.Serialize(new
                 {
                     protocol = "wi0188-video-lease-recovery-v1",
-                    dryRun = true, visibleExpiredLeases = before.ExpiredLeases
+                    dryRun = true,
+                    visibleExpiredLeases = before.ExpiredLeases
                 }, CliJsonOptions.CamelCase));
                 return 0;
             }
@@ -145,7 +148,8 @@ public static class VideoJobsCommandRunner
             output.WriteLine(JsonSerializer.Serialize(new
             {
                 protocol = "wi0188-video-lease-recovery-v1",
-                dryRun = false, recovered = recoveredCount
+                dryRun = false,
+                recovered = recoveredCount
             }, CliJsonOptions.CamelCase));
             return 0;
         }

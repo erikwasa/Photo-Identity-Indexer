@@ -104,10 +104,15 @@ public static class VideoProxyRetentionPreviewCommandRunner
         output.WriteLine(JsonSerializer.Serialize(new
         {
             protocol = "wi0189-registered-proxy-retention-preview-v1",
-            report.DryRun, report.Admitted, report.Reason,
-            report.RegisteredRecords, report.PinnedRecords,
-            report.RegisteredBytesBefore, report.IncomingReservedBytes,
-            report.PlannedEvictions, report.PlannedReclaimedBytes,
+            report.DryRun,
+            report.Admitted,
+            report.Reason,
+            report.RegisteredRecords,
+            report.PinnedRecords,
+            report.RegisteredBytesBefore,
+            report.IncomingReservedBytes,
+            report.PlannedEvictions,
+            report.PlannedReclaimedBytes,
             report.ProjectedRegisteredBytes,
             registeredOnly = true,
             filesystemQuotaEnforced = false
