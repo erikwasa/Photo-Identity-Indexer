@@ -204,17 +204,18 @@ public sealed class PostgresArchiveSourceScanBatchRepository : IArchiveSourceSca
         // rows. The stage UNIQUE constraint is case-sensitive, so two previously
         // unseen spellings could otherwise both be inserted in one scan batch.
         // Normalization deliberately matches the archive alias retirement map.
+        // These guards join on a computed key, so no index applies. Under EXISTS the
+        // planner bets on an early match and picks a nested loop, which is quadratic
+        // and timed out on a 28k-file folder. GROUP BY and count(*) keep them hashed.
         using (NpgsqlCommand incomingAliases = connection.CreateCommand())
         {
             incomingAliases.Transaction = transaction;
             incomingAliases.CommandText = """
                 SELECT EXISTS (
                     SELECT 1
-                    FROM archive_source_scan_stage AS first
-                    INNER JOIN archive_source_scan_stage AS second
-                      ON first.ordinal < second.ordinal
-                     AND lower(replace(first.source_key, chr(92), '/')) =
-                         lower(replace(second.source_key, chr(92), '/'))
+                    FROM archive_source_scan_stage
+                    GROUP BY lower(replace(source_key, chr(92), '/'))
+                    HAVING count(*) > 1
                 );
                 """;
             if (await incomingAliases.ExecuteScalarAsync(cancellationToken) is true)
@@ -327,14 +328,12 @@ public sealed class PostgresArchiveSourceScanBatchRepository : IArchiveSourceSca
                      AND exact.source_key = stage.source_key
                     WHERE exact.id IS NULL
                 )
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM unseen_source_keys AS incoming
-                    INNER JOIN assets AS existing
-                      ON existing.source_id = @source_id
-                     AND lower(replace(existing.source_key, chr(92), '/')) =
-                          lower(replace(incoming.source_key, chr(92), '/'))
-                );
+                SELECT count(*) > 0
+                FROM unseen_source_keys AS incoming
+                INNER JOIN assets AS existing
+                  ON existing.source_id = @source_id
+                 AND lower(replace(existing.source_key, chr(92), '/')) =
+                      lower(replace(incoming.source_key, chr(92), '/'));
                 """;
             caseAliasGuard.Parameters.AddWithValue("source_id", source.SourceId.Value);
             if (await caseAliasGuard.ExecuteScalarAsync(cancellationToken) is true)
@@ -360,15 +359,13 @@ public sealed class PostgresArchiveSourceScanBatchRepository : IArchiveSourceSca
                 using NpgsqlCommand excludedAliasGuard = connection.CreateCommand();
                 excludedAliasGuard.Transaction = transaction;
                 excludedAliasGuard.CommandText = """
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM archive_source_scan_stage AS stage
-                        INNER JOIN source_copy_exclusions AS excluded
-                          ON excluded.source_id = @source_id
-                         AND lower(replace(excluded.source_key, chr(92), '/')) =
-                              lower(replace(stage.source_key, chr(92), '/'))
-                         AND excluded.source_key <> stage.source_key
-                    );
+                    SELECT count(*) > 0
+                    FROM archive_source_scan_stage AS stage
+                    INNER JOIN source_copy_exclusions AS excluded
+                      ON excluded.source_id = @source_id
+                     AND lower(replace(excluded.source_key, chr(92), '/')) =
+                          lower(replace(stage.source_key, chr(92), '/'))
+                     AND excluded.source_key <> stage.source_key;
                     """;
                 excludedAliasGuard.Parameters.AddWithValue("source_id", source.SourceId.Value);
                 if (await excludedAliasGuard.ExecuteScalarAsync(cancellationToken) is true)
