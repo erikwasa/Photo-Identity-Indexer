@@ -1,0 +1,34 @@
+# Text files are LF in the index and in the working tree, matching .editorconfig (end_of_line = lf).
+# This overrides core.autocrlf, so `dotnet format` does not mark every file as modified on Windows.
+* text=auto eol=lf
+
+# cmd.exe mis-parses labels/goto in LF batch files, so Windows batch scripts stay CRLF on disk.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Never convert binary content.
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.bmp    binary
+*.ico    binary
+*.webp   binary
+*.heic   binary
+*.tif    binary
+*.tiff   binary
+*.onnx   binary
+*.pt     binary
+*.bin    binary
+*.safetensors binary
+*.zip    binary
+*.7z     binary
+*.gz     binary
+*.tar    binary
+*.nupkg  binary
+*.dll    binary
+*.exe    binary
+*.pdf    binary
+*.mp4    binary
+*.mov    binary
+*.db     binary
