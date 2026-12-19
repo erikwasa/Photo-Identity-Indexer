@@ -10,7 +10,11 @@ public sealed record VideoLibraryItemResponse(
     int? RotationDegrees,
     DateTimeOffset? CaptureAtUtc,
     bool HasPoster,
-    bool HasPlayableProxy);
+    bool HasPlayableProxy,
+    IReadOnlyList<VideoStepMarkerResponse>? Markers = null);
+
+/// <summary>Card marker: step name and state only (no dates, reasons or text).</summary>
+public sealed record VideoStepMarkerResponse(string Step, string State);
 
 public sealed record VideoLibraryResponse(
     IReadOnlyList<VideoLibraryItemResponse> Items,

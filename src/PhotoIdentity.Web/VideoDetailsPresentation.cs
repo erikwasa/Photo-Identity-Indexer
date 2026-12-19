@@ -75,6 +75,44 @@ public static class VideoDetailsPresentation
         return known.Length > 0 ? string.Join(" · ", known) : "Unknown";
     }
 
+    public static string FormatProcessingStepName(string step) => step switch
+    {
+        "added" => "Added to catalogue",
+        "inspected" => "Inspected",
+        "playable" => "Playable version",
+        "poster" => "Poster",
+        "faces" => "Faces",
+        "captions" => "Captions",
+        "location" => "Location",
+        _ => step,
+    };
+
+    /// <summary>Done (local date) · not done yet · skipped (reason) · failed (code), plus the
+    /// face outcome and location wording the details page shows.</summary>
+    public static string FormatProcessingStep(
+        string step, string state, DateTimeOffset? atUtc, string? reason, int? faceCount)
+    {
+        if (state == "skipped")
+            return reason == "no-gps" ? "No GPS in the video" : $"Skipped ({reason ?? "unknown"})";
+        if (state == "failed") return $"Failed, attempts used up ({reason ?? "unknown"})";
+        if (state != "done") return "Not done yet";
+        string text = atUtc is DateTimeOffset date
+            ? "Done " + date.ToLocalTime().ToString(LocalRecordingTimePattern, CultureInfo.InvariantCulture)
+            : "Done";
+        if (step == "faces" && faceCount is int count)
+            text += count == 0 ? " · no faces in the checked frames" : count == 1 ? " · 1 face found" : $" · {count} faces found";
+        if (step == "location" && reason == "manual") text += " · set manually";
+        return text;
+    }
+
+    public static string ProcessingMarkerGlyph(string state) => state switch
+    {
+        "done" => "✓",
+        "failed" => "!",
+        "skipped" => "–",
+        _ => "·",
+    };
+
     public static string FormatFrameRate(string? rational)
     {
         string[] parts = (rational ?? "").Split('/');

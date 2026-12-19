@@ -2,6 +2,7 @@ using System.Globalization;
 using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.Web.Contracts;
 
 namespace PhotoIdentity.Api;
 
@@ -16,6 +17,7 @@ public static class VideoDetailsEndpoints
     public static IEndpointRouteBuilder MapVideoDetailsEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/videos/{revisionId}/details", GetAsync);
+        endpoints.MapGet("/api/videos/{revisionId}/processing", GetProcessingAsync);
         endpoints.MapPut("/api/videos/{revisionId}/capture-time", SetCaptureAsync);
         endpoints.MapDelete("/api/videos/{revisionId}/capture-time", ClearCaptureAsync);
         endpoints.MapPost("/api/videos/{revisionId}/people", AddPersonAsync);
@@ -60,6 +62,18 @@ public static class VideoDetailsEndpoints
         if (!TryRevision(revisionId, out AssetRevisionId id)) return Invalid();
         VideoDetailsRecord? details = await repository.GetAsync(id, cancellationToken);
         return details is null ? Results.NotFound() : Results.Ok(details);
+    }
+
+    private static async Task<IResult> GetProcessingAsync(
+        string revisionId, PostgresVideoProcessingStatusRepository repository,
+        IConfiguration settings, HttpContext context, CancellationToken cancellationToken)
+    {
+        NoStore(context);
+        if (!Enabled(settings)) return Results.NotFound();
+        if (!TryRevision(revisionId, out AssetRevisionId id)) return Invalid();
+        IReadOnlyList<VideoProcessingStep>? steps = await repository.GetStepsAsync(id, cancellationToken);
+        return steps is null ? Results.NotFound() : Results.Ok(steps.Select(step =>
+            new VideoProcessingStepResponse(step.Step, step.State, step.AtUtc, step.Reason, step.FaceCount)));
     }
 
     private static async Task<IResult> ApplyAsync(

@@ -70,6 +70,18 @@
     font-size: .85rem;
 }
 .video-library-card-body span { opacity: .78; }
+.video-library-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: .75rem;
+}
+.video-library-steps li { padding: 0 .35rem; border: 1px solid currentColor; border-radius: .6rem; opacity: .55; }
+.video-library-steps li[data-state="done"] { opacity: 1; }
+.video-library-steps li[data-state="failed"] { opacity: 1; font-weight: 600; }
 .video-library-more { margin-top: 1.5rem; display: flex; justify-content: center; }
 
 .video-library-player {

@@ -109,6 +109,7 @@ public partial class Program
         builder.Services.AddSingleton<PostgresPhotoSearchRepository>();
         builder.Services.AddSingleton<PostgresVideoLibraryRepository>();
         builder.Services.AddSingleton<PostgresVideoDetailsRepository>();
+        builder.Services.AddSingleton<PostgresVideoProcessingStatusRepository>();
         builder.Services.AddSingleton<PostgresVideoFaceReviewRepository>();
         builder.Services.AddSingleton<PostgresVideoFacePresenceRepository>();
         builder.Services.AddSingleton<PostgresVideoFaceNativeCropRepository>();
