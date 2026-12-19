@@ -45,8 +45,9 @@ powershell.exe -NoProfile -File .\tests\PowerShell\launcher-stop-resume.tests.ps
 ~~~
 
 `claude-hooks.tests.ps1` feeds synthetic payloads to the Claude Code hooks in `.claude/hooks/`
-(push rules, guarded paths, malformed input, the Stop hook) and checks the media Read denies in
-`.claude/settings.json`. It uses temporary Git repositories, never pushes, and runs in Windows CI:
+(push rules, guarded paths, malformed input, the Stop hook) and checks `.claude/settings.json`: the media
+Read denies, the push/merge/reset denies, the `gh api`/`dotnet ef`/container `ask` rules, and that no
+`allow` rule covers a blocked action. It uses temporary Git repositories, never pushes, and runs in Windows CI:
 
 ~~~powershell
 pwsh -NoProfile -File .\tests\PowerShell\claude-hooks.tests.ps1
