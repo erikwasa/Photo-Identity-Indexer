@@ -127,7 +127,7 @@ public sealed class PostgresVideoFaceReviewRepository(
     public async Task<Guid> PublishAsync(
         VideoFaceEvidencePublication proposal, CancellationToken token = default)
     {
-        // A zero-observation receipt is permitted ONLY inside a selected
+        // A zero-observation receipt is permitted ONLY inside a FaceEvidence
         // job's lease-fenced, source-attested success transaction.
         ArgumentNullException.ThrowIfNull(proposal);
         if (proposal.Observations is { Count: 0 })
@@ -139,8 +139,8 @@ public sealed class PostgresVideoFaceReviewRepository(
 
     /// <summary>
     /// All-or-nothing evidence and job success. Never called from an HTTP
-    /// endpoint or hosted service; the separately selected producer/adapter
-    /// must hold a live operator lease across extraction and matching.
+    /// endpoint; the FaceEvidence worker adapter (Archive run or one-shot
+    /// CLI) must hold a live job lease across extraction and matching.
     /// </summary>
     public Task<Guid?> TryPublishLeasedAsync(
         VideoProcessingJobLease lease, VideoFaceEvidencePublication proposal,
@@ -186,15 +186,18 @@ public sealed class PostgresVideoFaceReviewRepository(
         if (lease is not null)
         {
             // Required lock order: source -> operator control -> job.
-            // No broad video enable switch may authorize face inference:
-            // a nonexpired specifically selected FaceEvidence job is mandatory.
+            // Same authorization as the claim and PostgresVideoLeaseSafetyProbe:
+            // video processing on for this generation, and either no selected
+            // job (the Archive run, #971/#1035) or this job with a live grant.
             await using NpgsqlCommand scope = connection.CreateCommand();
             scope.Transaction = tx;
             scope.CommandText = """
                 SELECT generation FROM video_processing_control
                 WHERE singleton_id=1 AND enabled AND NOT paused
-                  AND generation=@generation AND selected_job_id=@job
-                  AND authorization_expires_at_utc>clock_timestamp()
+                  AND generation=@generation
+                  AND (selected_job_id IS NULL OR
+                       (selected_job_id=@job
+                        AND authorization_expires_at_utc>clock_timestamp()))
                 FOR UPDATE;
                 """;
             scope.Parameters.AddWithValue("generation", lease.ControlGeneration);
@@ -376,8 +379,9 @@ public sealed class PostgresVideoFaceReviewRepository(
                   SELECT 1 FROM video_processing_control control
                   WHERE control.singleton_id=1 AND control.enabled AND NOT control.paused
                     AND control.generation=@generation
-                    AND control.selected_job_id=@job
-                    AND control.authorization_expires_at_utc>clock_timestamp())
+                    AND (control.selected_job_id IS NULL OR
+                         (control.selected_job_id=@job
+                          AND control.authorization_expires_at_utc>clock_timestamp())))
               AND EXISTS (
                   SELECT 1 FROM asset_revisions revision
                   JOIN assets asset ON asset.id=revision.asset_id

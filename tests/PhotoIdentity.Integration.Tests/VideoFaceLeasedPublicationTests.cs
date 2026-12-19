@@ -78,63 +78,8 @@ public sealed class VideoFaceLeasedPublicationTests
                     """;
                 Assert.True((bool)(await schemaProbeCommand.ExecuteScalarAsync())!);
             }
-            Guid source = Guid.NewGuid(), videoAsset = Guid.NewGuid(),
-                photoAsset = Guid.NewGuid(), videoId = Guid.NewGuid(),
-                photoId = Guid.NewGuid(), person = Guid.NewGuid(),
-                face = Guid.NewGuid(), crop = Guid.NewGuid();
-            byte[] vectorBlob = new byte[128 * sizeof(float)];
-            float[] vector = new float[128];
-            vector[0] = 1;
-            Buffer.BlockCopy(vector, 0, vectorBlob, 0, vectorBlob.Length);
-            await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
-            await using (NpgsqlCommand seed = connection.CreateCommand())
-            {
-                seed.CommandText = """
-                    INSERT INTO sources(id,kind,root_locator,created_at_utc)
-                    VALUES (@source,'local-folder','synthetic-face-lease',now());
-                    INSERT INTO assets(id,source_id,source_key,created_at_utc,media_kind)
-                    VALUES (@video_asset,@source,'synthetic.mp4',now(),'video'),
-                           (@photo_asset,@source,'exemplar.jpg',now(),'photo');
-                    INSERT INTO asset_revisions
-                      (id,asset_id,media_kind,content_sha256,size_bytes,observed_at_utc,media_type)
-                    VALUES (@video,@video_asset,'video',repeat('a',64),4000,now(),'video/mp4'),
-                           (@photo,@photo_asset,'photo',repeat('e',64),3000,now(),'image/jpeg');
-                    INSERT INTO video_revision_metadata
-                      (asset_revision_id,inspection_status,duration_seconds,
-                       color_transfer,coded_width,coded_height,
-                       inspected_at_utc,tool_sha256,inspection_profile_id)
-                    VALUES (@video,'supported',8,'bt709',1600,900,
-                            now(),repeat('b',64),'synthetic');
-                    INSERT INTO people(id,display_name,created_at_utc)
-                    VALUES (@person,'Test person',now());
-                    INSERT INTO face_occurrences(id,asset_revision_id,ordinal,created_at_utc)
-                    VALUES (@face,@photo,0,now());
-                    INSERT INTO face_crops(
-                      id,face_occurrence_id,crop_protocol,content_sha256,
-                      storage_path,width,height,created_at_utc)
-                    VALUES (@crop,@face,'sface-five-point-v1',repeat('d',64),
-                            'synthetic/face.jpg',112,112,now());
-                    INSERT INTO embeddings(
-                      face_crop_id,model_id,model_hash,dimensions,
-                      l2_norm,vector_blob,created_at_utc)
-                    VALUES (@crop,@model,@model_hash,128,1.0,@vector,now());
-                    INSERT INTO person_labels(
-                      person_id,face_occurrence_id,label_kind,assigned_by,assigned_at_utc)
-                    VALUES (@person,@face,'confirmed','synthetic',now());
-                    """;
-                seed.Parameters.AddWithValue("source", source);
-                seed.Parameters.AddWithValue("video_asset", videoAsset);
-                seed.Parameters.AddWithValue("photo_asset", photoAsset);
-                seed.Parameters.AddWithValue("video", videoId);
-                seed.Parameters.AddWithValue("photo", photoId);
-                seed.Parameters.AddWithValue("face", face);
-                seed.Parameters.AddWithValue("crop", crop);
-                seed.Parameters.AddWithValue("person", person);
-                seed.Parameters.AddWithValue("model", VideoFaceEvidenceLeaseIdentity.EmbedderModelId);
-                seed.Parameters.AddWithValue("model_hash", VideoFaceEvidenceLeaseIdentity.EmbedderSha256);
-                seed.Parameters.AddWithValue("vector", vectorBlob);
-                await seed.ExecuteNonQueryAsync();
-            }
+            (Guid source, Guid videoId, Guid photoId, Guid person) =
+                await SeedAsync(database, "synthetic.mp4");
 
             // #971: the Archive face lane sees the current video before
             // publication, with its duration, and not the photo.
@@ -743,6 +688,246 @@ public sealed class VideoFaceLeasedPublicationTests
         Assert.NotNull(Assert.Single((await review.GetCurrentAsync(revision))!.Observations).Presence);
         // The enclosing test immediately inserts the source exclusion.
         // Its final assertions require both linked evidence and tags = 0.
+    }
+
+    /// <summary>
+    /// #1035: the Archive run turns video processing on without a job-scoped
+    /// grant. Its face job must save faces through the same authorization the
+    /// claim and lease safety probe accept, and still refuse invalid leases.
+    /// </summary>
+    [Fact]
+    public async Task Archive_face_job_saves_faces_with_video_processing_on_and_no_job_scoped_authorization()
+    {
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
+        string name = "photoidentity_face_archive_" + Guid.NewGuid().ToString("N");
+
+        await using NpgsqlConnection administrator = new(
+            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
+        await administrator.OpenAsync();
+        await using (NpgsqlCommand create = administrator.CreateCommand())
+        {
+            create.CommandText = $"CREATE DATABASE \"{name}\";";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            await using PostgresCatalogueDatabase database = new(
+                new NpgsqlConnectionStringBuilder(admin)
+                { Database = name, Pooling = false }.ConnectionString);
+            await database.InitializeAsync();
+            (Guid source, Guid videoId, _, Guid person) =
+                await SeedAsync(database, "2024/first.mp4");
+            Guid secondVideo = Guid.NewGuid();
+            await ExecuteAsync(database, """
+                INSERT INTO archive_configuration(id,source_id,configured_at_utc)
+                VALUES (1,@source,now());
+                INSERT INTO archive_included_folders(source_id,relative_path,included_at_utc)
+                VALUES (@source,'2024',now());
+                INSERT INTO assets(id,source_id,source_key,created_at_utc,media_kind)
+                VALUES (@asset,@source,'2024/second.mp4',now(),'video');
+                INSERT INTO asset_revisions
+                  (id,asset_id,media_kind,content_sha256,size_bytes,observed_at_utc,media_type)
+                VALUES (@video,@asset,'video',repeat('a',64),4000,now(),'video/mp4');
+                INSERT INTO video_revision_metadata
+                  (asset_revision_id,inspection_status,duration_seconds,
+                   color_transfer,coded_width,coded_height,
+                   inspected_at_utc,tool_sha256,inspection_profile_id)
+                VALUES (@video,'supported',8,'bt709',1600,900,
+                        now(),repeat('b',64),'synthetic');
+                """, ("source", source), ("asset", Guid.NewGuid()), ("video", secondVideo));
+
+            var budget = new VideoProcessingBudget(
+                Enabled: true, Paused: false, MaximumConcurrentJobs: 1,
+                MaximumSourceBytes: 5000, MaximumTemporaryBytes: 30000,
+                MaximumExtractedFrames: 4);
+            var candidate = new VideoProcessingCandidate(
+                true, false, true, true, 4000, 16000, 1);
+            var queue = new PostgresVideoProcessingJobRepository(database);
+            var review = new PostgresVideoFaceReviewRepository(database, TimeProvider.System);
+            var publisher = new PostgresVideoFaceMatchPublisher(
+                new PostgresIdentityMatchRegenerationScorer(database), review);
+            Task<Guid> EnqueueAsync(Guid video) => queue.EnqueueAsync(
+                new VideoDerivativeJobIdentity(AssetRevisionId.From(video),
+                    VideoDerivativeKind.FaceEvidence,
+                    VideoFaceEvidenceLeaseIdentity.PolicyVersion,
+                    VideoFaceEvidenceLeaseIdentity.PresetVersion, ToolSha),
+                budget, candidate);
+            Guid firstJob = await EnqueueAsync(videoId);
+            Guid secondJob = await EnqueueAsync(secondVideo);
+
+            // What the Archive run does: video processing on, no selected job.
+            VideoProcessingControlState on =
+                await new PostgresVideoProcessingControlRepository(database).EnableAsync();
+            Assert.True(on.Enabled);
+            Assert.Null(on.SelectedJobId);
+
+            // The same call VideoArchiveProcessingService makes for faces.
+            AssetRevisionId first = AssetRevisionId.From(videoId);
+            var adapter = new VideoFaceEvidenceWorkerAdapter(database,
+                new SyntheticProducer((_, _) =>
+                    Task.FromResult<VideoFaceEmbeddingPublication?>(Evidence(first))));
+            VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
+                .RunOneAsync(budget, adapter, selectedJobId: firstJob,
+                    requireArchiveCoverage: true);
+            Assert.Null(result.Failure);
+            Assert.True(result.Claimed);
+            Assert.True(result.Published);
+            Assert.Equal("published", result.ReasonCode);
+            Assert.Equal("succeeded", (await queue.GetAsync(firstJob))?.Status);
+            Assert.True(await review.HasCurrentJobReceiptAsync(firstJob, first));
+            VideoFaceReviewBatch stored = Assert.IsType<VideoFaceReviewBatch>(
+                await review.GetCurrentAsync(first));
+            VideoFaceReviewSuggestion lead = Assert.Single(
+                Assert.Single(stored.Observations).Suggestions);
+            Assert.Equal(person.ToString("D"), lead.PersonId);
+            Assert.InRange(lead.Similarity, .999, 1.001);
+
+            // Negative cases at the face save, on one live Archive lease.
+            AssetRevisionId second = AssetRevisionId.From(secondVideo);
+            VideoFaceEmbeddingPublication proposal = Evidence(second);
+            VideoProcessingJobLease lease = Assert.IsType<VideoProcessingJobLease>(
+                await queue.TryClaimNextAsync(budget, photoWorkActive: false,
+                    selectedJobId: secondJob, requireArchiveCoverage: true,
+                    requiredDerivativeKind: "FaceEvidence"));
+
+            async Task AssertRefusedAsync(
+                VideoProcessingJobLease attempt, string? change = null, string? undo = null)
+            {
+                (string, object)[] ids = [("job", secondJob), ("other", firstJob)];
+                if (change is not null) await ExecuteAsync(database, change, ids);
+                Assert.Null(await publisher.TryPublishLeasedAsync(attempt, proposal));
+                if (undo is not null) await ExecuteAsync(database, undo, ids);
+                Assert.Null(await review.GetCurrentAsync(second));
+                Assert.Equal("running", (await queue.GetAsync(secondJob))?.Status);
+            }
+
+            const string NoSelection = """
+                UPDATE video_processing_control
+                SET selected_job_id=NULL, authorization_expires_at_utc=NULL
+                WHERE singleton_id=1;
+                """;
+            // Stale lease token.
+            await AssertRefusedAsync(lease with { LeaseToken = Guid.NewGuid() });
+            // Expired lease.
+            await AssertRefusedAsync(lease,
+                "UPDATE video_processing_jobs SET leased_until_utc=now()-interval '1 second' WHERE id=@job;",
+                "UPDATE video_processing_jobs SET leased_until_utc=now()+interval '5 minutes' WHERE id=@job;");
+            // Cancelled job.
+            await AssertRefusedAsync(lease,
+                "UPDATE video_processing_jobs SET cancellation_requested_at_utc=now() WHERE id=@job;",
+                "UPDATE video_processing_jobs SET cancellation_requested_at_utc=NULL WHERE id=@job;");
+            // Lease from another control generation.
+            await AssertRefusedAsync(lease with { ControlGeneration = lease.ControlGeneration + 1 });
+            // Another job is selected.
+            await AssertRefusedAsync(lease, """
+                UPDATE video_processing_control
+                SET selected_job_id=@other, authorization_expires_at_utc=now()+interval '5 minutes'
+                WHERE singleton_id=1;
+                """, NoSelection);
+            // This job is selected, but its authorization has expired.
+            await AssertRefusedAsync(lease, """
+                UPDATE video_processing_control
+                SET selected_job_id=@job, authorization_expires_at_utc=now()-interval '1 second'
+                WHERE singleton_id=1;
+                """, NoSelection);
+            // Photo work takes priority.
+            await AssertRefusedAsync(lease, """
+                INSERT INTO processing_runs(id,status,configuration_json,started_at_utc)
+                VALUES (@job,'running','{}',now());
+                """, "DELETE FROM processing_runs WHERE id=@job;");
+
+            // With every change undone, the same lease saves its faces.
+            Assert.NotNull(await publisher.TryPublishLeasedAsync(lease, proposal));
+            Assert.Equal("succeeded", (await queue.GetAsync(secondJob))?.Status);
+            Assert.Single(Assert.IsType<VideoFaceReviewBatch>(
+                await review.GetCurrentAsync(second)).Observations);
+        }
+        finally
+        {
+            await using NpgsqlCommand drop = administrator.CreateCommand();
+            drop.CommandText = $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE);";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task ExecuteAsync(
+        PostgresCatalogueDatabase database, string sql, params (string Name, object Value)[] values)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach ((string key, object value) in values)
+            command.Parameters.AddWithValue(key, value);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// One current SDR video, plus a confirmed person whose synthetic photo
+    /// exemplar embedding equals the face in <see cref="Evidence"/>.
+    /// </summary>
+    private static async Task<(Guid Source, Guid Video, Guid Photo, Guid Person)> SeedAsync(
+        PostgresCatalogueDatabase database, string videoKey)
+    {
+        Guid source = Guid.NewGuid(), videoAsset = Guid.NewGuid(),
+            photoAsset = Guid.NewGuid(), videoId = Guid.NewGuid(),
+            photoId = Guid.NewGuid(), person = Guid.NewGuid(),
+            face = Guid.NewGuid(), crop = Guid.NewGuid();
+        byte[] vectorBlob = new byte[128 * sizeof(float)];
+        float[] vector = new float[128];
+        vector[0] = 1;
+        Buffer.BlockCopy(vector, 0, vectorBlob, 0, vectorBlob.Length);
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
+        await using (NpgsqlCommand seed = connection.CreateCommand())
+        {
+            seed.CommandText = """
+                INSERT INTO sources(id,kind,root_locator,created_at_utc)
+                VALUES (@source,'local-folder','synthetic-face-lease',now());
+                INSERT INTO assets(id,source_id,source_key,created_at_utc,media_kind)
+                VALUES (@video_asset,@source,@video_key,now(),'video'),
+                       (@photo_asset,@source,'exemplar.jpg',now(),'photo');
+                INSERT INTO asset_revisions
+                  (id,asset_id,media_kind,content_sha256,size_bytes,observed_at_utc,media_type)
+                VALUES (@video,@video_asset,'video',repeat('a',64),4000,now(),'video/mp4'),
+                       (@photo,@photo_asset,'photo',repeat('e',64),3000,now(),'image/jpeg');
+                INSERT INTO video_revision_metadata
+                  (asset_revision_id,inspection_status,duration_seconds,
+                   color_transfer,coded_width,coded_height,
+                   inspected_at_utc,tool_sha256,inspection_profile_id)
+                VALUES (@video,'supported',8,'bt709',1600,900,
+                        now(),repeat('b',64),'synthetic');
+                INSERT INTO people(id,display_name,created_at_utc)
+                VALUES (@person,'Test person',now());
+                INSERT INTO face_occurrences(id,asset_revision_id,ordinal,created_at_utc)
+                VALUES (@face,@photo,0,now());
+                INSERT INTO face_crops(
+                  id,face_occurrence_id,crop_protocol,content_sha256,
+                  storage_path,width,height,created_at_utc)
+                VALUES (@crop,@face,'sface-five-point-v1',repeat('d',64),
+                        'synthetic/face.jpg',112,112,now());
+                INSERT INTO embeddings(
+                  face_crop_id,model_id,model_hash,dimensions,
+                  l2_norm,vector_blob,created_at_utc)
+                VALUES (@crop,@model,@model_hash,128,1.0,@vector,now());
+                INSERT INTO person_labels(
+                  person_id,face_occurrence_id,label_kind,assigned_by,assigned_at_utc)
+                VALUES (@person,@face,'confirmed','synthetic',now());
+                """;
+            seed.Parameters.AddWithValue("source", source);
+            seed.Parameters.AddWithValue("video_key", videoKey);
+            seed.Parameters.AddWithValue("video_asset", videoAsset);
+            seed.Parameters.AddWithValue("photo_asset", photoAsset);
+            seed.Parameters.AddWithValue("video", videoId);
+            seed.Parameters.AddWithValue("photo", photoId);
+            seed.Parameters.AddWithValue("face", face);
+            seed.Parameters.AddWithValue("crop", crop);
+            seed.Parameters.AddWithValue("person", person);
+            seed.Parameters.AddWithValue("model", VideoFaceEvidenceLeaseIdentity.EmbedderModelId);
+            seed.Parameters.AddWithValue("model_hash", VideoFaceEvidenceLeaseIdentity.EmbedderSha256);
+            seed.Parameters.AddWithValue("vector", vectorBlob);
+            await seed.ExecuteNonQueryAsync();
+        }
+        return (source, videoId, photoId, person);
     }
 
     private sealed class SyntheticProducer(
