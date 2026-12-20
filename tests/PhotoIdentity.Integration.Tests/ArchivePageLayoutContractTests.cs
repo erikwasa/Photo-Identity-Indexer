@@ -83,7 +83,8 @@ public sealed class ArchivePageLayoutContractTests
         foreach (string expected in new[]
         {
             "Pending", "Processing", "Completed", "Failed", "Cancelled", "Recovery needed",
-            "DescribeResult(Videos.LastResult)", "DescribePosterResult(Videos.LastPosterResult)",
+            "DescribeResult(Videos.LastResult)", "DescribeEnrichment(Videos.Enrichment.State, Videos.Enrichment.Reason, Videos.Enrichment.RelativePath)",
+            "Failed enrichment steps", "RetryEnrichmentAsync(failure.RevisionId, failure.Step)",
             "Video processing is off — turn it on in <a href=\"settings\">Settings</a>",
             "<h3>Recent videos</h3>", "<th>Relative path</th>", "@video.RelativePath",
             "$\"/videos/{video.RevisionId}\"", "DescribeStep(step.Step, step.State, step.Reason)",
@@ -113,9 +114,10 @@ public sealed class ArchivePageLayoutContractTests
         Assert.Equal("Faces step stopped (no local original)",
             VideoProcessingStatusMessages.DescribeResult("video-faces-no-local-original"));
         Assert.Equal("Video io failure", VideoProcessingStatusMessages.DescribeResult("video-io-failure"));
-        Assert.Equal("Poster created", VideoProcessingStatusMessages.DescribePosterResult("created"));
-        Assert.Equal("Poster skipped: photo work came first",
-            VideoProcessingStatusMessages.DescribePosterResult("skipped-photo-priority"));
+        Assert.Equal("Working on 2024/clip.mp4",
+            VideoProcessingStatusMessages.DescribeEnrichment("working", null, "2024/clip.mp4"));
+        Assert.Equal("Waiting: photo analysis comes first",
+            VideoProcessingStatusMessages.DescribeEnrichment("waiting", "photos-first", null));
 
         Assert.Equal("Playable version: skipped (online-only)",
             VideoProcessingStatusMessages.DescribeStep("playable", "skipped", "online-only"));

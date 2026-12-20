@@ -23,10 +23,7 @@ public static class VideoLibraryEndpoints
             StringComparison.OrdinalIgnoreCase);
 
     private static string DerivativeRoot(IConfiguration settings) =>
-        settings["PhotoIdentity:VideoPosterRoot"] ??
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PhotoIdentity", "video-derivatives");
+        VideoProcessingPaths.PosterRoot(settings);
 
     private static async Task<IResult> ListAsync(
         int? offset, int? limit, bool? playableOnly, bool? facesToReview,

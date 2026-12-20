@@ -1,0 +1,202 @@
+using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Persistence.Postgres;
+using PhotoIdentity.VideoProcessing;
+
+namespace PhotoIdentity.Api;
+
+/// <summary>off | idle | working (on RelativePath) | waiting (Reason). In memory only.</summary>
+public sealed record VideoEnrichmentSnapshot(string State, string? Reason = null, string? RelativePath = null);
+
+public sealed class VideoEnrichmentState
+{
+    private VideoEnrichmentSnapshot _snapshot = new("off");
+    public VideoEnrichmentSnapshot Current => Volatile.Read(ref _snapshot);
+    public void Set(VideoEnrichmentSnapshot snapshot) => Volatile.Write(ref _snapshot, snapshot);
+}
+
+/// <summary>
+/// #1033 background video enrichment: one analysed video at a time gets its poster (from the
+/// SHA-verified playable copy) and its Place (from GPS already in the catalogue). It runs
+/// with the app, independent of Advance archive, and yields while photo analysis runs.
+/// It never resolves, opens or hydrates an original; online-only originals are enriched too.
+/// </summary>
+public sealed class VideoEnrichmentHostedService(
+    PostgresCatalogueDatabase database,
+    VideoProcessingPreferencesStore preferences,
+    VideoPlaceResolver places,
+    IConfiguration configuration,
+    VideoEnrichmentState state,
+    TimeProvider time,
+    ILogger<VideoEnrichmentHostedService> logger) : BackgroundService
+{
+    public const string Actor = "video-enrichment";
+    private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan NotReadyDelay = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ProviderDelay = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan NextVideoDelay = TimeSpan.FromSeconds(1);
+
+    private readonly PostgresVideoEnrichmentRepository _queue = new(database);
+    // A blocked step pauses only itself, so the other step keeps going for every video.
+    private DateTimeOffset _postersBlockedUntil = DateTimeOffset.MinValue;
+    private DateTimeOffset _placesBlockedUntil = DateTimeOffset.MinValue;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            TimeSpan delay;
+            try
+            {
+                delay = await RunOnceAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                logger.LogError("Background video enrichment failed unexpectedly ({Type}).",
+                    exception.GetType().Name);
+                state.Set(new("waiting", "error"));
+                delay = NotReadyDelay;
+            }
+            await Task.Delay(delay, time, stoppingToken);
+        }
+    }
+
+    /// <summary>Enriches at most one video and returns how long to wait before the next.</summary>
+    public async Task<TimeSpan> RunOnceAsync(CancellationToken token)
+    {
+        if (!preferences.Current.EnrichInBackground)
+        {
+            state.Set(new("off"));
+            return IdleDelay;
+        }
+        if ((await new PostgresVideoPhotoPriorityProbe(database).GetAsync(token)).PhotoWorkActive)
+        {
+            state.Set(new("waiting", "photos-first"));
+            return IdleDelay;
+        }
+        DateTimeOffset now = time.GetUtcNow();
+        bool posters = VideoProcessingPaths.ToolsConfigured(configuration) && now >= _postersBlockedUntil;
+        bool locations = places.IsConfigured && now >= _placesBlockedUntil;
+        VideoEnrichmentCandidate? video = await _queue.FindNextAsync(now, posters, locations, token);
+        if (video is null)
+        {
+            state.Set(Blocked(now) is { } blocked ? new("waiting", blocked) : new("idle"));
+            return IdleDelay;
+        }
+
+        state.Set(new("working", RelativePath: video.RelativePath));
+        TimeSpan delay = NextVideoDelay;
+        // Steps are independent: a failure in one is recorded and the next still runs.
+        // A step blocked by the machine or the provider pauses only that step.
+        if (video.PosterDue && !await RunPosterAsync(video.RevisionId, token))
+            _postersBlockedUntil = now + NotReadyDelay;
+        if (video.LocationDue)
+        {
+            TimeSpan? pause = await RunLocationAsync(video.RevisionId, token);
+            if (pause is null) _placesBlockedUntil = now + ProviderDelay;
+            else delay = Max(delay, pause.Value);
+        }
+        state.Set(Blocked(now) is { } waiting ? new("waiting", waiting) : new("idle"));
+        return delay;
+    }
+
+    private string? Blocked(DateTimeOffset now) =>
+        now < _postersBlockedUntil ? "video-tools-not-ready"
+        : now < _placesBlockedUntil ? "place-lookup-unavailable"
+        : null;
+
+    /// <returns>False when the tools or folders are not ready; nothing is recorded then.</returns>
+    private async Task<bool> RunPosterAsync(AssetRevisionId revision, CancellationToken token)
+    {
+        string? code;
+        try
+        {
+            string Tool(string key) => VideoProcessingPaths.Tool(configuration, key)!;
+            bool created = await VideoProxyPosterCreator.TryCreateForPublishedProxyAsync(
+                database, revision, VideoProcessingPaths.CacheRoot(configuration),
+                EnsurePosterRoot(), Tool("FfmpegPath"), Tool("FfmpegSha256"),
+                Tool("FfprobePath"), Tool("FfprobeSha256"), token);
+            // False: the playable copy is no longer current, or a poster already exists.
+            code = created ? null : "not-current";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            // Missing/unapproved tools, unsafe roots or low scratch space: an environment
+            // problem, not this video's.
+            logger.LogWarning("Video posters are not ready: tools or folders need attention.");
+            return false;
+        }
+        catch (Exception exception)
+        {
+            code = exception switch
+            {
+                TimeoutException or OperationCanceledException => "timeout",
+                InvalidDataException => "invalid-output",
+                IOException => "proxy-unavailable",
+                _ => "worker-error",
+            };
+            // Never log paths or tool output.
+            logger.LogWarning("Video poster failed ({Code}).", code);
+        }
+        await RecordAsync(revision, PostgresVideoEnrichmentRepository.PosterStep, code, token);
+        return true;
+    }
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
+    /// <returns>The provider pacing delay, or null when the provider asked us to back off.</returns>
+    private async Task<TimeSpan?> RunLocationAsync(AssetRevisionId revision, CancellationToken token)
+    {
+        string? code;
+        try
+        {
+            VideoPlaceOutcome outcome = await places.ResolveAsync(revision, Actor, token);
+            if (outcome is VideoPlaceOutcome.ProviderUnavailable or VideoPlaceOutcome.NotConfigured)
+                return null;
+            code = outcome switch
+            {
+                VideoPlaceOutcome.Applied => null,
+                VideoPlaceOutcome.NoResult => "no-result",
+                VideoPlaceOutcome.LookupFailed => "lookup-failed",
+                VideoPlaceOutcome.ManualPlace => "manual-place",
+                VideoPlaceOutcome.NoGps => "no-gps",
+                VideoPlaceOutcome.Changed => "changed",
+                _ => "not-found",
+            };
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            code = "worker-error";
+            logger.LogWarning("Video place lookup failed ({Type}).", exception.GetType().Name);
+        }
+        await RecordAsync(revision, PostgresVideoEnrichmentRepository.LocationStep, code, token);
+        return places.MinimumRequestInterval;
+    }
+
+    private async Task RecordAsync(
+        AssetRevisionId revision, string step, string? code, CancellationToken token)
+    {
+        if (code is null) await _queue.ClearFailureAsync(revision, step, token);
+        else await _queue.RecordFailureAsync(revision, step, code, time.GetUtcNow(), token);
+    }
+
+    /// <summary>Only the fixed application-local default is created; a configured root must exist.</summary>
+    private string EnsurePosterRoot()
+    {
+        string root = VideoProcessingPaths.PosterRoot(configuration);
+        if (VideoProcessingPaths.ConfiguredPosterRoot(configuration) is null)
+            Directory.CreateDirectory(root);
+        return root;
+    }
+}

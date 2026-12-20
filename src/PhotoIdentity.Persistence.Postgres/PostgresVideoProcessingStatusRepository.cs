@@ -53,7 +53,11 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
                    (SELECT job.failure_code FROM video_processing_jobs job
                     WHERE job.asset_revision_id = revision.id AND job.derivative_kind = 'FrameEvidence'
                     ORDER BY job.requested_at_utc DESC, job.id DESC LIMIT 1),
-                   m.pixel_format
+                   m.pixel_format,
+                   (SELECT failure.failure_code FROM video_enrichment_failures failure
+                    WHERE failure.asset_revision_id = revision.id AND failure.step = 'poster'),
+                   (SELECT failure.failure_code FROM video_enrichment_failures failure
+                    WHERE failure.asset_revision_id = revision.id AND failure.step = 'location')
             FROM asset_revisions revision
             JOIN assets asset ON asset.id = revision.asset_id
             LEFT JOIN video_revision_metadata m ON m.asset_revision_id = revision.id
@@ -95,7 +99,11 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
                 Date(reader, 9), reader.IsDBNull(10) ? null : reader.GetInt32(10), Text(reader, 16),
                 Date(reader, 11), Text(reader, 17),
                 reader.GetBoolean(12),
-                Date(reader, 13), Text(reader, 14), Text(reader, 18));
+                Date(reader, 13), Text(reader, 14), Text(reader, 18))
+            {
+                PosterFailureCode = Text(reader, 19),
+                LocationFailureCode = Text(reader, 20),
+            };
         }
         return facts;
     }

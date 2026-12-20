@@ -134,7 +134,8 @@ else
             <dl class="profile-details">
                 <div><dt>Latest video step</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastResult)</dd></div>
                 <div><dt>Last video outcome</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastActivityResult)</dd></div>
-                <div><dt>Latest poster</dt><dd>@VideoProcessingStatusMessages.DescribePosterResult(Videos.LastPosterResult)</dd></div>
+                <div><dt>Background enrichment</dt><dd>@VideoProcessingStatusMessages.DescribeEnrichment(Videos.Enrichment.State, Videos.Enrichment.Reason, Videos.Enrichment.RelativePath)</dd></div>
+                <div><dt>Videos to enrich</dt><dd>@Videos.Enrichment.Due · @Videos.Enrichment.Failed with a failed step</dd></div>
             </dl>
             @if (VideoProcessingStatusMessages.ForResult(Videos.LastResult) is { } facesMessage)
             {
@@ -150,6 +151,33 @@ else
                 <div><span>Cancelled</span><strong>@Videos.Cancelled</strong></div>
                 <div><span>Recovery needed</span><strong>@Videos.ExpiredLeases</strong></div>
             </div>
+
+            @if (Videos.Enrichment.Failures.Count > 0)
+            {
+                <h3>Failed enrichment steps</h3>
+                <div class="archive-table-wrap">
+                    <table class="archive-table archive-video-table">
+                        <thead>
+                            <tr><th>Relative path</th><th>Step</th><th>Failure</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (VideoEnrichmentFailureResponse failure in Videos.Enrichment.Failures)
+                            {
+                                <tr>
+                                    <td><a href="@($"/videos/{failure.RevisionId}")"><code>@failure.RelativePath</code></a></td>
+                                    <td>@failure.Step</td>
+                                    <td><code>@failure.FailureCode</code> · attempt @failure.AttemptCount of 3 · @failure.FailedAtUtc.ToLocalTime().ToString("g")</td>
+                                    <td><button class="button secondary" disabled="@Busy" @onclick="() => RetryEnrichmentAsync(failure.RevisionId, failure.Step)">Retry @failure.Step</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Videos.Enrichment.Failed > Videos.Enrichment.Failures.Count)
+                {
+                    <p class="field-help">Showing the newest @Videos.Enrichment.Failures.Count failed steps. Retry these to see older ones.</p>
+                }
+            }
 
             <h3>Recent videos</h3>
             @if (Videos.Recent.Count == 0)
@@ -486,6 +514,31 @@ else
         catch (Exception)
         {
             VideosError = "Video progress could not be loaded.";
+        }
+    }
+
+    private async Task RetryEnrichmentAsync(string revisionId, string step)
+    {
+        Busy = true;
+        Error = null;
+        Message = null;
+        try
+        {
+            using HttpResponseMessage response = await Http.PostAsync(
+                $"api/video-processing/enrichment/{Uri.EscapeDataString(revisionId)}/{step}/retry", content: null);
+            if (response.IsSuccessStatusCode)
+                Message = "The background lane will try this step again.";
+            else
+                Error = "This step has no failure to retry. It may already have succeeded.";
+            await LoadVideosAsync();
+        }
+        catch (Exception)
+        {
+            Error = "Video retry request failed.";
+        }
+        finally
+        {
+            Busy = false;
         }
     }
 

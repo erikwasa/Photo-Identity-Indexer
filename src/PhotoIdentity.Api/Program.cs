@@ -209,6 +209,9 @@ public partial class Program
         builder.Services.AddSingleton<IReverseGeocoder, GeoNamesReverseGeocoder>();
         builder.Services.AddSingleton<PhotoPlaceEnrichmentService>();
         builder.Services.AddHostedService<PhotoPlaceEnrichmentHostedService>();
+        builder.Services.AddSingleton<VideoPlaceResolver>();
+        builder.Services.AddSingleton<VideoEnrichmentState>();
+        builder.Services.AddHostedService<VideoEnrichmentHostedService>();
         builder.Services.AddHostedService<ArchiveAdvancementHostedService>();
         builder.Services.AddHostedService<IdentityMatchRegenerationHostedService>();
         builder.Services.AddSingleton(serviceProvider => new DetectorEvaluationSessionStore(

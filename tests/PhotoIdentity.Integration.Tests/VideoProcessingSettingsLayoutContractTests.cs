@@ -17,7 +17,7 @@ public sealed class VideoProcessingSettingsLayoutContractTests
         foreach (string id in new[]
         {
             "video-processing-enabled", "video-processing-online",
-            "video-processing-one-step", "video-processing-auto-posters",
+            "video-processing-one-step", "video-processing-enrich",
             "video-processing-samsung-metadata",
             "video-processing-quota-override",
             "video-retention-confirm"
@@ -87,24 +87,24 @@ public sealed class VideoProcessingSettingsLayoutContractTests
     }
 
     [Fact]
-    public void New_poster_toggle_requires_save_and_never_triggers_browse_work()
+    public void Enrichment_toggle_requires_save_and_never_triggers_browse_work()
     {
         (string page, _) = Sources();
-        Assert.Contains("Automatically create a poster for newly processed videos", page);
-        Assert.Contains("@bind=\"AutomaticPostersForNewProxies\"", page);
-        Assert.Contains("AutomaticPostersForNewProxies = Status.AutomaticPostersForNewProxies;", page);
+        Assert.Contains("Enrich videos in the background", page);
+        Assert.Contains("@bind=\"EnrichInBackground\"", page);
+        Assert.Contains("EnrichInBackground = Status.EnrichInBackground;", page);
         Assert.Contains("RetentionAgeHours, StopAfterOneVideoStepPerAdvance,", page);
-        Assert.Contains("AutomaticPostersForNewProxies, ExtractSamsungMetadata));", page);
-        Assert.Contains("not the original video", page);
-        Assert.Contains("This does not backfill older videos", page);
+        Assert.Contains("EnrichInBackground, ExtractSamsungMetadata));", page);
+        Assert.Contains("It never opens or downloads the original video", page);
+        Assert.Contains("place lookup (GeoNames)", page);
 
         string repo = ResolveRepositoryRoot();
         string worker = File.ReadAllText(Path.Combine(repo, "src",
             "PhotoIdentity.Api", "VideoArchiveProcessingService.cs"));
         string library = File.ReadAllText(Path.Combine(repo, "src",
             "PhotoIdentity.Web", "Pages", "Videos.razor"));
-        Assert.Contains("ShouldCreateAutomaticPoster(cyclePreferences, result)", worker);
-        Assert.Contains("TryCreateForPublishedProxyAsync(", worker);
+        // Advance archive no longer makes posters; the background lane does (#1033).
+        Assert.DoesNotContain("VideoProxyPosterCreator", worker);
         Assert.DoesNotContain("TryCreateForPublishedProxyAsync", library);
         Assert.DoesNotContain("VideoProxyPosterCreator", library);
     }
@@ -116,7 +116,7 @@ public sealed class VideoProcessingSettingsLayoutContractTests
         Assert.Contains("Extract Samsung camera metadata when FFprobe does not provide it", page);
         Assert.Contains("@bind=\"ExtractSamsungMetadata\"", page);
         Assert.Contains("ExtractSamsungMetadata = Status.ExtractSamsungMetadata;", page);
-        Assert.Contains("AutomaticPostersForNewProxies, ExtractSamsungMetadata));", page);
+        Assert.Contains("EnrichInBackground, ExtractSamsungMetadata));", page);
         Assert.Contains("No additional downloads, bulk rescans", page);
         string root = ResolveRepositoryRoot();
         string archive = File.ReadAllText(Path.Combine(root,

@@ -15,6 +15,8 @@ public sealed class VideoDetailsLayoutContractTests
         string listing = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Web", "Pages", "Videos.razor"));
         string details = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Web", "Pages", "VideoDetails.razor"));
         string api = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Api", "VideoDetailsEndpoints.cs"));
+        // The GPS lookup rules are shared with the background enrichment lane (#1033).
+        string places = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Api", "VideoPlaceResolver.cs"));
         string repository = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Persistence.Postgres", "PostgresVideoDetailsRepository.cs"));
         string schema = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Persistence.Postgres", "PostgresCatalogueDatabase.VideoDetailsSchema.cs"));
 
@@ -42,9 +44,10 @@ public sealed class VideoDetailsLayoutContractTests
         Assert.Contains("/api/videos/{revisionId}/resolve-place", api);
         Assert.Contains("/api/videos/{revisionId}/restore-gps-place", api);
         Assert.Contains("RestoreGpsPlaceAsync", repository);
-        Assert.Contains("GetCachedAsync", api);
-        Assert.Contains("ReverseGeocodeAsync", api);
-        Assert.Contains("ManualPlaceOverride", api);
+        Assert.Contains("resolver.ResolveAsync", api);
+        Assert.Contains("GetCachedAsync", places);
+        Assert.Contains("ReverseGeocodeAsync", places);
+        Assert.Contains("ManualPlaceOverride", places);
         Assert.Contains("CurrentVideoPredicate", repository);
         Assert.Contains("FOR UPDATE OF source", repository);
         Assert.Contains("source_copy_exclusions", repository);
