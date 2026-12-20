@@ -13,7 +13,8 @@ public sealed record ArchiveFolderStatusResponse(
     int FailedImages,
     int NeedsSourceVerificationImages,
     int UnverifiedSourceImages,
-    int MissingImages);
+    int MissingImages,
+    int CurrentVideos = 0);
 
 public sealed record ArchiveItemStatusResponse(
     string RelativePath,
@@ -21,7 +22,9 @@ public sealed record ArchiveItemStatusResponse(
     string Availability,
     string SourceVerificationState,
     string AnalysisState,
-    string? LastError);
+    string? LastError,
+    string MediaKind = "photo",
+    IReadOnlyList<PhotoIdentity.Web.Contracts.VideoStepMarkerResponse>? Markers = null);
 
 public sealed record ArchiveItemPageResponse(
     int Offset,

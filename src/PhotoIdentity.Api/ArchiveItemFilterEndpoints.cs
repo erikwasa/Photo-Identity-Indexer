@@ -58,11 +58,13 @@ public static class ArchiveItemFilterEndpoints
         string? availability,
         string? verification,
         string? analysis,
+        string? type,
         int? offset,
         int? limit,
         IArchiveCoverageRepository coverageRepository,
         IArchiveStatusRepository archiveStatusRepository,
         ISourceCopyExclusionRepository exclusions,
+        PostgresVideoProcessingStatusRepository videoProcessing,
         ArchiveOperatorConfiguration operatorConfiguration,
         CancellationToken cancellationToken)
     {
@@ -78,6 +80,7 @@ public static class ArchiveItemFilterEndpoints
             string resolvedAvailability = availability ?? "all";
             string resolvedVerification = verification ?? "all";
             string resolvedAnalysis = analysis ?? "all";
+            string resolvedType = type ?? "all";
             int resolvedOffset = offset ?? 0;
             int resolvedLimit = limit ?? 50;
 
@@ -89,6 +92,7 @@ public static class ArchiveItemFilterEndpoints
                     profileHash,
                     resolvedAvailability,
                     resolvedVerification,
+                    resolvedType,
                     resolvedOffset,
                     resolvedLimit,
                     archiveStatusRepository,
@@ -105,8 +109,9 @@ public static class ArchiveItemFilterEndpoints
                 resolvedAnalysis,
                 resolvedOffset,
                 resolvedLimit,
+                resolvedType,
                 cancellationToken);
-            return Results.Ok(ToResponse(page));
+            return Results.Ok(await WithVideoMarkersAsync(ToResponse(page), videoProcessing, cancellationToken));
         }
         catch (Exception exception)
         {
@@ -120,6 +125,7 @@ public static class ArchiveItemFilterEndpoints
         Sha256Digest? profileHash,
         string availability,
         string verification,
+        string type,
         int offset,
         int limit,
         IArchiveStatusRepository archiveStatusRepository,
@@ -149,6 +155,7 @@ public static class ArchiveItemFilterEndpoints
                 "missing",
                 sourceOffset,
                 MissingLifecycleReadBatchSize,
+                type,
                 cancellationToken);
             sourceTotal = page.Total;
             visible.AddRange(page.Items
@@ -435,6 +442,39 @@ public static class ArchiveItemFilterEndpoints
         }
     }
 
+    private static readonly string[] VideoMarkerSteps =
+    [
+        VideoProcessingSteps.Playable, VideoProcessingSteps.Poster, VideoProcessingSteps.Faces,
+        VideoProcessingSteps.Captions, VideoProcessingSteps.Location,
+    ];
+
+    // Missing (deleted) and excluded videos have no current facts and so no markers.
+    private static async Task<ArchiveItemPageResponse> WithVideoMarkersAsync(
+        ArchiveItemPageResponse page,
+        PostgresVideoProcessingStatusRepository videoProcessing,
+        CancellationToken cancellationToken)
+    {
+        AssetRevisionId[] videoRevisions = page.Items
+            .Where(static item => item.MediaKind == "video" && Guid.TryParse(item.RevisionId, out _))
+            .Select(static item => AssetRevisionId.From(Guid.Parse(item.RevisionId!)))
+            .ToArray();
+        if (videoRevisions.Length == 0)
+        {
+            return page;
+        }
+
+        IReadOnlyDictionary<Guid, VideoProcessingFacts> facts =
+            await videoProcessing.ReadAsync(videoRevisions, cancellationToken);
+        return page with
+        {
+            Items = page.Items
+                .Select(item => item.MediaKind == "video" && Guid.TryParse(item.RevisionId, out Guid id)
+                    ? item with { Markers = VideoLibraryEndpoints.Markers(facts, AssetRevisionId.From(id), VideoMarkerSteps) }
+                    : item)
+                .ToArray(),
+        };
+    }
+
     private static ArchiveItemPageResponse ToResponse(CatalogueArchiveItemPage page) =>
         new(
             page.Offset,
@@ -449,7 +489,8 @@ public static class ArchiveItemFilterEndpoints
             item.Availability,
             item.SourceVerificationState,
             item.AnalysisState,
-            item.LastError);
+            item.LastError,
+            item.MediaKind);
 
     private static ArchiveSourceCopyExclusionResponse ToResponse(SourceCopyExclusionState state) => new(
         state.SourceId.ToString(),

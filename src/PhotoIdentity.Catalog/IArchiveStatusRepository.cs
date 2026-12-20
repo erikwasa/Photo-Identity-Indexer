@@ -16,7 +16,8 @@ public sealed record CatalogueArchiveFolderStatus(
     int FailedImages,
     int NeedsSourceVerificationImages,
     int UnverifiedSourceImages,
-    int MissingImages);
+    int MissingImages,
+    int CurrentVideos = 0);
 
 /// <summary>
 /// Archive status for the whole source plus each requested folder, in request order.
@@ -31,7 +32,8 @@ public sealed record CatalogueArchiveItemStatus(
     string Availability,
     string SourceVerificationState,
     string AnalysisState,
-    string? LastError);
+    string? LastError,
+    string MediaKind = "photo");
 
 public sealed record CatalogueArchiveItemPage(
     int Offset,
@@ -80,6 +82,7 @@ public interface IArchiveStatusRepository
         string analysis,
         int offset,
         int limit,
+        string type = "all",
         CancellationToken cancellationToken = default);
 
     Task<CatalogueArchiveRunStatus?> GetLatestRunAsync(

@@ -10,6 +10,94 @@ namespace PhotoIdentity.Persistence.Postgres;
 /// </summary>
 public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
 {
+    // Video "analysis" is all work that needs the original file locally (#1031): today
+    // inspection, the playable copy and faces. Posters and caption stills come from the
+    // playable copy and location from stored metadata, so they are not part of it.
+    // Rows have the same columns as the photo rows, so the photo counts and states apply.
+    // Step precedence follows VideoProcessingSteps: done > failed > skipped. Only content
+    // reasons (unsupported, not SDR) skip; an online-only video that is not done is pending.
+    private const string VideoAssetStateSql =
+        """
+        SELECT
+            asset.source_key,
+            asset.deleted_at_utc,
+            COALESCE(availability.availability, 'local') AS availability,
+            latest.id AS revision_id,
+            COALESCE(
+                source_observation.verification_state,
+                CASE WHEN latest.id IS NULL THEN 'unverified' ELSE 'verified' END) AS verification_state,
+            CASE
+                WHEN step.inspected
+                 AND (step.playable_done OR (step.playable_failure IS NULL AND step.skipped))
+                 AND (step.faces_done OR (step.faces_failure IS NULL AND step.skipped))
+                THEN latest.id
+            END AS analysed_revision_id,
+            CASE WHEN failure.error IS NOT NULL THEN 'failed' END AS latest_job_status,
+            failure.error AS latest_job_error,
+            'video' AS media_kind
+        FROM assets AS asset
+        LEFT JOIN archive_asset_availability AS availability
+            ON availability.asset_id = asset.id
+        LEFT JOIN LATERAL (
+            SELECT revision.id
+            FROM asset_revisions AS revision
+            WHERE revision.asset_id = asset.id AND revision.media_kind = 'video'
+            ORDER BY revision.observed_at_utc DESC, revision.id DESC
+            LIMIT 1
+        ) AS latest ON TRUE
+        LEFT JOIN archive_source_observations AS source_observation
+            ON source_observation.asset_id = asset.id
+        LEFT JOIN video_revision_metadata AS metadata
+            ON metadata.asset_revision_id = latest.id
+        LEFT JOIN LATERAL (
+            SELECT
+                metadata.inspection_status IS NOT NULL AS inspected,
+                COALESCE(
+                    metadata.inspection_status = 'unsupported' OR
+                    (metadata.inspection_status = 'supported' AND
+                     metadata.color_transfer IS DISTINCT FROM 'bt709'),
+                    FALSE) AS skipped,
+                EXISTS (
+                    SELECT 1
+                    FROM video_published_derivatives AS proxy
+                    JOIN video_processing_jobs AS job ON job.id = proxy.job_id
+                    WHERE proxy.asset_revision_id = latest.id
+                      AND job.asset_revision_id = latest.id
+                      AND job.status = 'succeeded'
+                      AND job.derivative_kind = 'PlayableProxy'
+                      AND job.policy_version = 'wi0188-v1'
+                      AND job.preset_version IN (
+                        'wi0188-sdr-h264-aac-720p-pilot-v1',
+                        'wi0189-sdr-h264-aac-540p-compact-v1',
+                        'wi0210-rec709-fullrange-720p-production-v1')
+                      AND metadata.inspection_status = 'supported'
+                      AND metadata.color_transfer = 'bt709') AS playable_done,
+                EXISTS (
+                    SELECT 1 FROM video_face_evidence_batches AS batch
+                    WHERE batch.asset_revision_id = latest.id) AS faces_done,
+                (SELECT job.failure_code FROM video_processing_jobs AS job
+                 WHERE job.asset_revision_id = latest.id AND job.derivative_kind = 'PlayableProxy'
+                 ORDER BY job.requested_at_utc DESC, job.id DESC LIMIT 1) AS playable_failure,
+                (SELECT job.failure_code FROM video_processing_jobs AS job
+                 WHERE job.asset_revision_id = latest.id AND job.derivative_kind = 'FaceEvidence'
+                 ORDER BY job.requested_at_utc DESC, job.id DESC LIMIT 1) AS faces_failure
+        ) AS step ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT CASE
+                WHEN NOT step.playable_done AND step.playable_failure IS NOT NULL
+                    THEN 'playable: ' || step.playable_failure
+                WHEN NOT step.faces_done AND step.faces_failure IS NOT NULL
+                    THEN 'faces: ' || step.faces_failure
+            END AS error
+        ) AS failure ON TRUE
+        WHERE asset.source_id = @source_id
+          AND asset.media_kind = 'video'
+          AND NOT EXISTS (
+              SELECT 1 FROM source_copy_exclusions AS exclusion
+              WHERE exclusion.source_id = asset.source_id
+                AND exclusion.source_key = asset.source_key)
+        """;
+
     private readonly PostgresCatalogueDatabase _database;
 
     public PostgresArchiveStatusRepository(PostgresCatalogueDatabase database)
@@ -32,7 +120,7 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
             await _database.OpenConnectionAsync(cancellationToken);
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText =
-            """
+            $"""
             WITH latest_revision AS (
                 SELECT DISTINCT ON (revision.asset_id)
                     revision.asset_id,
@@ -57,7 +145,7 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                 WHERE archive_run.profile_hash = @profile_hash
                 ORDER BY job.asset_revision_id, run.started_at_utc DESC, job.id DESC
             ),
-            current_revision AS (
+            photo_revision AS (
                 SELECT
                     asset.source_key,
                     asset.deleted_at_utc,
@@ -67,7 +155,8 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                         source_observation.verification_state,
                         CASE WHEN revision.id IS NULL THEN 'unverified' ELSE 'verified' END) AS verification_state,
                     analysis.asset_revision_id AS analysed_revision_id,
-                    latest_job.status AS latest_job_status
+                    latest_job.status AS latest_job_status,
+                    'photo' AS media_kind
                 FROM assets AS asset
                 LEFT JOIN archive_asset_availability AS availability
                     ON availability.asset_id = asset.id
@@ -83,6 +172,15 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                 WHERE asset.source_id = @source_id
                   AND asset.media_kind = 'photo'
             ),
+            current_revision AS (
+                SELECT * FROM photo_revision
+                UNION ALL
+                SELECT
+                    video.source_key, video.deleted_at_utc, video.availability, video.revision_id,
+                    video.verification_state, video.analysed_revision_id, video.latest_job_status,
+                    video.media_kind
+                FROM ({VideoAssetStateSql}) AS video
+            ),
             -- Count once per directory so folders are matched against directories, not every asset.
             -- A key 'dir/name' lies under folder F when dir = F or dir starts with 'F/'; a key that
             -- equals a requested folder keeps its own group so the exact-match rule still holds.
@@ -93,7 +191,8 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                         ELSE regexp_replace(current.source_key, '/[^/]*$', '')
                     END AS directory,
                     CASE WHEN current.source_key = ANY(@folders::text[]) THEN current.source_key END AS folder_key,
-                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL) AS current_images,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.media_kind = 'photo') AS current_images,
+                    COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.media_kind = 'video') AS current_videos,
                     COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'local') AS local_images,
                     COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'online-only') AS online_only_images,
                     COUNT(*) FILTER (WHERE current.deleted_at_utc IS NULL AND current.availability = 'downloading') AS downloading_images,
@@ -142,7 +241,8 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                 SUM(d.failed_images)::integer,
                 SUM(d.needs_verification_images)::integer,
                 SUM(d.unverified_images)::integer,
-                SUM(d.missing_images)::integer
+                SUM(d.missing_images)::integer,
+                SUM(d.current_videos)::integer
             FROM folder
             INNER JOIN per_directory AS d
                 ON folder.name = ''
@@ -157,7 +257,7 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
 
         // Folders without any matching asset produce no row and stay all-zero.
         CatalogueArchiveFolderStatus[] statuses = folders
-            .Select(folder => new CatalogueArchiveFolderStatus(folder, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+            .Select(folder => new CatalogueArchiveFolderStatus(folder, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
             .ToArray();
         await using NpgsqlDataReader reader =
             await command.ExecuteReaderAsync(cancellationToken);
@@ -177,7 +277,8 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                 reader.GetInt32(9),
                 reader.GetInt32(10),
                 reader.GetInt32(11),
-                reader.GetInt32(12));
+                reader.GetInt32(12),
+                reader.GetInt32(13));
         }
 
         return new CatalogueArchiveStatus(statuses[0], statuses[1..]);
@@ -308,6 +409,7 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
         string analysis,
         int offset,
         int limit,
+        string type = "all",
         CancellationToken cancellationToken = default)
     {
         string folder = ArchiveCoverage.NormalizeRelativeFolder(relativeFolder);
@@ -315,13 +417,14 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
         string normalizedAvailability = NormalizeAvailability(availability);
         string normalizedVerification = NormalizeVerification(verification);
         string normalizedAnalysis = NormalizeAnalysis(analysis);
+        string normalizedType = NormalizeType(type);
         ValidatePaging(offset, limit);
 
         await using NpgsqlConnection connection =
             await _database.OpenConnectionAsync(cancellationToken);
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText =
-            """
+            $"""
             WITH asset_state AS (
                 SELECT
                     asset.source_key,
@@ -333,7 +436,8 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                         CASE WHEN revision.id IS NULL THEN 'unverified' ELSE 'verified' END) AS verification_state,
                     analysis.asset_revision_id AS analysed_revision_id,
                     latest_job.status AS latest_job_status,
-                    latest_job.error AS latest_job_error
+                    latest_job.error AS latest_job_error,
+                    'photo' AS media_kind
                 FROM assets AS asset
                 LEFT JOIN archive_asset_availability AS availability
                     ON availability.asset_id = asset.id
@@ -375,6 +479,14 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                       @folder = '' OR
                       asset.source_key = @folder OR
                       substr(asset.source_key, 1, length(@prefix)) = @prefix)
+                  AND @type <> 'video'
+                UNION ALL
+                SELECT * FROM ({VideoAssetStateSql}) AS video
+                WHERE @type <> 'photo'
+                  AND (
+                      @folder = '' OR
+                      video.source_key = @folder OR
+                      substr(video.source_key, 1, length(@prefix)) = @prefix)
             ),
             classified AS (
                 SELECT
@@ -389,7 +501,8 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                         WHEN revision_id IS NULL OR verification_state <> 'verified' THEN 'not-ready'
                         ELSE 'pending'
                     END AS analysis_state,
-                    latest_job_error
+                    latest_job_error,
+                    media_kind
                 FROM asset_state
             )
             SELECT
@@ -399,7 +512,8 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                 verification_state,
                 analysis_state,
                 latest_job_error,
-                COUNT(*) OVER()::integer AS total_count
+                COUNT(*) OVER()::integer AS total_count,
+                media_kind
             FROM classified
             WHERE (@availability = 'all' OR availability = @availability)
               AND (@verification = 'all' OR verification_state = @verification)
@@ -411,6 +525,7 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
         command.Parameters.AddWithValue("availability", normalizedAvailability);
         command.Parameters.AddWithValue("verification", normalizedVerification);
         command.Parameters.AddWithValue("analysis", normalizedAnalysis);
+        command.Parameters.AddWithValue("type", normalizedType);
         command.Parameters.AddWithValue("offset", offset);
         command.Parameters.AddWithValue("limit", limit);
 
@@ -519,7 +634,8 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                 reader.GetString(2),
                 reader.GetString(3),
                 reader.GetString(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5)));
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.FieldCount > 7 ? reader.GetString(7) : "photo"));
         }
 
         return new CatalogueArchiveItemPage(offset, limit, total, items);
@@ -563,6 +679,14 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
         "needs-source-verification" or "needs-verification" => "needs-source-verification",
         "unverified" => "unverified",
         _ => throw new ArgumentException($"Unknown archive verification filter '{value}'.", nameof(value)),
+    };
+
+    private static string NormalizeType(string value) => value.Trim().ToLowerInvariant() switch
+    {
+        "" or "all" => "all",
+        "photo" or "photos" => "photo",
+        "video" or "videos" => "video",
+        _ => throw new ArgumentException($"Unknown archive item type filter '{value}'.", nameof(value)),
     };
 
     private static string NormalizeAnalysis(string value) => value.Trim().ToLowerInvariant() switch

@@ -402,7 +402,8 @@ public static class ArchiveNavigation
         string availability,
         string verification,
         string analysis,
-        int offset)
+        int offset,
+        string type = "all")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(availability);
         ArgumentException.ThrowIfNullOrWhiteSpace(verification);
@@ -412,7 +413,8 @@ public static class ArchiveNavigation
                $"&availability={Uri.EscapeDataString(availability.Trim())}" +
                $"&verification={Uri.EscapeDataString(verification.Trim())}" +
                $"&analysis={Uri.EscapeDataString(analysis.Trim())}" +
-               $"&offset={Math.Max(0, offset)}";
+               $"&offset={Math.Max(0, offset)}" +
+               $"&type={Uri.EscapeDataString(string.IsNullOrWhiteSpace(type) ? "all" : type.Trim())}";
     }
 
     public static string BuildPhotoUrl(string revisionId, string returnUrl)

@@ -14,6 +14,10 @@ public static class ArchiveStatusSummary
             + (analysisReady ? totals.FailedImages : 0);
 
         List<string> parts = [Part(totals.CurrentImages, "photo", "photos", culture)];
+        if (totals.CurrentVideos > 0)
+        {
+            parts.Add(Part(totals.CurrentVideos, "video", "videos", culture));
+        }
         if (analysisReady)
         {
             AddIfPositive(parts, totals.AnalysedImages, "analyzed", culture);

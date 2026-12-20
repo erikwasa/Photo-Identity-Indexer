@@ -36,7 +36,7 @@ else
     <section class="lifecycle-summary" aria-label="Archive lifecycle counts">
         <a class="lifecycle-summary-card @(SelectedState == "removed" ? "selected" : null)" href="/archive/lifecycle?state=removed">
             <span>Removed from source</span>
-            <strong>@(Status?.Totals.MissingImages ?? RemovedPage?.Total ?? 0)</strong>
+            <strong>@(RemovedPage?.Total ?? 0)</strong>
         </a>
         <a class="lifecycle-summary-card @(SelectedState == "duplicates" ? "selected" : null)" href="/archive/lifecycle?state=duplicates">
             <span>Exact duplicate copies</span>
@@ -244,7 +244,7 @@ else
     private async Task LoadRemovedAsync()
     {
         RemovedPage = await Http.GetFromJsonAsync<ArchiveItemPageResponse>(
-            $"api/archive/items/filter?availability=all&verification=all&analysis=missing&folder=&offset={RemovedOffset}&limit={RemovedPageSize}");
+            $"api/archive/items/filter?availability=all&verification=all&analysis=missing&type=photo&folder=&offset={RemovedOffset}&limit={RemovedPageSize}");
     }
 
     private async Task LoadDuplicatesAsync()

@@ -332,7 +332,7 @@ public sealed class NavigationContextTests
             100);
 
         Assert.Equal(
-            "/archive?folder=1970%2F01&availability=online-only&verification=needs-source-verification&analysis=pending&offset=100",
+            "/archive?folder=1970%2F01&availability=online-only&verification=needs-source-verification&analysis=pending&offset=100&type=all",
             url);
     }
 

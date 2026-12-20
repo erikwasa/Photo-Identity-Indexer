@@ -138,6 +138,7 @@ public sealed class ArchiveConfigurationApplicationTests
             string analysis,
             int offset,
             int limit,
+            string type = "all",
             CancellationToken cancellationToken = default) =>
             Task.FromException<CatalogueArchiveItemPage>(Failure());
 
