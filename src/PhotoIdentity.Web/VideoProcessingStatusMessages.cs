@@ -53,6 +53,7 @@ public static class VideoProcessingStatusMessages
             "photos-first" => "Waiting: photo analysis comes first",
             "video-tools-not-ready" => "Waiting: video tools or folders need attention",
             "place-lookup-unavailable" => "Waiting: place lookup is unavailable, will retry",
+            "captions-not-ready" => "Waiting: captions need video processing on and free, or their setup needs attention; will retry",
             _ => "Waiting: an unexpected error, will retry",
         },
         _ => Sentence(Words(state)),

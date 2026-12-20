@@ -15,8 +15,9 @@ public sealed class VideoEnrichmentState
 }
 
 /// <summary>
-/// #1033 background video enrichment: one analysed video at a time gets its poster (from the
-/// SHA-verified playable copy) and its Place (from GPS already in the catalogue). It runs
+/// #1033 background video enrichment: one analysed video at a time gets its poster and its
+/// caption stills/captions (from the SHA-verified playable copy) and its Place (from GPS
+/// already in the catalogue). It runs
 /// with the app, independent of Advance archive, and yields while photo analysis runs.
 /// It never resolves, opens or hydrates an original; online-only originals are enriched too.
 /// </summary>
@@ -24,6 +25,7 @@ public sealed class VideoEnrichmentHostedService(
     PostgresCatalogueDatabase database,
     VideoProcessingPreferencesStore preferences,
     VideoPlaceResolver places,
+    VideoCaptionStep captions,
     IConfiguration configuration,
     VideoEnrichmentState state,
     TimeProvider time,
@@ -36,9 +38,13 @@ public sealed class VideoEnrichmentHostedService(
     private static readonly TimeSpan NextVideoDelay = TimeSpan.FromSeconds(1);
 
     private readonly PostgresVideoEnrichmentRepository _queue = new(database);
-    // A blocked step pauses only itself, so the other step keeps going for every video.
+    // A blocked step pauses only itself, so the other steps keep going for every video.
     private DateTimeOffset _postersBlockedUntil = DateTimeOffset.MinValue;
     private DateTimeOffset _placesBlockedUntil = DateTimeOffset.MinValue;
+    private DateTimeOffset _captionsBlockedUntil = DateTimeOffset.MinValue;
+    // A video whose captions were refused is skipped for a while, so it cannot hold up the
+    // others: the queue is oldest first. In memory only; nothing is recorded against it.
+    private readonly Dictionary<AssetRevisionId, DateTimeOffset> _captionsSkippedUntil = [];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -80,7 +86,12 @@ public sealed class VideoEnrichmentHostedService(
         DateTimeOffset now = time.GetUtcNow();
         bool posters = VideoProcessingPaths.ToolsConfigured(configuration) && now >= _postersBlockedUntil;
         bool locations = places.IsConfigured && now >= _placesBlockedUntil;
-        VideoEnrichmentCandidate? video = await _queue.FindNextAsync(now, posters, locations, token);
+        bool captioning = captions.IsConfigured && now >= _captionsBlockedUntil;
+        foreach (AssetRevisionId expired in _captionsSkippedUntil
+                     .Where(skip => skip.Value <= now).Select(skip => skip.Key).ToArray())
+            _captionsSkippedUntil.Remove(expired);
+        VideoEnrichmentCandidate? video = await _queue.FindNextAsync(now, posters, locations,
+            captioning, _captionsSkippedUntil.Keys.Select(revision => revision.Value).ToArray(), token);
         if (video is null)
         {
             state.Set(Blocked(now) is { } blocked ? new("waiting", blocked) : new("idle"));
@@ -99,6 +110,18 @@ public sealed class VideoEnrichmentHostedService(
             if (pause is null) _placesBlockedUntil = now + ProviderDelay;
             else delay = Max(delay, pause.Value);
         }
+        if (video.CaptionsDue)
+        {
+            switch (await RunCaptionsAsync(video, token))
+            {
+                case VideoCaptionOutcome.NotReady:
+                    _captionsBlockedUntil = now + NotReadyDelay;
+                    break;
+                case VideoCaptionOutcome.Skipped:
+                    _captionsSkippedUntil[video.RevisionId] = now + PostgresVideoEnrichmentRepository.RetryAfter;
+                    break;
+            }
+        }
         state.Set(Blocked(now) is { } waiting ? new("waiting", waiting) : new("idle"));
         return delay;
     }
@@ -106,6 +129,7 @@ public sealed class VideoEnrichmentHostedService(
     private string? Blocked(DateTimeOffset now) =>
         now < _postersBlockedUntil ? "video-tools-not-ready"
         : now < _placesBlockedUntil ? "place-lookup-unavailable"
+        : now < _captionsBlockedUntil ? "captions-not-ready"
         : null;
 
     /// <returns>False when the tools or folders are not ready; nothing is recorded then.</returns>
@@ -147,6 +171,33 @@ public sealed class VideoEnrichmentHostedService(
         }
         await RecordAsync(revision, PostgresVideoEnrichmentRepository.PosterStep, code, token);
         return true;
+    }
+
+    /// <summary>A failed attempt is recorded on the FrameEvidence job, which has its own Retry.
+    /// NotReady (video processing off or busy, setup problem) pauses captions for every video;
+    /// Skipped pauses only this video.</summary>
+    private async Task<VideoCaptionOutcome> RunCaptionsAsync(
+        VideoEnrichmentCandidate video, CancellationToken token)
+    {
+        try
+        {
+            VideoCaptionOutcome outcome = await captions.RunAsync(video, token);
+            if (outcome == VideoCaptionOutcome.Failed)
+                logger.LogWarning("Video captions failed; see the video's caption job.");
+            else if (outcome == VideoCaptionOutcome.Skipped)
+                logger.LogInformation("Video captions skipped for one video; retried in an hour.");
+            return outcome;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // Before a job is claimed: folders or configuration need attention.
+            logger.LogWarning("Video captions are not ready ({Type}).", exception.GetType().Name);
+            return VideoCaptionOutcome.NotReady;
+        }
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;

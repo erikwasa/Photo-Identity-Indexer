@@ -144,14 +144,15 @@ public static class VideoProcessingEndpoints
         VideoArchiveProcessingService processor,
         PostgresCatalogueDatabase database,
         PostgresVideoProcessingStatusRepository processing,
-        VideoEnrichmentState lane, VideoPlaceResolver places,
+        VideoEnrichmentState lane, VideoPlaceResolver places, VideoCaptionStep captions,
         IConfiguration configuration, TimeProvider time,
         CancellationToken token)
     {
         var inspector = new PostgresVideoProcessingQueueInspector(database);
         var enrichment = new PostgresVideoEnrichmentRepository(database);
         VideoEnrichmentCounts counts = await enrichment.CountAsync(
-            time.GetUtcNow(), VideoProcessingPaths.ToolsConfigured(configuration), places.IsConfigured, token);
+            time.GetUtcNow(), VideoProcessingPaths.ToolsConfigured(configuration), places.IsConfigured,
+            captions.IsConfigured, token);
         IReadOnlyList<VideoEnrichmentFailure> failures =
             await enrichment.ListFailuresAsync(EnrichmentFailuresShown, token);
         VideoEnrichmentSnapshot snapshot = lane.Current;
