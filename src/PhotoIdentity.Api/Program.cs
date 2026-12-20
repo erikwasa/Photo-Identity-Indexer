@@ -8,6 +8,7 @@ using PhotoIdentity.Imaging.OpenCv;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.Local;
 using PhotoIdentity.Source.OneDriveSync;
+using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Worker;
 
 namespace PhotoIdentity.Api;
@@ -45,18 +46,7 @@ public partial class Program
                 "WI-0126",
                 PhotoSemanticSearchConfiguration.DefaultModelFolderName);
 
-        string captionBaseUrl =
-            builder.Configuration["PhotoIdentity:CaptionEnrichment:OllamaBaseUrl"]
-            ?? builder.Configuration["PhotoIdentity:GeneratedCaptions:OllamaBaseUrl"]
-            ?? PhotoCaptionGenerationConfiguration.DefaultOllamaBaseUri.AbsoluteUri;
-        if (!Uri.TryCreate(captionBaseUrl, UriKind.Absolute, out Uri? captionBaseUri) ||
-            !captionBaseUri.IsLoopback ||
-            (captionBaseUri.Scheme != Uri.UriSchemeHttp &&
-             captionBaseUri.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new InvalidOperationException(
-                "PhotoIdentity:CaptionEnrichment:OllamaBaseUrl must be an absolute loopback HTTP(S) URL.");
-        }
+        CaptionServiceEndpoint? captionEndpoint = ReadCaptionEndpoint(builder.Configuration);
 
         int captionContextTokens =
             ParseOptionalInt(builder.Configuration, "PhotoIdentity:CaptionEnrichment:ContextTokens")
@@ -77,7 +67,7 @@ public partial class Program
                 "PhotoIdentity:CaptionEnrichment:TimeoutSeconds must be between 30 and 1800.");
         }
         PhotoCaptionGenerationConfiguration captionConfiguration = new(
-            captionBaseUri,
+            captionEndpoint,
             builder.Configuration["PhotoIdentity:CaptionEnrichment:Model"]
                 ?? builder.Configuration["PhotoIdentity:GeneratedCaptions:Model"]
                 ?? PhotoCaptionGenerationConfiguration.DefaultModel,
@@ -201,6 +191,7 @@ public partial class Program
             LocalPhotoCaptionGenerator.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(captionConfiguration.TimeoutSeconds));
         builder.Services.AddSingleton<LocalPhotoCaptionGenerator>();
+        builder.Services.AddSingleton<CaptionServiceMonitor>();
         builder.Services.AddHostedService<PhotoCaptionEnrichmentHostedService>();
         builder.Services.AddSingleton<PhotoSemanticSearchModel>();
         builder.Services.AddSingleton<PhotoSearchScopeResolver>();
@@ -380,6 +371,33 @@ public partial class Program
         }
 
         throw new InvalidOperationException($"Configuration '{key}' must be an integer byte count.");
+    }
+
+    /// <summary>ADR-0015: captioning runs only on our Azure Container App, over HTTPS.
+    /// Null when not configured; an old loopback setting or a non-HTTPS origin stops startup.</summary>
+    internal static CaptionServiceEndpoint? ReadCaptionEndpoint(IConfiguration configuration)
+    {
+        if (configuration["PhotoIdentity:CaptionEnrichment:OllamaBaseUrl"] is not null ||
+            configuration["PhotoIdentity:GeneratedCaptions:OllamaBaseUrl"] is not null)
+        {
+            throw new InvalidOperationException(
+                "PhotoIdentity:CaptionEnrichment:OllamaBaseUrl was renamed to " +
+                $"{CaptionServiceEndpoint.UrlSetting} (HTTPS only); see ADR-0015.");
+        }
+        if (configuration[CaptionServiceEndpoint.UrlSetting] is not { Length: > 0 } url)
+        {
+            return null;
+        }
+        try
+        {
+            return CaptionServiceEndpoint.Parse(
+                url, configuration[CaptionServiceEndpoint.TokenSetting]);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidOperationException(
+                $"{CaptionServiceEndpoint.UrlSetting}: {exception.Message}");
+        }
     }
 
     private static int? ParseOptionalInt(ConfigurationManager configuration, string key)

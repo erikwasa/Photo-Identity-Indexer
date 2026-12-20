@@ -18,11 +18,12 @@ public sealed class NarrationEvaluationCommandTests
                 "--collection", collection.ToString("D"),
                 "--proxy-root", ".",
                 "--proxy-profile", "jpeg-1600-q78",
+                "--caption-service-url", "https://caption.test/",
             ]);
 
         Assert.Equal("PHOTOIDENTITY_TEST", options.PostgresConnectionEnvironment);
         Assert.Equal(collection, options.CollectionId.Value);
-        Assert.Equal(OllamaVisionCaptionClient.DefaultBaseUri, options.OllamaBaseUri);
+        Assert.Equal(new Uri("https://caption.test/"), options.CaptionService.Origin);
         Assert.Equal(OllamaVisionCaptionClient.DefaultModel, options.Model);
         Assert.Equal("proxy", options.CaptionImageMode);
         Assert.Equal(4096, options.OllamaContextTokens);
@@ -43,13 +44,19 @@ public sealed class NarrationEvaluationCommandTests
             "--collection", "11111111-1111-1111-1111-111111111111",
             "--proxy-root", ".",
             "--proxy-profile", "jpeg-1600-q78",
+            "--caption-service-url", "https://caption.test/",
         ];
 
         Assert.Throws<ArgumentException>(() =>
             NarrationEvaluationCommandOptions.Parse(
             [
                 .. required,
-                "--ollama-base-url", "https://example.com/",
+                "--caption-service-url", "http://127.0.0.1:11434/",
+            ]));
+        Assert.Throws<ArgumentException>(() =>
+            NarrationEvaluationCommandOptions.Parse(
+            [
+                .. required[..^2],
             ]));
         Assert.Throws<ArgumentException>(() =>
             NarrationEvaluationCommandOptions.Parse(
@@ -81,7 +88,6 @@ public sealed class NarrationEvaluationCommandTests
             NarrationEvaluationCommandOptions.Parse(
             [
                 .. required,
-                "--ollama-base-url", "http://localhost:11434",
                 "--model", "qwen2.5vl:3b",
                 "--caption-image-mode", "thumbnail",
                 "--ollama-context", "1024",
@@ -90,7 +96,7 @@ public sealed class NarrationEvaluationCommandTests
                 "--review-output", "review",
             ]);
 
-        Assert.True(options.OllamaBaseUri.IsLoopback);
+        Assert.Equal("https", options.CaptionService.Origin.Scheme);
         Assert.Equal("thumbnail", options.CaptionImageMode);
         Assert.Equal(1024, options.OllamaContextTokens);
         Assert.Equal(20, options.SampleCount);

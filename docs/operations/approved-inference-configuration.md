@@ -2,17 +2,71 @@
 
 Photo Identity's maintained Windows installation has one operator-owned
 `%LOCALAPPDATA%\PhotoIdentity\launcher.json` (or the explicitly selected
-`PHOTOIDENTITY_LAUNCHER_CONFIG`). The launcher remains the authority for
-the **API environment**. Operator-only metadata can live alongside it
-without becoming application configuration or enabling remote inference.
+`PHOTOIDENTITY_LAUNCHER_CONFIG`). The launcher is the authority for the
+**API environment**. Do not copy hashes from an example blindly: **approve
+the specific files and caption model first**. No personal media or secrets
+belong in the configuration file or a GitHub PR.
 
-This is an opt-in, backwards-compatible migration. Existing configurations
-without these keys continue using the historical application defaults.
-Do not copy hashes from an example blindly: **approve the specific files
-and Ollama installation first**. No personal media or secrets belong in
-the configuration file or a GitHub PR.
+**Captioning runs only on our Azure caption Container App**
+([ADR-0015](../decisions/ADR-0015-azure-only-caption-service.md)). There is
+no local captioning. Photo caption thumbnails (480×320) and video caption
+stills, each with its prompt, **leave this PC** over HTTPS to that app;
+nothing is kept there. The app calls it directly. The old localhost bridge
+and `CaptionEnrichment__OllamaBaseUrl` are retired: if that setting is still
+present, the app refuses to start and names `CaptionEnrichment__ServiceUrl`.
 
-## Maintained Windows configuration: observed acceptance (2026-11-02)
+## Moving from the bridge (one time)
+
+1. In `launcher.json`, replace `PhotoIdentity__CaptionEnrichment__OllamaBaseUrl`
+   with `"PhotoIdentity__CaptionEnrichment__ServiceUrl": "https://<container-app-fqdn>/"`
+   and delete the top-level `operator` object (`azureOllamaUpstreamUrl` is no
+   longer read).
+2. Optional token: set it as a **user environment variable**, never in
+   launcher.json (the launcher refuses the key):
+   `[Environment]::SetEnvironmentVariable("PhotoIdentity__CaptionEnrichment__ServiceToken", "<token>", "User")`.
+   The Container App does not check it yet; the ingress source-IP rule is the
+   enforced control (ADR-0015).
+3. Stop the old bridge script; it is no longer used.
+4. Validate, then restart Photo Identity:
+
+   ```powershell
+   .\Start-PhotoIdentity.ps1 -ValidateConfigurationOnly
+   $verified = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1 -VerifyOllama
+   $verified.OllamaVerified   # True: /api/tags answered with the approved digest
+   ```
+
+5. **Settings → Automatic photo captions → Caption service** shows *ready*.
+
+## Turning captioning on and off; scale to zero
+
+- **On:** Settings → enable automatic photo captions; for videos, turn on
+  Video processing and "Enrich videos in the background".
+- **Off:** turn those switches off. Nothing is sent while they are off.
+- **Scale to zero (no idle cost):** run this from the Azure management PC.
+  Photo Identity never scales the app itself.
+
+  ```powershell
+  az containerapp update -n <app> -g <resource-group> --min-replicas 0 --max-replicas 1
+  ```
+
+  When captioning is on, the next health check wakes the app. The app waits up
+  to five minutes for that cold start (*caption service is starting*), and it
+  never counts as an item failure. To keep it warm during a backlog, use
+  `--min-replicas 1`.
+- **When it is down:** if the service is unreachable, refuses this PC (for
+  example the PC's public IP changed), runs another model or is still
+  starting, captioning pauses for every photo and video. The reason shows in
+  Settings and on the Archive page (`caption-service-unreachable`,
+  `caption-service-unauthorized`, `caption-model-mismatch`,
+  `caption-service-starting`), nothing is recorded against any item, and
+  captioning resumes by itself when the check passes. For 403, update the
+  ingress IP allow rule first (`az containerapp ingress access-restriction set ...`).
+
+## Historical: bridge configuration accepted 2026-11-02
+
+> Historical record from the bridge period (ADR-0011, superseded by ADR-0015).
+> The loopback port and `operator.azureOllamaUpstreamUrl` below are no longer
+> used; the approved digests are still current.
 
 The maintainer reports that the **current private** `launcher.json` is configured
 for a **separately started, operator-controlled Azure Ollama bridge listening
@@ -63,32 +117,22 @@ infrastructure. **Do not interpret a loopback URL as local-only processing.**
 Do not copy the maintainer's remote URL, private paths or personal media
 into repository examples.
 
-## Feasibility review
+## Settings reference
 
-| Candidate | Decision | Consumer and boundary |
-| --- | --- | --- |
-| Caption Ollama base URL | **Supported** | `settings.PhotoIdentity__CaptionEnrichment__OllamaBaseUrl` feeds API; loopback HTTP(S) **only**. The selected video CLI and registered pilot now accept an **explicit** `--ollama-base-url` for the same loopback origin. |
-| Caption Ollama model name | **Supported** | `settings.PhotoIdentity__CaptionEnrichment__Model` feeds API; `Get-PhotoIdentityApprovedInference.ps1` supplies CLI name. |
-| Approved Ollama model SHA-256 | **Supported, opt-in pin** | `settings.PhotoIdentity__CaptionEnrichment__ApprovedModelSha256`. API refuses caption inference if `/api/tags` reports a different installed digest; the read-only helper checks the configured digest against Ollama when `-VerifyOllama` is requested. The video CLI still enforces `--ollama-sha256`. |
-| Caption context tokens and timeout | **Supported for photo captions** | `settings.PhotoIdentity__CaptionEnrichment__ContextTokens` (256–32768) and `TimeoutSeconds` (30–1800). Video-frame inference has separate reviewed time budgets and a different prompt; **do not** silently synchronize those bounds. |
-| CLIP model directory | **Supported** | `settings.PhotoIdentity__SemanticSearch__ModelDirectory` was already read by photo search but previously blocked by launcher; the helper derives the ONNX/vocab/merges paths for CLI. |
-| Approved CLIP model, vocab and merges hashes | **Supported, opt-in pins** | `settings.PhotoIdentity__SemanticSearch__ModelSha256`, `VocabularySha256`, `MergesSha256`. The API checks configured pins before initializing CLIP; the helper checks **all three** before returning CLI arguments. Existing video evidence provenance continues to use the exact ONNX model hash. |
-| Azure bridge upstream origin | **Operator-only** | Top-level `operator.azureOllamaUpstreamUrl`: credential-free remote HTTPS origin. The launcher validates but **does not export it to the API**. Only a separately started, controlled bridge can contact it. |
-| FFmpeg/FFprobe paths and hashes | **Already supported** | Keep using `Get-PhotoIdentityApprovedVideoTools.ps1`; all four values already reside in `settings`. |
-| Caption enabled/language | **Do not duplicate** | Persistent PostgreSQL settings are controlled from the app UI; launcher values would create conflicting authorities. |
-| Photo/video prompt version, thumbnail/decoder geometry, sampling, safety deadlines | **Do not centralize** | These are versioned processing contracts and evidence/provenance boundaries, not deployment knobs. |
-| PostgreSQL passwords, Azure tokens/keys, storage credentials | **Never in launcher** | Keep secret material in approved environment/identity stores; launcher retains only the PostgreSQL *environment-variable name*. |
-| Azure resource group, app name, replica scale, ingress ACL, public IP | **Not API/CLI runtime** | Maintain in a separate non-secret Azure management state on its own machine. No implicit startup or scale change. |
+| Setting | Consumer and boundary |
+| --- | --- |
+| `PhotoIdentity__CaptionEnrichment__ServiceUrl` | Azure caption Container App origin. HTTPS, no credentials, path, query or fragment. Read by the API (photo and video captions). The two experiment CLIs take the same value as `--caption-service-url`. |
+| `PhotoIdentity__CaptionEnrichment__ServiceToken` | **Environment variable only**, never launcher.json. Sent as `Authorization: Bearer`. Never logged. |
+| `PhotoIdentity__CaptionEnrichment__Model` | Caption model name (`qwen2.5vl:3b`). |
+| `PhotoIdentity__CaptionEnrichment__ApprovedModelSha256` | Approved digest. Checked against `/api/tags` before any photo or video caption work is claimed and before any image is sent. Required for video captions. |
+| `PhotoIdentity__CaptionEnrichment__ContextTokens`, `TimeoutSeconds` | Photo caption bounds (256–32768; 30–1800). Video stills have their own reviewed budgets. |
+| `PhotoIdentity__SemanticSearch__ModelDirectory`, `ModelSha256`, `VocabularySha256`, `MergesSha256` | Local CLIP model and pins; checked before CLIP initializes. |
+| FFmpeg/FFprobe paths and hashes | Use `Get-PhotoIdentityApprovedVideoTools.ps1`. |
+| Caption enabled/language | PostgreSQL application settings from the UI; not in the launcher. |
+| PostgreSQL passwords, Azure keys, storage credentials | Never in launcher.json; the launcher keeps only the PostgreSQL environment-variable *name*. |
+| Azure resource group, app name, replicas, ingress ACL, public IP | Azure management state on its own machine; not read by Photo Identity. |
 
-## Example schema (replace the three hashes with reviewed values)
-
-This is a **fragment**, not a full `launcher.json` and not a ready-to-use
-credential. Add entries to the existing `settings` object rather than
-replacing it. The CLIP ONNX hash below comes from the already-pinned
-WI-0126 model installer; the tokenizer hashes must be confirmed against
-the approved downloaded revision. The demonstrated Ollama digest is from
-the earlier reviewed WI-0128 Azure experiment and may **not** match every
-installed local model.
+## Example fragment (replace placeholders with reviewed values)
 
 ```json
 {
@@ -97,121 +141,42 @@ installed local model.
     "PhotoIdentity__SemanticSearch__ModelSha256": "42b5dac8f0a73e45b1626ae7a69b41a4bc111c6fe1edafcceda8c2a5506dc6db",
     "PhotoIdentity__SemanticSearch__VocabularySha256": "<reviewed 64-character lowercase SHA-256>",
     "PhotoIdentity__SemanticSearch__MergesSha256": "<reviewed 64-character lowercase SHA-256>",
-    "PhotoIdentity__CaptionEnrichment__OllamaBaseUrl": "http://127.0.0.1:11434/",
+    "PhotoIdentity__CaptionEnrichment__ServiceUrl": "https://<container-app-fqdn>/",
     "PhotoIdentity__CaptionEnrichment__Model": "qwen2.5vl:3b",
     "PhotoIdentity__CaptionEnrichment__ApprovedModelSha256": "fb90415cde1ef08aa669ae74b082d49b158729b6db1ab183c941417d507e71a1",
     "PhotoIdentity__CaptionEnrichment__ContextTokens": "1024",
     "PhotoIdentity__CaptionEnrichment__TimeoutSeconds": "600"
-  },
-  "operator": {
-    "azureOllamaUpstreamUrl": "https://<your-controlled-azure-container-app-origin>"
   }
 }
 ```
 
-The JSON above is **illustrative only**. Angle-bracket placeholders fail
-digest/URL validation until replaced. Keep the rest of your existing
-launcher keys, especially the PostgreSQL reference, video tool pins and
-archive settings. To route captions through an authorized bridge, use
-its actual loopback listening origin (the maintained host currently uses
-port **11434**; the historical October bridge procedure used **11435**) in
-`CaptionEnrichment__OllamaBaseUrl`; **never** put an Azure hostname there.
+Add these to your existing `settings` object; keep the PostgreSQL reference,
+video tool pins and archive settings. Angle-bracket placeholders fail
+validation until replaced.
 
 ## PowerShell and CLI usage
 
-From the repository root, after approving and entering hashes:
-
 ```powershell
 $inference = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1
-# Offline: verifies local CLIP model/vocabulary/merges bytes and configured
-# Ollama identity format; does not send a request or start the app.
+# Offline: verifies the CLIP files against their pins and the caption settings' shape.
 
-# Only when the local Ollama instance or explicitly authorized bridge is up:
 $inference = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1 -VerifyOllama
-# Makes GET /api/tags at a loopback origin; verifies the installed model
-# against the approval. No image, video, caption or original is sent.
+# GET /api/tags on the caption service (bearer token from the environment, if set);
+# checks the approved digest. No image, video or caption is sent.
 
-$inference |
-    Select-Object OllamaBaseUrl, OllamaModel, OllamaVerified, CaptionContextTokens
-
-# Example for an explicitly selected, already-authorized video frame job:
-# "--clip-model", $inference.ClipModelPath
-# "--clip-model-sha256", $inference.ClipModelSha256
-# "--clip-vocab", $inference.ClipVocabularyPath
-# "--clip-merges", $inference.ClipMergesPath
-# "--ollama-model", $inference.OllamaModel
-# "--ollama-sha256", $inference.OllamaSha256
-# "--ollama-base-url", $inference.OllamaBaseUrl
-# These do not add --apply or disclosure acknowledgements.
+# For an explicitly selected, already-authorized video frame job:
+# "--clip-model", $inference.ClipModelPath, "--clip-model-sha256", $inference.ClipModelSha256
+# "--clip-vocab", $inference.ClipVocabularyPath, "--clip-merges", $inference.ClipMergesPath
+# "--ollama-model", $inference.OllamaModel, "--ollama-sha256", $inference.OllamaSha256
+# "--caption-service-url", $inference.CaptionServiceUrl
 ```
 
-The `-AzureUpstreamOnly` mode validates just the Azure origin and can be
-used from a management shell without installed CLIP/Ollama models.
-The helper **does not** set any environment variables, start Ollama,
-hydrate online-only media, download model files, or contact Azure. Its
-`AzureOllamaUpstreamUrl` is for the operator's separate bridge command:
+The helper never sets environment variables, starts or scales Azure,
+hydrates online-only media or downloads models.
 
-```powershell
-# Upstream address retrieval does not require installed CLIP or Ollama.
-$inference = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1 -AzureUpstreamOnly
-if (-not $inference.AzureOllamaUpstreamUrl) {
-    throw "No operator-authorized Azure upstream was configured."
-}
-$bridge = Join-Path $env:LOCALAPPDATA "PhotoIdentity\Start-AzureOllamaProxy.ps1"
-& $bridge -UpstreamBaseUrl $inference.AzureOllamaUpstreamUrl
-# In another shell, verify the bridge with the helper's -VerifyOllama.
-```
+## Checks
 
-**Security:** the endpoint may be a bridge forwarding private thumbnails to
-operator-controlled Azure. Its mere presence in `launcher.json` grants no
-permission to disclose personal media, and the helper does not grant that
-permission. Keep the existing operator acknowledgements, loopback-only CLI
-validation, Azure ingress restrictions and separate scale controls.
-
-## Windows validation before enabling production captions
-
-1. Make a backup of your own launcher file outside source control. Do not
-   replace it with the example. Review CLIP revision/digests and the Ollama
-   `/api/tags` digest before approving their values.
-2. Validate launcher shape without starting the application:
-
-   ```powershell
-   .\Start-PhotoIdentity.ps1 -ValidateConfigurationOnly
-   ```
-
-3. Verify approved local files and, once the intended loopback service
-   is running, its model inventory:
-
-   ```powershell
-   $inference = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1
-   $verified = .\scripts\ops\Get-PhotoIdentityApprovedInference.ps1 -VerifyOllama
-   $verified.OllamaVerified
-   ```
-
-4. Test negative paths with disposable synthetic configuration (no
-   PostgreSQL server, model inference, Azure or personal media):
-
-   ```powershell
-   .\tests\PowerShell\inference-launcher.tests.ps1
-   ```
-
-5. From the PR branch run:
-
-   ```powershell
-   dotnet test tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj -c Release --filter "FullyQualifiedName~VideoFrameSelectedOneShotTests|FullyQualifiedName~PhotoCaptionEnrichmentContractTests"
-   ```
-
-6. With caption enrichment **still disabled**, restart the API and inspect
-   Settings. Confirm pinned hashes match the model intended to serve before
-   deliberately enabling photo caption work or running an explicitly
-   acknowledged frame one-shot. No live caption-generation run is required
-   to verify configuration plumbing.
-
-**Limitations:** The launcher itself validates pin *syntax* at startup.
-CLIP file bytes are checked before the API initializes CLIP and by the
-PowerShell resolver; the Ollama inventory is checked before the API caption
-worker sends a request or when the resolver runs `-VerifyOllama`.
-The video CLIP/FFmpeg/lease preflight checks remain in place. Existing
-historical benchmark/runbook constants are evidence, not authoritative
-live-configuration defaults. Changes to model/prompt/sampling identities
-still require reviewed processing and provenance decisions.
+- Negative launcher cases with synthetic configuration (no PostgreSQL, Azure
+  or media): `.\tests\PowerShell\inference-launcher.tests.ps1`.
+- Caption service behaviour against an in-memory HTTPS fake:
+  `dotnet test tests/PhotoIdentity.Integration.Tests --filter "FullyQualifiedName~CaptionServiceTests|FullyQualifiedName~OllamaVisionCaptionClientTests|FullyQualifiedName~VideoEnrichmentLaneTests"`.

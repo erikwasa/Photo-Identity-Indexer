@@ -15,7 +15,8 @@ mark the old ADR superseded in its front matter, and add a row here.
 | [ADR-0008](ADR-0008-source-copy-exclusion-and-purge.md) | accepted | Exclusion applies to one source copy and purges its local data; the original is kept. |
 | [ADR-0009](ADR-0009-postgresql-authoritative-catalogue.md) | accepted | PostgreSQL is the authoritative catalogue. The SQLite compatibility it allowed is now retired. |
 | [ADR-0010](ADR-0010-local-production-execution.md) | superseded by ADR-0013 | Keep production processing on local hardware. |
-| [ADR-0011](ADR-0011-operator-authorized-caption-burst-bridge.md) | accepted | Operator-authorized remote caption bursts through a localhost bridge. |
+| [ADR-0011](ADR-0011-operator-authorized-caption-burst-bridge.md) | superseded by ADR-0015 | Operator-authorized remote caption bursts through a localhost bridge. |
 | [ADR-0012](ADR-0012-isolated-video-media-architecture.md) | accepted | Video is opt-in, revision-bound and isolated, using external FFmpeg. |
 | [ADR-0013](ADR-0013-optional-operator-controlled-remote-compute.md) | accepted | Local by default; optional inference on our own Azure apps, no unvetted third parties. |
 | [ADR-0014](ADR-0014-target-module-layout.md) | accepted | Split Core into feature modules, one at a time. |
+| [ADR-0015](ADR-0015-azure-only-caption-service.md) | accepted | Captioning runs only on our Azure caption Container App, called directly over HTTPS. |

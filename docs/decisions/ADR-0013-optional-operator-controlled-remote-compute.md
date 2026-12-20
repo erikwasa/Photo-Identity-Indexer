@@ -9,6 +9,8 @@ superseded_by: []
 
 # ADR-0013: Permit optional operator-controlled remote inference without unvetted third-party processing
 
+> **Amended for captioning by [ADR-0015](ADR-0015-azure-only-caption-service.md) (2026-12-20):** captioning runs only on our Azure caption Container App, not locally; the "local-first, Azure optional" wording below does not apply to captions.
+
 ## Context
 
 [ADR-0010](ADR-0010-local-production-execution.md) established local production processing and retired the original Azure VM/checkpointing roadmap. [ADR-0011](ADR-0011-operator-authorized-caption-burst-bridge.md) subsequently demonstrated an explicitly activated photo-caption backlog burst through a localhost bridge to a maintainer-deployed Ollama container on Azure. [ADR-0012](ADR-0012-isolated-video-media-architecture.md) originally assumed video processing would always be local. With bounded video-frame captions and embeddings in development, offloading expensive inference may be useful.

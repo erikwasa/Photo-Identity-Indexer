@@ -35,6 +35,7 @@ public sealed class VideoEnrichmentHostedService(
     private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan NotReadyDelay = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ProviderDelay = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan ServiceDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan NextVideoDelay = TimeSpan.FromSeconds(1);
 
     private readonly PostgresVideoEnrichmentRepository _queue = new(database);
@@ -42,6 +43,7 @@ public sealed class VideoEnrichmentHostedService(
     private DateTimeOffset _postersBlockedUntil = DateTimeOffset.MinValue;
     private DateTimeOffset _placesBlockedUntil = DateTimeOffset.MinValue;
     private DateTimeOffset _captionsBlockedUntil = DateTimeOffset.MinValue;
+    private string _captionsBlockedReason = "captions-not-ready";
     // A video whose captions were refused is skipped for a while, so it cannot hold up the
     // others: the queue is oldest first. In memory only; nothing is recorded against it.
     private readonly Dictionary<AssetRevisionId, DateTimeOffset> _captionsSkippedUntil = [];
@@ -116,6 +118,11 @@ public sealed class VideoEnrichmentHostedService(
             {
                 case VideoCaptionOutcome.NotReady:
                     _captionsBlockedUntil = now + NotReadyDelay;
+                    _captionsBlockedReason = "captions-not-ready";
+                    break;
+                case VideoCaptionOutcome.ServiceUnavailable:
+                    _captionsBlockedUntil = now + ServiceDelay;
+                    _captionsBlockedReason = captions.ServiceCode;
                     break;
                 case VideoCaptionOutcome.Skipped:
                     _captionsSkippedUntil[video.RevisionId] = now + PostgresVideoEnrichmentRepository.RetryAfter;
@@ -129,7 +136,7 @@ public sealed class VideoEnrichmentHostedService(
     private string? Blocked(DateTimeOffset now) =>
         now < _postersBlockedUntil ? "video-tools-not-ready"
         : now < _placesBlockedUntil ? "place-lookup-unavailable"
-        : now < _captionsBlockedUntil ? "captions-not-ready"
+        : now < _captionsBlockedUntil ? _captionsBlockedReason
         : null;
 
     /// <returns>False when the tools or folders are not ready; nothing is recorded then.</returns>
@@ -174,8 +181,8 @@ public sealed class VideoEnrichmentHostedService(
     }
 
     /// <summary>A failed attempt is recorded on the FrameEvidence job, which has its own Retry.
-    /// NotReady (video processing off or busy, setup problem) pauses captions for every video;
-    /// Skipped pauses only this video.</summary>
+    /// NotReady (video processing off or busy, setup problem) and ServiceUnavailable (caption
+    /// service health check failed) pause captions for every video; Skipped pauses only this video.</summary>
     private async Task<VideoCaptionOutcome> RunCaptionsAsync(
         VideoEnrichmentCandidate video, CancellationToken token)
     {

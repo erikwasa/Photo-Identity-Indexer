@@ -54,9 +54,23 @@ public static class VideoProcessingStatusMessages
             "video-tools-not-ready" => "Waiting: video tools or folders need attention",
             "place-lookup-unavailable" => "Waiting: place lookup is unavailable, will retry",
             "captions-not-ready" => "Waiting: captions need video processing on and free, or their setup needs attention; will retry",
+            _ when reason?.StartsWith("caption-", StringComparison.Ordinal) == true =>
+                $"Captions paused: {DescribeCaptionService(reason)}; nothing is recorded against any video",
             _ => "Waiting: an unexpected error, will retry",
         },
         _ => Sentence(Words(state)),
+    };
+
+    /// <summary>The Azure caption service state (ADR-0015) in plain words.</summary>
+    public static string DescribeCaptionService(string? code) => code switch
+    {
+        "caption-service-ready" => "caption service ready",
+        "caption-service-not-configured" => "caption service not configured",
+        "caption-service-not-checked" => "caption service not checked yet",
+        "caption-service-unauthorized" => "caption service refused this PC (IP rule or token)",
+        "caption-model-mismatch" => "caption service runs a different model than the approved one",
+        "caption-service-starting" => "caption service is starting (scaled to zero?)",
+        _ => "caption service unreachable",
     };
 
     /// <summary>One step marker: "Faces: skipped (online-only)".</summary>

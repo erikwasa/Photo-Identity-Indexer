@@ -166,7 +166,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
 
         Assert.Equal(1, producer.Calls); // done: not run again
         Assert.Equal(await ProxyJobAsync(database, revision), producer.Options!.SelectedProxyJobId);
-        Assert.True(producer.Options.OllamaBaseUri!.IsLoopback);
+        Assert.Equal("https://caption.test/", producer.Options.CaptionService!.Origin.AbsoluteUri);
         Assert.Equal(1L, await CountAsync(database, "video_frame_evidence_batches", revision));
         Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
         Assert.False(Directory.Exists(MissingSourceRoot)); // never resolved, created or hydrated
@@ -251,10 +251,38 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
     }
 
+    [Fact]
+    public async Task Caption_service_down_claims_no_job_uses_no_attempt_and_other_steps_go_on()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var producer = new SyntheticFrames(SyntheticFrames.Mode.Complete);
+        FakeCaptionService service = FakeCaptionService.Down();
+        (VideoEnrichmentHostedService lane, VideoEnrichmentState state) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), wrongToolDigest: true, captions: producer,
+            service: service);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(0, producer.Calls);
+        Assert.Null(await FrameJobStatusAsync(database, revision)); // no job, so no attempt
+        Assert.Equal(0L, await CountAsync(database, "video_frame_evidence_batches", revision));
+        // The poster step (fake tools here) is also waiting and is reported first.
+        Assert.Equal("waiting", state.Current.State);
+        Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
+        Assert.Equal(["/api/tags"], service.Requests.Select(request => request.Path));
+
+        // Captions stay paused for every video: no new probe, job or attempt on the next cycle.
+        await lane.RunOnceAsync(CancellationToken.None);
+        Assert.Single(service.Requests);
+        Assert.Null(await FrameJobStatusAsync(database, revision));
+    }
+
     private (VideoEnrichmentHostedService, VideoEnrichmentState) Lane(
         PostgresCatalogueDatabase database, IReverseGeocoder geocoder,
         bool enabled = true, bool tools = false, bool wrongToolDigest = false,
-        SyntheticFrames? captions = null)
+        SyntheticFrames? captions = null, FakeCaptionService? service = null)
     {
         Dictionary<string, string?> settings = new()
         {
@@ -293,11 +321,17 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         Directory.CreateDirectory(clipDirectory);
         foreach (string file in new[] { "model.onnx", "vocab.json", "merges.txt" })
             File.WriteAllText(Path.Combine(clipDirectory, file), "synthetic");
+        service ??= FakeCaptionService.Ready(new string('b', 64));
+        PhotoCaptionGenerationConfiguration captionService =
+            CaptionServiceTests.Configuration(FakeCaptionService.Endpoint(null), new string('b', 64));
         var captionStep = new VideoCaptionStep(database, configuration,
             new PhotoSemanticSearchConfiguration(clipDirectory,
                 captions is null ? null : new string('a', 64)),
-            new PhotoCaptionGenerationConfiguration(new Uri("http://127.0.0.1:11434/"),
-                "qwen2.5vl:3b", 1024, 600, new string('b', 64)),
+            captionService,
+            new CaptionServiceMonitor(
+                new LocalPhotoCaptionGenerator(service, new PhotoIdentity.Imaging.OpenCv.OpenCvThumbnailRenderer(),
+                    captionService),
+                captionService, TimeProvider.System),
             captions is null ? null : captions.Create);
         var state = new VideoEnrichmentState();
         var time = new FixedTime(Now);

@@ -4,7 +4,7 @@ Photo Identity Indexer is a private, local-first system for detecting, reviewing
 
 The maintainer-controlled Windows computer is the trusted application/control environment. It runs the normal workflow, accesses Personal OneDrive through the Windows sync client, and owns canonical identities, review history and private data. PostgreSQL on the maintainer's hardware is the sole writable production catalogue. Deliberately selected inference inputs may temporarily leave the machine for approved operator-controlled Azure processing.
 
-Local processing is the standard workflow. [ADR-0013](docs/decisions/ADR-0013-optional-operator-controlled-remote-compute.md) permits manually attached, bounded inference on applications/models operated within our Azure resources—not unvetted third-party black-box services. [ADR-0011](docs/decisions/ADR-0011-operator-authorized-caption-burst-bridge.md) covers the existing photo-caption bridge; Azure video-frame offload still requires implementation and verification. The retired Azure VM/checkpointing roadmap remains historical.
+Local processing is the standard workflow. [ADR-0013](docs/decisions/ADR-0013-optional-operator-controlled-remote-compute.md) permits manually attached, bounded inference on applications/models operated within our Azure resources—not unvetted third-party black-box services. **Captioning runs only on our Azure caption Container App** ([ADR-0015](docs/decisions/ADR-0015-azure-only-caption-service.md)): photo thumbnails and video caption stills are sent to it over HTTPS (nothing is kept there), and there is no local captioning. The retired Azure VM/checkpointing roadmap remains historical.
 
 ## Start here
 

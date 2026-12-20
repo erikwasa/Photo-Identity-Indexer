@@ -52,12 +52,14 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
     private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MissingProxyDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan FailureDelay = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ServicePausedDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan ContinueDelay = TimeSpan.FromMilliseconds(100);
 
     private readonly IPhotoCaptionRepository _captions;
     private readonly CollectionReviewProxyFileResolver _proxyResolver;
     private readonly ReviewProxyServingConfiguration _proxyConfiguration;
     private readonly LocalPhotoCaptionGenerator _generator;
+    private readonly CaptionServiceMonitor _service;
     private readonly PhotoCaptionGenerationConfiguration _generation;
     private readonly PhotoCaptionEnrichmentWorkerState _state;
     private readonly TimeProvider _timeProvider;
@@ -68,6 +70,7 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
         CollectionReviewProxyFileResolver proxyResolver,
         ReviewProxyServingConfiguration proxyConfiguration,
         LocalPhotoCaptionGenerator generator,
+        CaptionServiceMonitor service,
         PhotoCaptionGenerationConfiguration generation,
         PhotoCaptionEnrichmentWorkerState state,
         TimeProvider timeProvider,
@@ -77,6 +80,7 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
         ArgumentNullException.ThrowIfNull(proxyResolver);
         ArgumentNullException.ThrowIfNull(proxyConfiguration);
         ArgumentNullException.ThrowIfNull(generator);
+        ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(generation);
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -86,6 +90,7 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
         _proxyResolver = proxyResolver;
         _proxyConfiguration = proxyConfiguration;
         _generator = generator;
+        _service = service;
         _generation = generation;
         _state = state;
         _timeProvider = timeProvider;
@@ -113,7 +118,7 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
                     "Automatic photo caption enrichment failed and will retry.");
                 _state.Update(
                     "waiting",
-                    "Caption enrichment hit a local model or storage error and will retry.",
+                    "Caption enrichment hit a caption service or storage error and will retry.",
                     now,
                     now.Add(FailureDelay));
                 delay = FailureDelay;
@@ -155,8 +160,20 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
 
         string language = PhotoCaptionLanguages.Normalize(settings.Language);
         string promptVersion = PhotoCaptionPrompt.VersionFor(language);
-        LocalPhotoCaptionModel model =
-            await _generator.GetInstalledModelAsync(cancellationToken);
+        // Health check before any photo is picked: while the service is down, unauthorized,
+        // serving another model or still starting, captioning pauses and nothing is recorded.
+        CaptionServiceHealth health = await _service.CheckAsync(cancellationToken);
+        if (!health.IsReady)
+        {
+            now = _timeProvider.GetUtcNow();
+            _state.Update(
+                "paused",
+                $"Captioning is paused: {health.Code}. Nothing is recorded against any photo; it will check again.",
+                now,
+                now.Add(ServicePausedDelay));
+            return ServicePausedDelay;
+        }
+        LocalPhotoCaptionModel model = health.Model!;
         IReadOnlyList<AssetRevisionId> candidates =
             await _captions.GetCandidatesAsync(
                 _proxyConfiguration.ProfileId!,

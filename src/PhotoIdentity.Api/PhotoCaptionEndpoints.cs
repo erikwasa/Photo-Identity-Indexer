@@ -28,6 +28,7 @@ public static class PhotoCaptionEndpoints
         IPhotoCaptionRepository repository,
         PhotoCaptionEnrichmentWorkerState workerState,
         PhotoCaptionGenerationConfiguration generation,
+        CaptionServiceMonitor service,
         CancellationToken cancellationToken)
     {
         PhotoCaptionEnrichmentSettings settings =
@@ -41,7 +42,8 @@ public static class PhotoCaptionEndpoints
             worker.LastActivityAtUtc,
             worker.NextAttemptAtUtc,
             generation.Model,
-            PhotoCaptionGenerationConfiguration.GenerationVersion));
+            PhotoCaptionGenerationConfiguration.GenerationVersion,
+            service.CurrentCode));
     }
 
     private static async Task<IResult> UpdateSettingsAsync(
@@ -49,6 +51,7 @@ public static class PhotoCaptionEndpoints
         IPhotoCaptionRepository repository,
         PhotoCaptionEnrichmentWorkerState workerState,
         PhotoCaptionGenerationConfiguration generation,
+        CaptionServiceMonitor service,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -75,7 +78,8 @@ public static class PhotoCaptionEndpoints
             worker.LastActivityAtUtc,
             worker.NextAttemptAtUtc,
             generation.Model,
-            PhotoCaptionGenerationConfiguration.GenerationVersion));
+            PhotoCaptionGenerationConfiguration.GenerationVersion,
+            service.CurrentCode));
     }
 
     private static async Task<IResult> GetCurrentCaptionAsync(

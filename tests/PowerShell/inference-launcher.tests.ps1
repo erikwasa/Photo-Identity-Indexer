@@ -14,11 +14,10 @@ $envName = "PHOTOIDENTITY_INFERENCE_CONFIG_TEST_CONNECTION"
 $before = [Environment]::GetEnvironmentVariable($envName, "Process")
 
 function Write-Fixture {
-    param([hashtable]$Settings, [string]$Upstream = "https://approved.example.test")
+    param([hashtable]$Settings)
     $config = [ordered]@{
         postgresConnectionEnvironmentVariable = $envName
         settings = $Settings
-        operator = [ordered]@{ azureOllamaUpstreamUrl = $Upstream }
     }
     $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding UTF8
 }
@@ -50,7 +49,7 @@ try {
         PhotoIdentity__SemanticSearch__MergesSha256 = $mergesHash
         PhotoIdentity__CaptionEnrichment__Model = "synthetic-vision:1b"
         PhotoIdentity__CaptionEnrichment__ApprovedModelSha256 = ("a" * 64)
-        PhotoIdentity__CaptionEnrichment__OllamaBaseUrl = "http://127.0.0.1:11435/"
+        PhotoIdentity__CaptionEnrichment__ServiceUrl = "https://caption.example.test/"
         PhotoIdentity__CaptionEnrichment__ContextTokens = "1024"
         PhotoIdentity__CaptionEnrichment__TimeoutSeconds = "600"
     }
@@ -61,13 +60,8 @@ try {
     $approved = & $reader -ConfigurationPath $configPath
     if ($approved.OllamaVerified -or $approved.ClipModelSha256 -cne $modelHash -or
         $approved.OllamaSha256 -cne ("a" * 64) -or
-        $approved.AzureOllamaUpstreamUrl -ne "https://approved.example.test" -or
-        $approved.OllamaBaseUrl -ne "http://127.0.0.1:11435") {
+        $approved.CaptionServiceUrl -ne "https://caption.example.test") {
         throw "Inference reader did not return the approved configuration."
-    }
-    $azureOnly = & $reader -ConfigurationPath $configPath -AzureUpstreamOnly
-    if ($azureOnly.AzureOllamaUpstreamUrl -ne "https://approved.example.test") {
-        throw "Azure-only configuration could not be resolved."
     }
     # A valid hex pin must still match the actual bytes.
     $settings.PhotoIdentity__SemanticSearch__ModelSha256 = ("b" * 64)
@@ -78,14 +72,22 @@ try {
     if (-not $rejected) { throw "Reader accepted a CLIP digest mismatch." }
     $settings.PhotoIdentity__SemanticSearch__ModelSha256 = $modelHash
 
-    $settings.PhotoIdentity__CaptionEnrichment__OllamaBaseUrl = "https://unvetted.example.test/"
-    Write-Fixture -Settings $settings
-    Assert-Launcher -ShouldPass $false -Message "Non-loopback model origin accepted"
-    $settings.PhotoIdentity__CaptionEnrichment__OllamaBaseUrl = "http://127.0.0.1:11435/"
+    foreach ($refused in @("http://127.0.0.1:11435/", "http://caption.example.test/",
+            "https://caption.example.test/path?secret=test")) {
+        $settings.PhotoIdentity__CaptionEnrichment__ServiceUrl = $refused
+        Write-Fixture -Settings $settings
+        Assert-Launcher -ShouldPass $false -Message "Non-HTTPS or non-origin caption service accepted: $refused"
+    }
+    $settings.PhotoIdentity__CaptionEnrichment__ServiceUrl = "https://caption.example.test/"
 
-    Write-Fixture -Settings $settings -Upstream "https://example.test/path?secret=test"
-    Assert-Launcher -ShouldPass $false -Message "Azure upstream with path/query accepted"
-    Write-Fixture -Settings $settings -Upstream "https://approved.example.test"
+    # The old loopback setting and the token are refused in launcher.json.
+    foreach ($key in @("PhotoIdentity__CaptionEnrichment__OllamaBaseUrl",
+            "PhotoIdentity__CaptionEnrichment__ServiceToken")) {
+        $withKey = $settings.Clone()
+        $withKey[$key] = "synthetic"
+        Write-Fixture -Settings $withKey
+        Assert-Launcher -ShouldPass $false -Message "$key accepted in launcher.json"
+    }
     $settings.PhotoIdentity__CaptionEnrichment__ApprovedModelSha256 = "not-a-sha"
     Write-Fixture -Settings $settings
     Assert-Launcher -ShouldPass $false -Message "Malformed model digest accepted"

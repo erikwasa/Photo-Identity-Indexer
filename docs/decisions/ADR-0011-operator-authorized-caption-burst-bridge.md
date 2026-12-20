@@ -1,11 +1,13 @@
 ---
 id: ADR-0011
 title: Allow operator-authorized remote caption bursts through a localhost bridge
-status: accepted
+status: superseded
 date: 2026-10-01
 supersedes: []
-superseded_by: []
+superseded_by: [ADR-0015]
 ---
+
+> **Superseded by [ADR-0015](ADR-0015-azure-only-caption-service.md) (2026-12-20):** the app now calls the Azure caption Container App directly over HTTPS; the loopback-only rule and the localhost bridge are historical.
 
 # ADR-0011: Allow operator-authorized remote caption bursts through a localhost bridge
 
