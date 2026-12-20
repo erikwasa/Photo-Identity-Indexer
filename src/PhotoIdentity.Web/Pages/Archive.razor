@@ -111,6 +111,88 @@ else
         }
     </section>
 
+    <section class="archive-videos" aria-labelledby="archive-videos-heading">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">After photos</p>
+                <h2 id="archive-videos-heading">Videos</h2>
+            </div>
+        </div>
+
+        @if (Videos is null)
+        {
+            <div class="empty-state compact"><p>@(VideosError ?? "Loading video progress…")</p></div>
+        }
+        else
+        {
+            @if (!Videos.Enabled)
+            {
+                <div class="notice" role="status">
+                    Video processing is off — turn it on in <a href="settings">Settings</a>.
+                </div>
+            }
+            <dl class="profile-details">
+                <div><dt>Latest video step</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastResult)</dd></div>
+                <div><dt>Last video outcome</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastActivityResult)</dd></div>
+                <div><dt>Latest poster</dt><dd>@VideoProcessingStatusMessages.DescribePosterResult(Videos.LastPosterResult)</dd></div>
+            </dl>
+            @if (VideoProcessingStatusMessages.ForResult(Videos.LastResult) is { } facesMessage)
+            {
+                <div class="notice warning" role="status">
+                    @facesMessage <code>@VideoProcessingStatusMessages.FaceModelsInstallCommand</code>
+                </div>
+            }
+            <div class="run-progress">
+                <div><span>Pending</span><strong>@Videos.Queued</strong></div>
+                <div><span>Processing</span><strong>@Videos.Running</strong></div>
+                <div><span>Completed</span><strong>@Videos.Succeeded</strong></div>
+                <div><span>Failed</span><strong>@Videos.Failed</strong></div>
+                <div><span>Cancelled</span><strong>@Videos.Cancelled</strong></div>
+                <div><span>Recovery needed</span><strong>@Videos.ExpiredLeases</strong></div>
+            </div>
+
+            <h3>Recent videos</h3>
+            @if (Videos.Recent.Count == 0)
+            {
+                <div class="empty-state compact"><p>No video has had any processing yet.</p></div>
+            }
+            else
+            {
+                <div class="archive-table-wrap">
+                    <table class="archive-table archive-video-table">
+                        <thead>
+                            <tr><th>Relative path</th><th>Steps</th><th>Current job</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (VideoProgressRowResponse video in Videos.Recent)
+                            {
+                                <tr>
+                                    <td><a href="@($"/videos/{video.RevisionId}")"><code>@video.RelativePath</code></a></td>
+                                    <td>
+                                        <ul class="archive-item-steps" aria-label="Processing steps">
+                                            @foreach (VideoStepMarkerResponse step in video.Steps ?? [])
+                                            {
+                                                string label = VideoProcessingStatusMessages.DescribeStep(step.Step, step.State, step.Reason);
+                                                <li data-state="@step.State" title="@label" aria-label="@label">@VideoDetailsPresentation.ProcessingMarkerGlyph(step.State) @VideoDetailsPresentation.FormatProcessingStepName(step.Step).Split(' ')[0]</li>
+                                            }
+                                        </ul>
+                                    </td>
+                                    <td>@VideoProcessingStatusMessages.DescribeJob(video.JobStatus, video.ProgressPercent, video.FailureCode)</td>
+                                    <td>
+                                        @if (video.JobStatus is "failed" or "cancelled")
+                                        {
+                                            <button class="button secondary" disabled="@Busy" @onclick="() => RetryVideoAsync(video.JobId)">Retry</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </section>
+
     <details class="archive-folders">
         <summary>
             <span class="eyebrow">Included coverage</span>
@@ -339,6 +421,8 @@ else
 
     private ArchiveStatusResponse? Status { get; set; }
     private ArchiveItemPageResponse? ItemPage { get; set; }
+    private VideoProgressResponse? Videos { get; set; }
+    private string? VideosError { get; set; }
     private string ItemFolder { get; set; } = string.Empty;
     private string ItemAvailability { get; set; } = "all";
     private string ItemVerification { get; set; } = "all";
@@ -387,8 +471,50 @@ else
         if (Status?.Configured == true)
         {
             await LoadItemsAsync();
+            await LoadVideosAsync();
         }
         StartAdvancementPollingIfNeeded();
+    }
+
+    private async Task LoadVideosAsync()
+    {
+        try
+        {
+            Videos = await Http.GetFromJsonAsync<VideoProgressResponse>("api/video-processing/status");
+            VideosError = null;
+        }
+        catch (Exception)
+        {
+            VideosError = "Video progress could not be loaded.";
+        }
+    }
+
+    private async Task RetryVideoAsync(Guid jobId)
+    {
+        Busy = true;
+        Error = null;
+        Message = null;
+        try
+        {
+            using HttpResponseMessage response = await Http.PostAsync($"api/video-processing/jobs/{jobId:D}/retry", content: null);
+            if (response.IsSuccessStatusCode)
+            {
+                Message = "Video queued for a fresh attempt. Start Advance archive to process it.";
+            }
+            else
+            {
+                Error = "This video job cannot be restarted. It may have changed, been excluded, or already completed.";
+            }
+            await LoadVideosAsync();
+        }
+        catch (Exception)
+        {
+            Error = "Video retry request failed.";
+        }
+        finally
+        {
+            Busy = false;
+        }
     }
 
     private async Task LoadAsync()
@@ -548,6 +674,10 @@ else
     {
         Status = status;
         PollingReconnecting = false;
+        if (Status?.Configured == true)
+        {
+            await LoadVideosAsync();
+        }
         await InvokeAsync(StateHasChanged);
 
         if (HasActiveArchiveWork(Status?.Advancement))

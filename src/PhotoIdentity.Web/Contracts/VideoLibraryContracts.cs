@@ -14,8 +14,8 @@ public sealed record VideoLibraryItemResponse(
     IReadOnlyList<VideoStepMarkerResponse>? Markers = null,
     int FacesToReview = 0);
 
-/// <summary>Card marker: step name and state only (no dates, reasons or text).</summary>
-public sealed record VideoStepMarkerResponse(string Step, string State);
+/// <summary>Step marker: step name, state and the skip/failure code (no dates or text).</summary>
+public sealed record VideoStepMarkerResponse(string Step, string State, string? Reason = null);
 
 public sealed record VideoLibraryResponse(
     IReadOnlyList<VideoLibraryItemResponse> Items,
@@ -29,3 +29,16 @@ public sealed record VideoLibraryCoverageResponse(
     long PlayableWithPosters, long PlayableMissingPosters,
     long VideosWithFacesToReview = 0, long NotInspected = 0, long Unsupported = 0,
     long NotSdr = 0, long Failed = 0);
+
+/// <summary>Archive "Videos" section (#1032): counts, result codes, relative paths, states,
+/// dates and failure codes only. No absolute paths, coordinates or caption text.</summary>
+public sealed record VideoProgressResponse(
+    bool Enabled, bool Processing,
+    long Queued, long Running, long Succeeded, long Failed, long Cancelled, long ExpiredLeases,
+    string LastResult, string LastActivityResult, string LastPosterResult,
+    IReadOnlyList<VideoProgressRowResponse> Recent);
+
+public sealed record VideoProgressRowResponse(
+    string RevisionId, string RelativePath, Guid JobId, string JobStatus, int ProgressPercent,
+    string? FailureCode, DateTimeOffset LastActivityUtc,
+    IReadOnlyList<VideoStepMarkerResponse>? Steps);
