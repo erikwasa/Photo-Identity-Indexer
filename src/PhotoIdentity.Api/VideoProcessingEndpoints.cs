@@ -24,7 +24,7 @@ public sealed record VideoProcessingSettingsUpdate(
     bool? OverrideProxyLimits = null, string? EncodingProfile = null,
     int? RetentionAgeHours = null,
     bool? StopAfterOneVideoStepPerAdvance = null,
-    bool? AutomaticPostersForNewProxies = null,
+    bool? EnrichInBackground = null,
     bool? ExtractSamsungMetadata = null)
 {
     public VideoProcessingPreferences MergeWith(VideoProcessingPreferences existing)
@@ -34,8 +34,8 @@ public sealed record VideoProcessingSettingsUpdate(
         int retentionAge = RetentionAgeHours ?? existing.RetentionAgeHours;
         bool singleVideoStep = StopAfterOneVideoStepPerAdvance ??
                                existing.StopAfterOneVideoStepPerAdvance;
-        bool autoPosters = AutomaticPostersForNewProxies ??
-                           existing.AutomaticPostersForNewProxies;
+        bool enrich = EnrichInBackground ??
+                           existing.EnrichInBackground;
         bool samsungMetadata = ExtractSamsungMetadata ??
                                existing.ExtractSamsungMetadata;
         if (OverrideProxyLimits is null)
@@ -50,7 +50,7 @@ public sealed record VideoProcessingSettingsUpdate(
                 EncodingProfile = selectedProfile,
                 RetentionAgeHours = retentionAge,
                 StopAfterOneVideoStepPerAdvance = singleVideoStep,
-                AutomaticPostersForNewProxies = autoPosters,
+                EnrichInBackground = enrich,
                 ExtractSamsungMetadata = samsungMetadata
             };
         }
@@ -63,7 +63,7 @@ public sealed record VideoProcessingSettingsUpdate(
                 EncodingProfile: selectedProfile,
                 RetentionAgeHours: retentionAge,
                 StopAfterOneVideoStepPerAdvance: singleVideoStep,
-                AutomaticPostersForNewProxies: autoPosters,
+                EnrichInBackground: enrich,
                 ExtractSamsungMetadata: samsungMetadata);
         }
 
@@ -72,7 +72,7 @@ public sealed record VideoProcessingSettingsUpdate(
                 "Both quota limits are required when overriding launcher settings.");
         return new(Enabled, IncludeOnlineOnly,
             MaximumCacheMiB, MaximumProxyMiB, selectedProfile, retentionAge,
-            singleVideoStep, autoPosters, samsungMetadata);
+            singleVideoStep, enrich, samsungMetadata);
     }
 }
 
@@ -81,12 +81,11 @@ public sealed record VideoProcessingSettingsResponse(
     int? MaximumCacheMiB, int? MaximumProxyMiB,
     string EncodingProfile, int RetentionAgeHours,
     bool StopAfterOneVideoStepPerAdvance,
-    bool AutomaticPostersForNewProxies,
+    bool EnrichInBackground,
     bool ExtractSamsungMetadata, bool SamsungMetadataToolConfigured,
     bool Processing, bool ToolsConfigured,
     long Queued, long Running, long Succeeded, long Failed,
     long Cancelled, long ExpiredLeases, string LastResult,
-    string LastPosterResult,
     VideoAttemptFailureDiagnostic? LastAttemptFailure,
     string LastActivityResult = "not-run");
 
@@ -105,6 +104,8 @@ public static class VideoProcessingEndpoints
         endpoints.MapPut("/api/video-processing/settings", UpdateAsync);
         endpoints.MapPost("/api/video-processing/jobs/{jobId:guid}/retry",
             RetryFailedAsync);
+        endpoints.MapPost("/api/video-processing/enrichment/{revisionId:guid}/{step}/retry",
+            RetryEnrichmentAsync);
         endpoints.MapPost("/api/video-processing/retention/preview",
             PreviewRetentionAsync);
         endpoints.MapPost("/api/video-processing/retention/apply",
@@ -124,8 +125,7 @@ public static class VideoProcessingEndpoints
         return Results.Ok(ToResponse(preferences.Current, overview,
             processor.IsProcessing, ToolsConfigured(configuration),
             SamsungToolConfigured(configuration),
-            processor.LastResult, processor.LastPosterResult,
-            processor.LastActivityResult,
+            processor.LastResult, processor.LastActivityResult,
             processor.LastAttemptFailure));
     }
 
@@ -142,9 +142,14 @@ public static class VideoProcessingEndpoints
         VideoArchiveProcessingService processor,
         PostgresCatalogueDatabase database,
         PostgresVideoProcessingStatusRepository processing,
+        VideoEnrichmentState lane, VideoPlaceResolver places,
+        IConfiguration configuration, TimeProvider time,
         CancellationToken token)
     {
         var inspector = new PostgresVideoProcessingQueueInspector(database);
+        VideoEnrichmentCounts counts = await new PostgresVideoEnrichmentRepository(database)
+            .CountAsync(time.GetUtcNow(), VideoProcessingPaths.ToolsConfigured(configuration), places.IsConfigured, token);
+        VideoEnrichmentSnapshot snapshot = lane.Current;
         VideoProcessingQueueOverview overview = await inspector.GetOverviewAsync(token);
         IReadOnlyList<VideoRecentActivityRow> recent = await inspector.ListRecentVideosAsync(11, token);
         IReadOnlyDictionary<Guid, VideoProcessingFacts> facts = await processing.ReadAsync(
@@ -153,7 +158,9 @@ public static class VideoProcessingEndpoints
             preferences.Current.Enabled, processor.IsProcessing,
             overview.Queued, overview.Running, overview.Succeeded, overview.Failed,
             overview.Cancelled, overview.ExpiredLeases,
-            processor.LastResult, processor.LastActivityResult, processor.LastPosterResult,
+            processor.LastResult, processor.LastActivityResult,
+            new VideoEnrichmentProgressResponse(snapshot.State, snapshot.Reason,
+                snapshot.RelativePath, counts.Due, counts.Failed),
             recent.Select(row => new VideoProgressRowResponse(
                 row.RevisionId.ToString(), row.RelativePath, row.JobId, row.Status,
                 row.ProgressPercent, row.FailureCode, row.LastActivityUtc,
@@ -199,12 +206,10 @@ public static class VideoProcessingEndpoints
             existing.RetentionAgeHours != requested.RetentionAgeHours ||
             existing.StopAfterOneVideoStepPerAdvance !=
                 requested.StopAfterOneVideoStepPerAdvance ||
-            existing.AutomaticPostersForNewProxies !=
-                requested.AutomaticPostersForNewProxies ||
             existing.ExtractSamsungMetadata != requested.ExtractSamsungMetadata;
         if (quotaOrProfileChanged && processor.IsProcessing)
             return Results.Conflict(new ArchiveErrorResponse(
-                "Pause archive processing before changing video proxy limits, encoding profile, automatic posters, Samsung metadata or run limit."));
+                "Pause archive processing before changing video proxy limits, encoding profile, Samsung metadata or run limit."));
 
         // Do not enable video work without explicit approved local tool
         // configuration. This also prevents the UI from advertising success
@@ -252,8 +257,7 @@ public static class VideoProcessingEndpoints
         return Results.Ok(ToResponse(saved, overview,
             processor.IsProcessing, ToolsConfigured(configuration),
             SamsungToolConfigured(configuration),
-            processor.LastResult, processor.LastPosterResult,
-            processor.LastActivityResult,
+            processor.LastResult, processor.LastActivityResult,
             processor.LastAttemptFailure));
     }
 
@@ -386,13 +390,22 @@ public static class VideoProcessingEndpoints
                 "This video job is not a retryable failed/cancelled current revision."));
     }
 
-    private static readonly string[] ToolSettingKeys =
-        ["FfmpegPath", "FfmpegSha256", "FfprobePath", "FfprobeSha256"];
+    /// <summary>Clears a poster or location failure so the background lane tries it again.</summary>
+    private static async Task<IResult> RetryEnrichmentAsync(
+        Guid revisionId, string step, PostgresCatalogueDatabase database, CancellationToken token)
+    {
+        if (revisionId == Guid.Empty || !PostgresVideoEnrichmentRepository.IsStep(step))
+            return Results.BadRequest(new ArchiveErrorResponse(
+                "A valid video and enrichment step (poster or location) are required."));
+        bool cleared = await new PostgresVideoEnrichmentRepository(database)
+            .ClearFailureAsync(AssetRevisionId.From(revisionId), step, token);
+        return cleared
+            ? Results.Ok(new { restarted = true })
+            : Results.Conflict(new ArchiveErrorResponse("This video step has no recorded failure."));
+    }
 
     private static bool ToolsConfigured(IConfiguration configuration) =>
-        ToolSettingKeys
-            .All(key => !string.IsNullOrWhiteSpace(
-                configuration["PhotoIdentity:VideoProcessing:" + key]));
+        VideoProcessingPaths.ToolsConfigured(configuration);
 
     private static bool SamsungToolConfigured(IConfiguration configuration) =>
         !string.IsNullOrWhiteSpace(configuration["PhotoIdentity:VideoProcessing:ExifToolPath"]) &&
@@ -402,16 +415,16 @@ public static class VideoProcessingEndpoints
         VideoProcessingPreferences settings,
         VideoProcessingQueueOverview status,
         bool processing, bool configured, bool samsungToolConfigured, string lastResult,
-        string lastPosterResult, string lastActivityResult,
+        string lastActivityResult,
         VideoAttemptFailureDiagnostic? lastAttemptFailure) =>
         new(settings.Enabled, settings.IncludeOnlineOnly,
             settings.MaximumCacheMiB, settings.MaximumProxyMiB,
             settings.EncodingProfile, settings.RetentionAgeHours,
             settings.StopAfterOneVideoStepPerAdvance,
-            settings.AutomaticPostersForNewProxies,
+            settings.EnrichInBackground,
             settings.ExtractSamsungMetadata, samsungToolConfigured,
             processing, configured, status.Queued, status.Running,
             status.Succeeded, status.Failed, status.Cancelled,
-            status.ExpiredLeases, lastResult, lastPosterResult,
+            status.ExpiredLeases, lastResult,
             lastAttemptFailure, lastActivityResult);
 }

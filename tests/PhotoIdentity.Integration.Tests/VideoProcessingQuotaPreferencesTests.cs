@@ -136,62 +136,51 @@ public sealed class VideoProcessingQuotaPreferencesTests
                 """{"Enabled":true,"IncludeOnlineOnly":false}""");
             var store = new VideoProcessingPreferencesStore(path, new(false, false));
             Assert.True(store.Current.Enabled);
-            Assert.False(store.Current.AutomaticPostersForNewProxies);
+            Assert.False(store.Current.EnrichInBackground);
 
             VideoProcessingPreferences enabled =
                 new VideoProcessingSettingsUpdate(true, false,
-                    AutomaticPostersForNewProxies: true)
+                    EnrichInBackground: true)
                     .MergeWith(store.Current);
             await store.SaveAsync(enabled);
 
             var restarted = new VideoProcessingPreferencesStore(path, new(false, false));
-            Assert.True(restarted.Current.AutomaticPostersForNewProxies);
+            Assert.True(restarted.Current.EnrichInBackground);
 
             // Older clients and quota reset updates must preserve this
             // independent explicit choice rather than silently clearing it.
             VideoProcessingPreferences legacy =
                 new VideoProcessingSettingsUpdate(true, false)
                     .MergeWith(restarted.Current);
-            Assert.True(legacy.AutomaticPostersForNewProxies);
+            Assert.True(legacy.EnrichInBackground);
             VideoProcessingPreferences resetQuota =
                 new VideoProcessingSettingsUpdate(true, false,
                     OverrideProxyLimits: false).MergeWith(legacy);
-            Assert.True(resetQuota.AutomaticPostersForNewProxies);
+            Assert.True(resetQuota.EnrichInBackground);
 
             VideoProcessingPreferences disabled =
                 new VideoProcessingSettingsUpdate(true, false,
-                    AutomaticPostersForNewProxies: false)
+                    EnrichInBackground: false)
                     .MergeWith(resetQuota);
             await restarted.SaveAsync(disabled);
             Assert.False(new VideoProcessingPreferencesStore(path, new(false, false))
-                .Current.AutomaticPostersForNewProxies);
+                .Current.EnrichInBackground);
 
             await File.WriteAllTextAsync(path, "{invalid JSON");
             var corrupted = new VideoProcessingPreferencesStore(path,
-                new(true, true, AutomaticPostersForNewProxies: true));
+                new(true, true, EnrichInBackground: true));
             Assert.False(corrupted.Current.Enabled);
-            Assert.False(corrupted.Current.AutomaticPostersForNewProxies);
+            Assert.False(corrupted.Current.EnrichInBackground);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [Theory]
-    [InlineData(false, true, "published", false)]
-    [InlineData(true, true, "published", true)]
-    [InlineData(true, false, "published", false)]
-    [InlineData(true, true, "retry-pending", false)]
-    [InlineData(true, true, "failed", false)]
-    [InlineData(true, false, "no-admissible-job", false)]
-    public void Automatic_poster_requires_explicit_consent_and_durable_new_proxy_publication(
-        bool enabled, bool published, string outcome, bool expected)
+    [Fact]
+    public void Old_automatic_poster_preference_is_not_carried_over_to_background_enrichment()
     {
-        var prefs = new VideoProcessingPreferences(
-            Enabled: true, IncludeOnlineOnly: false,
-            AutomaticPostersForNewProxies: enabled);
-        var cycle = new PhotoIdentity.VideoProcessing.VideoWorkerCycleResult(
-            Claimed: true, Published: published, ReasonCode: outcome);
-        Assert.Equal(expected,
-            VideoArchiveProcessingService.ShouldCreateAutomaticPoster(prefs, cycle));
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<VideoProcessingPreferences>(
+            """{"Enabled":true,"IncludeOnlineOnly":false,"AutomaticPostersForNewProxies":true}""");
+        Assert.False(loaded!.EnrichInBackground);
     }
 
     [Fact]

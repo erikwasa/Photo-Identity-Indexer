@@ -134,7 +134,8 @@ else
             <dl class="profile-details">
                 <div><dt>Latest video step</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastResult)</dd></div>
                 <div><dt>Last video outcome</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastActivityResult)</dd></div>
-                <div><dt>Latest poster</dt><dd>@VideoProcessingStatusMessages.DescribePosterResult(Videos.LastPosterResult)</dd></div>
+                <div><dt>Background enrichment</dt><dd>@VideoProcessingStatusMessages.DescribeEnrichment(Videos.Enrichment.State, Videos.Enrichment.Reason, Videos.Enrichment.RelativePath)</dd></div>
+                <div><dt>Videos to enrich</dt><dd>@Videos.Enrichment.Due · @Videos.Enrichment.Failed with a failed step</dd></div>
             </dl>
             @if (VideoProcessingStatusMessages.ForResult(Videos.LastResult) is { } facesMessage)
             {
@@ -182,6 +183,10 @@ else
                                         @if (video.JobStatus is "failed" or "cancelled")
                                         {
                                             <button class="button secondary" disabled="@Busy" @onclick="() => RetryVideoAsync(video.JobId)">Retry</button>
+                                        }
+                                        @foreach (VideoProgressStepResponse failed in (video.Steps ?? []).Where(step => step.State == "failed" && step.Step is "poster" or "location"))
+                                        {
+                                            <button class="button secondary" disabled="@Busy" @onclick="() => RetryEnrichmentAsync(video.RevisionId, failed.Step)">Retry @failed.Step</button>
                                         }
                                     </td>
                                 </tr>
@@ -486,6 +491,31 @@ else
         catch (Exception)
         {
             VideosError = "Video progress could not be loaded.";
+        }
+    }
+
+    private async Task RetryEnrichmentAsync(string revisionId, string step)
+    {
+        Busy = true;
+        Error = null;
+        Message = null;
+        try
+        {
+            using HttpResponseMessage response = await Http.PostAsync(
+                $"api/video-processing/enrichment/{Uri.EscapeDataString(revisionId)}/{step}/retry", content: null);
+            if (response.IsSuccessStatusCode)
+                Message = "The background lane will try this step again.";
+            else
+                Error = "This step has no failure to retry. It may already have succeeded.";
+            await LoadVideosAsync();
+        }
+        catch (Exception)
+        {
+            Error = "Video retry request failed.";
+        }
+        finally
+        {
+            Busy = false;
         }
     }
 

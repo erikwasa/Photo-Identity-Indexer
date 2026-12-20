@@ -65,14 +65,15 @@
                     instead of running all of them. Useful for a small test; changes nothing else.</p>
             </fieldset>
             <fieldset class="review-filter-panel">
-                <legend class="field-label">Video posters</legend>
-                <label class="field-label video-settings-check-row" for="video-processing-auto-posters">
-                    <input id="video-processing-auto-posters" type="checkbox"
-                           @bind="AutomaticPostersForNewProxies" disabled="@Saving" />
-                    Automatically create a poster for newly processed videos
+                <legend class="field-label">Video enrichment</legend>
+                <label class="field-label video-settings-check-row" for="video-processing-enrich">
+                    <input id="video-processing-enrich" type="checkbox"
+                           @bind="EnrichInBackground" disabled="@Saving" />
+                    Enrich videos in the background
                 </label>
-                <p class="field-help">Off by default. Each new playable video gets a poster made from the playable version,
-                    not the original video. This does not backfill older videos or run while you browse.</p>
+                <p class="field-help">Off by default. After a video's analysis is done, a background lane gives it a poster
+                    made from its playable version and a Place from its stored GPS, one video at a time, without Advance archive.
+                    It never opens or downloads the original video. The Place also needs place lookup (GeoNames) configured.</p>
             </fieldset>
             <fieldset class="review-filter-panel">
                 <legend class="field-label">Video camera metadata</legend>
@@ -229,12 +230,12 @@
         int? MaximumCacheMiB, int? MaximumProxyMiB,
         string EncodingProfile, int RetentionAgeHours,
         bool StopAfterOneVideoStepPerAdvance,
-        bool AutomaticPostersForNewProxies,
+        bool EnrichInBackground,
         bool ExtractSamsungMetadata, bool SamsungMetadataToolConfigured,
         bool Processing, bool ToolsConfigured,
         long Queued, long Running, long Succeeded,
         long Failed, long Cancelled, long ExpiredLeases,
-        string LastResult, string LastPosterResult,
+        string LastResult,
         string LastActivityResult = "not-run");
     private sealed record VideoRetentionReport(
         bool DryRun, int Inspected, int Planned, int Invalid, int Missing,
@@ -248,7 +249,7 @@
         int? MaximumCacheMiB, int? MaximumProxyMiB,
         bool OverrideProxyLimits, string EncodingProfile,
         int RetentionAgeHours, bool StopAfterOneVideoStepPerAdvance,
-        bool AutomaticPostersForNewProxies, bool ExtractSamsungMetadata);
+        bool EnrichInBackground, bool ExtractSamsungMetadata);
     private sealed record ErrorResponse(string Error);
 
     private VideoSettingsResponse? Status;
@@ -261,7 +262,7 @@
     private string EncodingProfile = "standard-720p";
     private int RetentionAgeHours = 48;
     private bool StopAfterOneVideoStepPerAdvance;
-    private bool AutomaticPostersForNewProxies;
+    private bool EnrichInBackground;
     private bool ExtractSamsungMetadata;
     private int? MaximumCacheMiB = 1024;
     private int? MaximumProxyMiB = 256;
@@ -298,7 +299,7 @@
             RetentionAgeHours = Status.RetentionAgeHours;
             StopAfterOneVideoStepPerAdvance =
                 Status.StopAfterOneVideoStepPerAdvance;
-            AutomaticPostersForNewProxies = Status.AutomaticPostersForNewProxies;
+            EnrichInBackground = Status.EnrichInBackground;
             ExtractSamsungMetadata = Status.ExtractSamsungMetadata;
             OverrideProxyLimits = Status.MaximumCacheMiB.HasValue &&
                                   Status.MaximumProxyMiB.HasValue;
@@ -403,7 +404,7 @@
                     OverrideProxyLimits ? MaximumProxyMiB : null,
                     OverrideProxyLimits, EncodingProfile,
                     RetentionAgeHours, StopAfterOneVideoStepPerAdvance,
-                    AutomaticPostersForNewProxies, ExtractSamsungMetadata));
+                    EnrichInBackground, ExtractSamsungMetadata));
             if (!response.IsSuccessStatusCode)
             {
                 ErrorResponse? failure = null;
@@ -421,7 +422,7 @@
                 RetentionAgeHours = Status.RetentionAgeHours;
                 StopAfterOneVideoStepPerAdvance =
                     Status.StopAfterOneVideoStepPerAdvance;
-                AutomaticPostersForNewProxies = Status.AutomaticPostersForNewProxies;
+                EnrichInBackground = Status.EnrichInBackground;
                 ExtractSamsungMetadata = Status.ExtractSamsungMetadata;
                 OverrideProxyLimits = Status.MaximumCacheMiB.HasValue &&
                                       Status.MaximumProxyMiB.HasValue;

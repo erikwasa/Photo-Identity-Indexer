@@ -183,54 +183,26 @@ public static class VideoDetailsEndpoints
             token);
 
     private static async Task<IResult> ResolvePlaceAsync(
-        string revisionId, PostgresVideoDetailsRepository repository,
-        IReverseGeocoder geocoder, IPhotoPlaceEnrichmentStateRepository cache,
-        GeoNamesReverseGeocodingConfiguration geoNames,
+        string revisionId, PostgresVideoDetailsRepository repository, VideoPlaceResolver resolver,
         IConfiguration settings, HttpContext context, CancellationToken token)
     {
         NoStore(context);
         if (!Enabled(settings)) return Results.NotFound();
         if (!TryRevision(revisionId, out AssetRevisionId id)) return Invalid();
-        VideoDetailsRecord? details = await repository.GetAsync(id, token);
-        if (details is null) return Results.NotFound();
-        if (details.ManualPlaceOverride)
-            return Results.Conflict(new { error = "A manual location takes precedence. Use the manual Place editor." });
-        if (details.Latitude is not double latitude || details.Longitude is not double longitude ||
-            (latitude == 0 && longitude == 0))
-            return Results.Conflict(new { error = "No valid embedded GPS coordinates are available." });
-        if (!geoNames.IsConfigured)
-            return Results.Conflict(new { error = "Configure the existing private GeoNames account before looking up Places." });
-
         try
         {
-            ReverseGeocodeCacheEntry? cached = await cache.GetCachedAsync(
-                geocoder.ProviderName, geocoder.ContractKey, latitude, longitude, token);
-            ReverseGeocodePlace? place = cached is null ? null :
-                new ReverseGeocodePlace(PhotoPlacePath.Parse(cached.PlaceValue),
-                    cached.ProviderResultId, cached.CountryCode);
-            if (place is null)
+            VideoPlaceOutcome outcome = await resolver.ResolveAsync(id, "geonames-video-lookup", token);
+            return outcome switch
             {
-                ReverseGeocodeResponse result = await geocoder.ReverseGeocodeAsync(
-                    new ReverseGeocodeQuery(latitude, longitude), token);
-                if (result.Status != ReverseGeocodeStatus.Success || result.Place is null)
-                    return Results.Conflict(new { error = "A Place could not be resolved from the embedded GPS. Try again later or set one manually." });
-                place = result.Place;
-                // Reuse existing photo cache reads, but do not publish new
-                // video-derived coordinates to a global cache: source exclusion
-                // could occur while the external request is in flight.
-            }
-            // Recheck after I/O, including any manual Place edits while the
-            // external request was in flight. The repository rechecks again
-            // under the source lock before applying the automatic action.
-            VideoDetailsRecord? latest = await repository.GetAsync(id, token);
-            if (latest is null || latest.ManualPlaceOverride ||
-                latest.Latitude != latitude || latest.Longitude != longitude)
-                return Results.Conflict(new { error = "The video metadata or location changed; no automatic Place was applied." });
-            await repository.SetPlaceAsync(id, place.Place.DisplayValue,
-                "automatic", "geonames-video-lookup", geocoder.ProviderName,
-                expectedLatitude: latitude, expectedLongitude: longitude, cancellationToken: token);
-            VideoDetailsRecord? updated = await repository.GetAsync(id, token);
-            return updated is null ? Results.NotFound() : Results.Ok(updated);
+                VideoPlaceOutcome.Applied => await repository.GetAsync(id, token) is { } updated
+                    ? Results.Ok(updated) : Results.NotFound(),
+                VideoPlaceOutcome.NotFound => Results.NotFound(),
+                VideoPlaceOutcome.ManualPlace => Conflict("A manual location takes precedence. Use the manual Place editor."),
+                VideoPlaceOutcome.NoGps => Conflict("No valid embedded GPS coordinates are available."),
+                VideoPlaceOutcome.NotConfigured => Conflict("Configure the existing private GeoNames account before looking up Places."),
+                VideoPlaceOutcome.Changed => Conflict("The video metadata or location changed; no automatic Place was applied."),
+                _ => Conflict("A Place could not be resolved from the embedded GPS. Try again later or set one manually."),
+            };
         }
         catch (KeyNotFoundException)
         {
@@ -240,9 +212,7 @@ public static class VideoDetailsEndpoints
         {
             return Invalid();
         }
-        catch (InvalidOperationException)
-        {
-            return Results.Conflict(new { error = "The video changed before the location lookup could be applied." });
-        }
     }
+
+    private static IResult Conflict(string error) => Results.Conflict(new { error });
 }

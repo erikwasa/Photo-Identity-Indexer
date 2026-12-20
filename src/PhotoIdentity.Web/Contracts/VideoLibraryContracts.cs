@@ -35,8 +35,14 @@ public sealed record VideoLibraryCoverageResponse(
 public sealed record VideoProgressResponse(
     bool Enabled, bool Processing,
     long Queued, long Running, long Succeeded, long Failed, long Cancelled, long ExpiredLeases,
-    string LastResult, string LastActivityResult, string LastPosterResult,
+    string LastResult, string LastActivityResult,
+    VideoEnrichmentProgressResponse Enrichment,
     IReadOnlyList<VideoProgressRowResponse> Recent);
+
+/// <summary>Background enrichment lane (#1033): off | idle | working | waiting, a reason code,
+/// the relative path being enriched, and how many videos still have steps due or a failure.</summary>
+public sealed record VideoEnrichmentProgressResponse(
+    string State, string? Reason, string? RelativePath, long Due, long Failed);
 
 public sealed record VideoProgressRowResponse(
     string RevisionId, string RelativePath, Guid JobId, string JobStatus, int ProgressPercent,

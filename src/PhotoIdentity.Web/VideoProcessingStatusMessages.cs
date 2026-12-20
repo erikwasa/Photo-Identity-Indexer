@@ -42,14 +42,20 @@ public static class VideoProcessingStatusMessages
     };
 
     /// <summary>The latest automatic poster result, in plain words.</summary>
-    public static string DescribePosterResult(string? code) => code switch
+    /// <summary>The background enrichment lane (#1033) in one line.</summary>
+    public static string DescribeEnrichment(string state, string? reason, string? relativePath) => state switch
     {
-        null or "" or "not-run" => "No automatic poster tried since the app started",
-        "created" => "Poster created",
-        "skipped" => "Poster skipped",
-        "skipped-photo-priority" => "Poster skipped: photo work came first",
-        "failed" => "Poster failed",
-        _ => Sentence(Words(code)),
+        "off" => "Off — turn on \"Enrich videos in the background\" in Settings",
+        "idle" => "Idle",
+        "working" => $"Working on {relativePath}",
+        "waiting" => reason switch
+        {
+            "photos-first" => "Waiting: photo analysis comes first",
+            "video-tools-not-ready" => "Waiting: video tools or folders need attention",
+            "place-lookup-unavailable" => "Waiting: place lookup is unavailable, will retry",
+            _ => "Waiting: an unexpected error, will retry",
+        },
+        _ => Sentence(Words(state)),
     };
 
     /// <summary>One step marker: "Faces: skipped (online-only)".</summary>

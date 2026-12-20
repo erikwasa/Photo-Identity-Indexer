@@ -134,7 +134,7 @@ jobs:
 
       # #971: video face frame rules on clips generated at test time, with a
       # pinned FFmpeg build and the pinned YuNet/SFace models. No real media.
-      - name: Verify video face and HLG rules on generated clips
+      - name: Verify video face, HLG and enrichment rules on generated clips
         shell: pwsh
         run: |
           $url = 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip'
@@ -147,7 +147,15 @@ jobs:
           $env:PHOTOIDENTITY_TEST_FFMPEG = (Get-ChildItem (Join-Path $env:RUNNER_TEMP 'ffmpeg') -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
           $env:PHOTOIDENTITY_TEST_FACE_MODEL_DIRECTORY = Join-Path $env:RUNNER_TEMP 'face-models'
           ./models/install-models.ps1 -Id yunet-2023mar-fp32,sface-2021dec-fp32 -ModelDirectory $env:PHOTOIDENTITY_TEST_FACE_MODEL_DIRECTORY
-          dotnet test tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~VideoFaceGeneratedClipTests|FullyQualifiedName~VideoHlgGeneratedClipTests" --logger "console;verbosity=detailed" 2>&1 | Tee-Object -FilePath video-face-tests.log
+          # #1033: the enrichment lane makes real posters from a generated playable copy on a
+          # disposable PostgreSQL database (the runner's local service; no real media).
+          $service = Get-Service -Name 'postgresql-x64-*' | Sort-Object Name -Descending | Select-Object -First 1
+          if ($null -eq $service) { throw "The Windows runner does not provide a PostgreSQL service." }
+          Set-Service -Name $service.Name -StartupType Manual
+          Start-Service -Name $service.Name
+          $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+          $env:PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING = 'Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=root;Pooling=false'
+          dotnet test tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~VideoFaceGeneratedClipTests|FullyQualifiedName~VideoHlgGeneratedClipTests|FullyQualifiedName~VideoEnrichmentLaneTests" --logger "console;verbosity=detailed" 2>&1 | Tee-Object -FilePath video-face-tests.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $timing = Select-String -Path video-face-tests.log -Pattern 'VIDEO-FACE-4K-TIMING: .*' | Select-Object -First 1
           if ($null -eq $timing) { throw 'The 4K clip test did not run.' }

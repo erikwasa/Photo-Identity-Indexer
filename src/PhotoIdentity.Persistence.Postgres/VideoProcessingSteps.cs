@@ -23,7 +23,11 @@ public sealed record VideoProcessingFacts(
     bool HasGps,
     DateTimeOffset? PlaceAtUtc,
     string? PlaceSource,
-    string? PixelFormat = null);
+    string? PixelFormat = null)
+{
+    public string? PosterFailureCode { get; init; }
+    public string? LocationFailureCode { get; init; }
+}
 
 public sealed record VideoProcessingStep(
     string Step, string State, DateTimeOffset? AtUtc = null, string? Reason = null,
@@ -42,6 +46,9 @@ public static class VideoProcessingSteps
     public static IReadOnlyList<VideoProcessingStep> Build(VideoProcessingFacts facts)
     {
         string? skip = DerivativeSkipReason(facts);
+        // Poster and captions come from the playable copy (#1033), so once it exists an
+        // online-only or unavailable original no longer stops them.
+        string? enrichmentSkip = facts.PlayableAtUtc is not null ? null : skip;
         return
         [
             new(Added, Done, facts.AddedAtUtc),
@@ -52,12 +59,12 @@ public static class VideoProcessingSteps
                 _ => new(Inspected, Skipped, Reason: facts.UnsupportedReasonCode ?? "unsupported"),
             },
             Derivative(Playable, facts.PlayableAtUtc, facts.PlayableFailureCode, skip),
-            Derivative(Poster, facts.PosterAtUtc, null, skip),
+            Derivative(Poster, facts.PosterAtUtc, facts.PosterFailureCode, enrichmentSkip),
             Derivative(Faces, facts.FacesAtUtc, facts.FacesFailureCode, skip) with
             {
                 FaceCount = facts.FacesAtUtc is null ? null : facts.FaceCount ?? 0,
             },
-            Derivative(Captions, facts.CaptionsAtUtc, facts.CaptionsFailureCode, skip),
+            Derivative(Captions, facts.CaptionsAtUtc, facts.CaptionsFailureCode, enrichmentSkip),
             LocationStep(facts),
         ];
     }
@@ -81,6 +88,8 @@ public static class VideoProcessingSteps
     private static VideoProcessingStep LocationStep(VideoProcessingFacts facts) =>
         facts.PlaceAtUtc is not null
             ? new(Location, Done, facts.PlaceAtUtc, facts.PlaceSource == "manual" ? "manual" : null)
+        : facts.LocationFailureCode is not null
+            ? new(Location, Failed, Reason: facts.LocationFailureCode)
         : facts.InspectionStatus is not null && !facts.HasGps
             ? new(Location, Skipped, Reason: "no-gps")
         : new(Location, NotDone);
