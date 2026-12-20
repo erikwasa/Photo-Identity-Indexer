@@ -28,7 +28,7 @@ superseded_by: []
 
   Originals, paths, people, faces, embeddings, GPS, places, dates and catalogue data are never sent.
 - **Nothing is kept remotely.** The Container App holds only the model files on its Azure Files share. Requests and replies are not stored, and the returned text is stored only in the local PostgreSQL catalogue.
-- **ON/OFF:** captioning is ON when its switches are on (Settings → automatic photo captions; Settings → "Enrich videos in the background" with Video processing on) and the Container App is reachable. It is OFF when those switches are off. With `--min-replicas 0` the app scales to zero when idle and costs nothing then. The next health check wakes it, and that cold start is waited for. Photo Identity never starts, stops or scales the app itself.
+- **ON/OFF:** captioning is ON when its switches are on (Settings → automatic photo captions; Settings → "Enrich videos in the background" with Video processing on) and the Container App is reachable. It is OFF when those switches are off. With `--min-replicas 0` the app scales to zero when idle and costs nothing then: the health check runs only when a photo or video is waiting, so an idle archive sends nothing. The first waiting item wakes the app, and that cold start is waited for. Photo Identity never starts, stops or scales the app itself.
 
 ## Consequences
 

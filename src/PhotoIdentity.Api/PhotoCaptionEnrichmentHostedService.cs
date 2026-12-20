@@ -160,6 +160,24 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
 
         string language = PhotoCaptionLanguages.Normalize(settings.Language);
         string promptVersion = PhotoCaptionPrompt.VersionFor(language);
+        // With the approved model pinned, look for work before contacting the caption service,
+        // so an empty backlog sends nothing and the Azure app can scale to zero.
+        if (_generation.ApprovedModelSha256 is { } approved &&
+            (await _captions.GetCandidatesAsync(
+                _proxyConfiguration.ProfileId!,
+                language,
+                PhotoCaptionGenerationConfiguration.GenerationVersion,
+                _generation.Model,
+                approved.ToLowerInvariant(),
+                promptVersion,
+                PhotoCaptionGenerationConfiguration.ImageMode,
+                _generation.ContextTokens,
+                limit: 1,
+                cancellationToken)).Count == 0)
+        {
+            return Idle(language, now);
+        }
+
         // Health check before any photo is picked: while the service is down, unauthorized,
         // serving another model or still starting, captioning pauses and nothing is recorded.
         CaptionServiceHealth health = await _service.CheckAsync(cancellationToken);
@@ -189,12 +207,7 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
 
         if (candidates.Count == 0)
         {
-            _state.Update(
-                "idle",
-                $"No current photos are waiting for {LanguageLabel(language)} caption enrichment.",
-                now,
-                now.Add(IdleDelay));
-            return IdleDelay;
+            return Idle(language, now);
         }
 
         AssetRevisionId? selectedRevision = null;
@@ -346,6 +359,16 @@ public sealed class PhotoCaptionEnrichmentHostedService : BackgroundService
             PhotoCaptionGenerationConfiguration.ImageMode,
             StringComparison.Ordinal) &&
         caption.ContextTokens == contextTokens;
+
+    private TimeSpan Idle(string language, DateTimeOffset now)
+    {
+        _state.Update(
+            "idle",
+            $"No current photos are waiting for {LanguageLabel(language)} caption enrichment.",
+            now,
+            now.Add(IdleDelay));
+        return IdleDelay;
+    }
 
     private static string LanguageLabel(string language) =>
         language == PhotoCaptionLanguages.Swedish ? "Swedish" : "English";

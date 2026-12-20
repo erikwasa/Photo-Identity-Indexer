@@ -123,14 +123,18 @@ public sealed class CaptionServiceTests
         Assert.Empty(service.Requests);
     }
 
-    [Fact]
-    public async Task Photo_captions_pause_with_the_reason_and_record_nothing_while_the_service_is_down()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Photo_captions_pause_with_the_reason_and_record_nothing_while_the_service_is_down(bool workPending)
     {
         FakeCaptionService service = FakeCaptionService.Down();
         PhotoCaptionGenerationConfiguration configuration = Configuration(FakeCaptionService.Endpoint(null), Approved);
         CaptionServiceMonitor monitor = Monitor(service, null);
         RecordingCaptions captions = DispatchProxy.Create<IPhotoCaptionRepository, RecordingCaptions>() as RecordingCaptions
             ?? throw new InvalidOperationException();
+        if (!workPending)
+            captions.Pending = [];
         PhotoCaptionEnrichmentWorkerState state = new();
         string proxies = Directory.CreateTempSubdirectory("photoidentity-1051-").FullName;
         try
@@ -151,10 +155,20 @@ public sealed class CaptionServiceTests
 
             TimeSpan delay = await worker.RunOnceAsync();
 
+            if (!workPending)
+            {
+                // An empty backlog never contacts the service, so the Azure app can scale to zero.
+                Assert.Equal("idle", state.GetSnapshot().State);
+                Assert.Empty(service.Requests);
+                return;
+            }
+
             Assert.Equal(TimeSpan.FromMinutes(1), delay);
             Assert.Equal("paused", state.GetSnapshot().State);
             Assert.Contains("caption-service-unreachable", state.GetSnapshot().Message, StringComparison.Ordinal);
-            Assert.Equal([nameof(IPhotoCaptionRepository.GetSettingsAsync)], captions.Calls);
+            Assert.Equal(
+                [nameof(IPhotoCaptionRepository.GetSettingsAsync), nameof(IPhotoCaptionRepository.GetCandidatesAsync)],
+                captions.Calls);
         }
         finally
         {
@@ -230,11 +244,15 @@ public sealed class CaptionServiceTests
     {
         public List<string> Calls { get; } = [];
 
+        public IReadOnlyList<AssetRevisionId> Pending { get; set; } = [AssetRevisionId.New()];
+
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             Calls.Add(targetMethod!.Name);
             if (targetMethod.Name == nameof(IPhotoCaptionRepository.GetSettingsAsync))
                 return Task.FromResult(new PhotoCaptionEnrichmentSettings(true, "sv", DateTimeOffset.UnixEpoch));
+            if (targetMethod.Name == nameof(IPhotoCaptionRepository.GetCandidatesAsync) && Calls.Count == 2)
+                return Task.FromResult(Pending);
             throw new InvalidOperationException("Nothing may be read or recorded while captioning is paused.");
         }
     }

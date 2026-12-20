@@ -49,7 +49,9 @@ present, the app refuses to start and names `CaptionEnrichment__ServiceUrl`.
   az containerapp update -n <app> -g <resource-group> --min-replicas 0 --max-replicas 1
   ```
 
-  When captioning is on, the next health check wakes the app. The app waits up
+  The health check runs only when a photo or video is waiting for a caption
+  (photos: with `ApprovedModelSha256` set), so an idle archive sends nothing
+  and the app can scale to zero. The first waiting item wakes it. The app waits up
   to five minutes for that cold start (*caption service is starting*), and it
   never counts as an item failure. To keep it warm during a backlog, use
   `--min-replicas 1`.
