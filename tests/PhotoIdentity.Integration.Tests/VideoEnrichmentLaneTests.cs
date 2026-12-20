@@ -28,6 +28,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     private readonly string _work = Directory.CreateTempSubdirectory("photoidentity-1033-").FullName;
     private readonly PostgresTestDatabaseLease _lease = PostgresTestDatabaseLease.Create();
     private PostgresCatalogueDatabase? _database;
+    private VideoCaptionStep? _captionStep;
 
     private string MissingSourceRoot => Path.Combine(_work, "source-never-created");
     private string Cache => Path.Combine(_work, "cache");
@@ -279,6 +280,55 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         Assert.Null(await FrameJobStatusAsync(database, revision));
     }
 
+    /// <summary>#1058: with Advance archive paused, nothing else recovers a job left
+    /// `running` by a crash; only a live lease may make captions wait.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Captions_wait_only_for_a_running_job_whose_lease_is_live(bool? leaseLive)
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        Guid other = await SeedVideoAsync(database, "b.mp4", proxy: null);
+        await SetVideoProcessingAsync(database, enabled: true);
+        Guid stuckLease = Guid.NewGuid();
+        Guid? stuck = leaseLive is null ? null
+            : await SeedRunningJobAsync(database, other, stuckLease, leaseLive.Value);
+        var producer = new SyntheticFrames(SyntheticFrames.Mode.Complete);
+        Lane(database, new FakeGeocoder(ReverseGeocodeStatus.Success),
+            wrongToolDigest: true, captions: producer);
+
+        VideoCaptionOutcome outcome = await _captionStep!.RunAsync(
+            new VideoEnrichmentCandidate(AssetRevisionId.From(revision), "a.mp4",
+                PosterDue: false, LocationDue: false, CaptionsDue: true,
+                SizeBytes: 100, DurationSeconds: 2m),
+            CancellationToken.None);
+
+        if (leaseLive == true)
+        {
+            Assert.Equal(VideoCaptionOutcome.NotReady, outcome);
+            Assert.Equal(0, producer.Calls);
+            Assert.Null(await FrameJobStatusAsync(database, revision));
+            Assert.Equal("running", await JobStatusAsync(database, stuck!.Value));
+            return;
+        }
+        Assert.Equal(VideoCaptionOutcome.Published, outcome);
+        Assert.Equal(1, producer.Calls);
+        Assert.Equal(1L, await CountAsync(database, "video_frame_evidence_batches", revision));
+        // Completed jobs and their published copies are untouched.
+        Assert.Equal(1L, await CountAsync(database, "video_published_derivatives", revision));
+        Assert.Equal(1L, await CountAsync(database, "video_published_derivatives", other));
+        if (stuck is null) return;
+        // The expired job was recovered for a retry, and its late worker cannot publish.
+        Assert.Equal("queued", await JobStatusAsync(database, stuck.Value));
+        Assert.False(await new PostgresVideoProcessingJobRepository(database).TryFinishAttemptAsync(
+            stuck.Value, stuckLease, succeeded: true, retryable: false));
+        Assert.Equal("queued", await JobStatusAsync(database, stuck.Value));
+        Assert.Equal(0L, (await new PostgresVideoProcessingQueueInspector(database)
+            .GetOverviewAsync()).ExpiredLeases);
+    }
+
     private (VideoEnrichmentHostedService, VideoEnrichmentState) Lane(
         PostgresCatalogueDatabase database, IReverseGeocoder geocoder,
         bool enabled = true, bool tools = false, bool wrongToolDigest = false,
@@ -324,7 +374,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         service ??= FakeCaptionService.Ready(new string('b', 64));
         PhotoCaptionGenerationConfiguration captionService =
             CaptionServiceTests.Configuration(FakeCaptionService.Endpoint(null), new string('b', 64));
-        var captionStep = new VideoCaptionStep(database, configuration,
+        var captionStep = _captionStep = new VideoCaptionStep(database, configuration,
             new PhotoSemanticSearchConfiguration(clipDirectory,
                 captions is null ? null : new string('a', 64)),
             captionService,
@@ -475,6 +525,40 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
             """;
         query.Parameters.AddWithValue("revision", revision);
         return await query.ExecuteScalarAsync() as string;
+    }
+
+    /// <summary>A playable-copy job left `running` by another worker, its lease live or expired.</summary>
+    private static async Task<Guid> SeedRunningJobAsync(
+        PostgresCatalogueDatabase database, Guid revision, Guid lease, bool live)
+    {
+        Guid job = Guid.NewGuid();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand seed = connection.CreateCommand();
+        seed.CommandText = """
+            INSERT INTO video_processing_jobs(id, asset_revision_id, idempotency_key,
+                derivative_kind, policy_version, preset_version, tool_sha256, source_bytes,
+                reserved_temporary_bytes, requested_frames, status, attempt_count,
+                lease_token, leased_until_utc)
+            VALUES (@job, @revision, md5(@job::text) || md5(@job::text), 'PlayableProxy', 'wi1058-stuck',
+                    'wi0210-rec709-fullrange-720p-production-v1', repeat('f', 64), 100, 100, 0,
+                    'running', 1, @lease,
+                    CASE WHEN @live THEN now() + interval '1 hour' ELSE now() - interval '1 minute' END);
+            """;
+        seed.Parameters.AddWithValue("job", job);
+        seed.Parameters.AddWithValue("revision", revision);
+        seed.Parameters.AddWithValue("lease", lease);
+        seed.Parameters.AddWithValue("live", live);
+        await seed.ExecuteNonQueryAsync();
+        return job;
+    }
+
+    private static async Task<string> JobStatusAsync(PostgresCatalogueDatabase database, Guid job)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = "SELECT status FROM video_processing_jobs WHERE id = @job;";
+        query.Parameters.AddWithValue("job", job);
+        return (string)(await query.ExecuteScalarAsync())!;
     }
 
     private static async Task<string?> FailureAsync(PostgresCatalogueDatabase database, Guid revision, string step)
