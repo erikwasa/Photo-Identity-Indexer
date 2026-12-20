@@ -138,14 +138,16 @@ public sealed class VideoFaceReviewProductionPersistenceTests
             Assert.Null(first.Decision);
 
             Guid faceId = Guid.Parse(first.Id);
-            Assert.True(await repository.RecordDecisionAsync(
-                revision, faceId, "known", alice, "test-reviewer"));
-            Assert.False(await repository.RecordDecisionAsync(
-                revision, faceId, "known", alice, "test-reviewer"));
-            Assert.True(await repository.RecordDecisionAsync(
-                revision, faceId, "unknown", null, "test-reviewer"));
-            Assert.True(await repository.RecordDecisionAsync(
-                revision, faceId, "clear", null, "test-reviewer"));
+            // #1055: confirming tags the video, so a face from a legacy batch
+            // without a FaceEvidence job cannot be confirmed. Nothing is written.
+            await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+                repository.RecordDecisionAsync(revision, faceId, "known", alice, "test-reviewer"));
+            Assert.True((await repository.RecordDecisionAsync(
+                revision, faceId, "unknown", null, "test-reviewer")).Changed);
+            Assert.False((await repository.RecordDecisionAsync(
+                revision, faceId, "unknown", null, "test-reviewer")).Changed);
+            Assert.True((await repository.RecordDecisionAsync(
+                revision, faceId, "clear", null, "test-reviewer")).Changed);
             Assert.Null(Assert.Single((await repository.GetCurrentAsync(revision))!
                 .Observations, x => x.Id == first.Id).ReviewedPersonId);
             Assert.Equal("clear", (await repository.GetCurrentAsync(revision))!
@@ -154,7 +156,7 @@ public sealed class VideoFaceReviewProductionPersistenceTests
                 repository.RecordDecisionAsync(revision, faceId, "known", null, "test"));
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 repository.RecordDecisionAsync(revision, faceId, "unknown", alice, "test"));
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            await Assert.ThrowsAsync<KeyNotFoundException>(() =>
                 repository.RecordDecisionAsync(revision, faceId, "known", merged, "test"));
             await Assert.ThrowsAsync<KeyNotFoundException>(() =>
                 repository.RecordDecisionAsync(revision, Guid.NewGuid(), "unknown", null, "test"));
@@ -176,7 +178,7 @@ public sealed class VideoFaceReviewProductionPersistenceTests
                 Assert.Equal(1L, reader.GetInt64(0));
                 Assert.Equal(2L, reader.GetInt64(1));
                 Assert.Equal(4L, reader.GetInt64(2));
-                Assert.Equal(3L, reader.GetInt64(3)); // Known -> unknown -> clear
+                Assert.Equal(2L, reader.GetInt64(3)); // Unknown -> clear
                 Assert.Equal(0L, reader.GetInt64(4)); // No video/person tagging.
                 Assert.Equal(0L, reader.GetInt64(5)); // No photo identity changes.
             }
