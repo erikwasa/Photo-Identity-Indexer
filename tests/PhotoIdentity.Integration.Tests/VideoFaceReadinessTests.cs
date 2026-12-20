@@ -98,14 +98,14 @@ public sealed class VideoFaceReadinessTests
     }
 
     [Fact]
-    public void Settings_page_and_archive_step_use_the_codes()
+    public void Archive_page_and_archive_step_use_the_codes()
     {
         string root = RepositoryRoot();
         string page = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Web",
-            "Components", "VideoProcessingSettings.razor"));
+            "Pages", "Archive.razor"));
         string archive = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Api",
             "VideoArchiveProcessingService.cs"));
-        Assert.Contains("VideoProcessingStatusMessages.ForResult(Status.LastResult)", page);
+        Assert.Contains("VideoProcessingStatusMessages.ForResult(Videos.LastResult)", page);
         Assert.Contains("@VideoProcessingStatusMessages.FaceModelsInstallCommand", page);
         Assert.Contains("facesBlocked ?? \"no-eligible-video\"", archive);
     }

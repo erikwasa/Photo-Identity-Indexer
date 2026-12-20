@@ -15,6 +15,13 @@ public sealed record VideoProcessingJobOperatorRow(
     Guid JobId, string Status, int Attempts, int ProgressPercent,
     bool CancellationRequested, string? FailureCode = null);
 
+/// <summary>One current video and its most relevant job: the running one, else a failed or
+/// cancelled one (so Retry is offered), else the latest updated. LastActivityUtc is the video's
+/// latest job update. RelativePath is the archive source key (relative to the source root).</summary>
+public sealed record VideoRecentActivityRow(
+    Guid RevisionId, string RelativePath, Guid JobId, string Status,
+    int ProgressPercent, string? FailureCode, DateTimeOffset LastActivityUtc);
+
 public sealed class PostgresVideoProcessingQueueInspector(PostgresCatalogueDatabase database)
 {
     private const string VisibleVideoJobs = """
@@ -81,6 +88,48 @@ public sealed class PostgresVideoProcessingQueueInspector(PostgresCatalogueDatab
                 reader.GetGuid(0), reader.GetString(1), reader.GetInt32(2),
                 reader.GetInt32(3), reader.GetBoolean(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5)));
+        }
+        return rows;
+    }
+
+    /// <summary>One row per current video with job activity: running first, then the most
+    /// recently updated.</summary>
+    public async Task<IReadOnlyList<VideoRecentActivityRow>> ListRecentVideosAsync(
+        int maximumVideos, CancellationToken cancellationToken = default)
+    {
+        if (maximumVideos is < 1 or > 50)
+            throw new ArgumentOutOfRangeException(nameof(maximumVideos));
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync(cancellationToken);
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT revision_id, source_key, job_id, status, progress_percent, failure_code, activity
+            FROM (
+                SELECT DISTINCT ON (job.asset_revision_id)
+                       job.asset_revision_id AS revision_id, asset.source_key, job.id AS job_id,
+                       job.status, job.progress_percent, job.failure_code,
+                       max(job.updated_at_utc) OVER (PARTITION BY job.asset_revision_id) AS activity
+            """ + "\n" + VisibleVideoJobs + "\n" + """
+                  AND revision.id = (
+                      SELECT latest.id FROM asset_revisions latest
+                      WHERE latest.asset_id = asset.id AND latest.media_kind = 'video'
+                      ORDER BY latest.observed_at_utc DESC, latest.id DESC
+                      LIMIT 1)
+                ORDER BY job.asset_revision_id, (job.status = 'running') DESC,
+                         (job.status IN ('failed', 'cancelled')) DESC,
+                         job.updated_at_utc DESC, job.id DESC
+            ) latest_job
+            ORDER BY (status = 'running') DESC, activity DESC, revision_id
+            LIMIT @maximum;
+            """;
+        command.Parameters.AddWithValue("maximum", maximumVideos);
+        List<VideoRecentActivityRow> rows = [];
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            rows.Add(new VideoRecentActivityRow(
+                reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), reader.GetString(3),
+                reader.GetInt32(4), reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.GetFieldValue<DateTimeOffset>(6)));
         }
         return rows;
     }

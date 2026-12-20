@@ -72,6 +72,65 @@ public sealed class ArchivePageLayoutContractTests
     }
 
     [Fact]
+    public void Videos_section_shows_queue_results_and_one_row_per_video_and_refreshes_with_polling()
+    {
+        string page = Page();
+        int videos = page.IndexOf("<h2 id=\"archive-videos-heading\">Videos</h2>", StringComparison.Ordinal);
+        int folders = page.IndexOf("<details class=\"archive-folders\">", StringComparison.Ordinal);
+        Assert.True(videos > 0 && folders > videos, "Videos comes after advancement and before Folder status.");
+        string section = page[videos..folders];
+
+        foreach (string expected in new[]
+        {
+            "Pending", "Processing", "Completed", "Failed", "Cancelled", "Recovery needed",
+            "DescribeResult(Videos.LastResult)", "DescribePosterResult(Videos.LastPosterResult)",
+            "Video processing is off — turn it on in <a href=\"settings\">Settings</a>",
+            "<h3>Recent videos</h3>", "<th>Relative path</th>", "@video.RelativePath",
+            "$\"/videos/{video.RevisionId}\"", "DescribeStep(step.Step, step.State, step.Reason)",
+            "DescribeJob(video.JobStatus, video.ProgressPercent, video.FailureCode)",
+            "video.JobStatus is \"failed\" or \"cancelled\"", "RetryVideoAsync(video.JobId)",
+        })
+        {
+            Assert.Contains(expected, section, StringComparison.Ordinal);
+        }
+        Assert.DoesNotContain("JobId.ToString", section, StringComparison.Ordinal);
+
+        Assert.Contains("api/video-processing/status", page, StringComparison.Ordinal);
+        Assert.Contains("api/video-processing/jobs/{jobId:D}/retry", page, StringComparison.Ordinal);
+        int poll = page.IndexOf("private async Task<bool> OnPolledStatusAsync", StringComparison.Ordinal);
+        int pollEnd = page.IndexOf("private void StopAdvancementPolling", StringComparison.Ordinal);
+        Assert.Contains("await LoadVideosAsync();", page[poll..pollEnd], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Video_results_and_steps_are_described_in_plain_words()
+    {
+        Assert.Equal("No eligible video left", VideoProcessingStatusMessages.DescribeResult("no-eligible-video"));
+        Assert.Equal("Not run since the app started", VideoProcessingStatusMessages.DescribeResult("not-run"));
+        Assert.Equal("Waiting for photo work to finish", VideoProcessingStatusMessages.DescribeResult("photos-first"));
+        Assert.Equal("Waiting for faces: the face models are not installed",
+            VideoProcessingStatusMessages.DescribeResult("video-faces-models-missing"));
+        Assert.Equal("Faces step stopped (no local original)",
+            VideoProcessingStatusMessages.DescribeResult("video-faces-no-local-original"));
+        Assert.Equal("Video io failure", VideoProcessingStatusMessages.DescribeResult("video-io-failure"));
+        Assert.Equal("Poster created", VideoProcessingStatusMessages.DescribePosterResult("created"));
+        Assert.Equal("Poster skipped: photo work came first",
+            VideoProcessingStatusMessages.DescribePosterResult("skipped-photo-priority"));
+
+        Assert.Equal("Playable version: skipped (online-only)",
+            VideoProcessingStatusMessages.DescribeStep("playable", "skipped", "online-only"));
+        Assert.Equal("Faces: failed (attempt-limit)",
+            VideoProcessingStatusMessages.DescribeStep("faces", "failed", "attempt-limit"));
+        Assert.Equal("Location: skipped (no GPS)",
+            VideoProcessingStatusMessages.DescribeStep("location", "skipped", "no-gps"));
+        Assert.Equal("Poster: not done", VideoProcessingStatusMessages.DescribeStep("poster", "not-done", null));
+        Assert.Equal("Inspected: done", VideoProcessingStatusMessages.DescribeStep("inspected", "done", null));
+
+        Assert.Equal("Processing · 40%", VideoProcessingStatusMessages.DescribeJob("running", 40, null));
+        Assert.Equal("Failed (attempt-limit)", VideoProcessingStatusMessages.DescribeJob("failed", 0, "attempt-limit"));
+    }
+
+    [Fact]
     public void Summary_lists_non_zero_parts_and_combines_attention_states()
     {
         ArchiveFolderStatusResponse totals = Totals(

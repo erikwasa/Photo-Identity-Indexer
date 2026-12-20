@@ -60,7 +60,7 @@ public sealed class VideoProcessingSettingsLayoutContractTests
     }
 
     [Fact]
-    public void Settings_save_and_status_refresh_remain_in_view_without_form_collapse()
+    public void Settings_keeps_only_configuration_and_points_to_archive_for_progress()
     {
         (string page, string css) = Sources();
 
@@ -71,14 +71,17 @@ public sealed class VideoProcessingSettingsLayoutContractTests
         Assert.Contains("video-settings-feedback--error", page);
         Assert.Contains("role=\"status\">@Message", page);
 
-        int queue = page.IndexOf("video-queue-heading", StringComparison.Ordinal);
-        int form = page.IndexOf("video-settings-form", StringComparison.Ordinal);
-        Assert.True(queue > 0 && form > queue,
-            "Queue status and its Refresh action must appear before the form.");
+        Assert.Contains("<a href=\"archive\">Archive → Videos</a>", page);
+        foreach (string moved in new[]
+        {
+            "video-queue-heading", "Video queue and status", "Recent video jobs",
+            "Refresh video status", "api/video-processing/jobs", "LastResult</code>",
+        })
+        {
+            Assert.DoesNotContain(moved, page, StringComparison.Ordinal);
+        }
 
         Assert.Contains("Loading && Status is null", page);
-        Assert.Contains("RefreshStatusAsync() => LoadAsync(synchronizeForm: false)", page);
-        Assert.Contains("if (synchronizeForm)", page);
         Assert.Contains("Status = refreshed;", page);
         Assert.DoesNotContain("@onclick=\"LoadAsync\"", page);
     }

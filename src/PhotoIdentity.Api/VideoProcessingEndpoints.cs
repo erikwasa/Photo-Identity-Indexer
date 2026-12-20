@@ -1,7 +1,9 @@
 using System.Net;
+using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.VideoProcessing;
 using PhotoIdentity.Web;
+using PhotoIdentity.Web.Contracts;
 
 namespace PhotoIdentity.Api;
 
@@ -85,7 +87,6 @@ public sealed record VideoProcessingSettingsResponse(
     long Queued, long Running, long Succeeded, long Failed,
     long Cancelled, long ExpiredLeases, string LastResult,
     string LastPosterResult,
-    IReadOnlyList<VideoProcessingJobOperatorRow> Recent,
     VideoAttemptFailureDiagnostic? LastAttemptFailure,
     string LastActivityResult = "not-run");
 
@@ -100,6 +101,7 @@ public static class VideoProcessingEndpoints
         this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/video-processing/settings", GetAsync);
+        endpoints.MapGet("/api/video-processing/status", GetProgressAsync);
         endpoints.MapPut("/api/video-processing/settings", UpdateAsync);
         endpoints.MapPost("/api/video-processing/jobs/{jobId:guid}/retry",
             RetryFailedAsync);
@@ -119,13 +121,49 @@ public static class VideoProcessingEndpoints
     {
         var inspector = new PostgresVideoProcessingQueueInspector(database);
         var overview = await inspector.GetOverviewAsync(token);
-        var recent = await inspector.ListRecentAsync(12, token);
         return Results.Ok(ToResponse(preferences.Current, overview,
             processor.IsProcessing, ToolsConfigured(configuration),
             SamsungToolConfigured(configuration),
             processor.LastResult, processor.LastPosterResult,
             processor.LastActivityResult,
-            recent, processor.LastAttemptFailure));
+            processor.LastAttemptFailure));
+    }
+
+    private static readonly string[] ProgressSteps =
+    [
+        VideoProcessingSteps.Inspected, VideoProcessingSteps.Playable, VideoProcessingSteps.Faces,
+        VideoProcessingSteps.Poster, VideoProcessingSteps.Captions, VideoProcessingSteps.Location,
+    ];
+
+    /// <summary>Read-only Archive "Videos" section (#1032): no settings, no absolute paths,
+    /// coordinates or caption text. The current video plus the last 10 with job activity.</summary>
+    private static async Task<IResult> GetProgressAsync(
+        VideoProcessingPreferencesStore preferences,
+        VideoArchiveProcessingService processor,
+        PostgresCatalogueDatabase database,
+        PostgresVideoProcessingStatusRepository processing,
+        CancellationToken token)
+    {
+        var inspector = new PostgresVideoProcessingQueueInspector(database);
+        VideoProcessingQueueOverview overview = await inspector.GetOverviewAsync(token);
+        IReadOnlyList<VideoRecentActivityRow> recent = await inspector.ListRecentVideosAsync(11, token);
+        IReadOnlyDictionary<Guid, VideoProcessingFacts> facts = await processing.ReadAsync(
+            recent.Select(row => AssetRevisionId.From(row.RevisionId)).ToArray(), token);
+        return Results.Ok(new VideoProgressResponse(
+            preferences.Current.Enabled, processor.IsProcessing,
+            overview.Queued, overview.Running, overview.Succeeded, overview.Failed,
+            overview.Cancelled, overview.ExpiredLeases,
+            processor.LastResult, processor.LastActivityResult, processor.LastPosterResult,
+            recent.Select(row => new VideoProgressRowResponse(
+                row.RevisionId.ToString(), row.RelativePath, row.JobId, row.Status,
+                row.ProgressPercent, row.FailureCode, row.LastActivityUtc,
+                facts.TryGetValue(row.RevisionId, out VideoProcessingFacts? found)
+                    ? VideoProcessingSteps.Build(found)
+                        .Where(step => ProgressSteps.Contains(step.Step))
+                        .Select(step => new VideoProgressStepResponse(step.Step, step.State, step.Reason))
+                        .ToArray()
+                    : null))
+                .ToArray()));
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -211,13 +249,12 @@ public static class VideoProcessingEndpoints
             requested, token);
         var inspector = new PostgresVideoProcessingQueueInspector(database);
         var overview = await inspector.GetOverviewAsync(token);
-        var recent = await inspector.ListRecentAsync(12, token);
         return Results.Ok(ToResponse(saved, overview,
             processor.IsProcessing, ToolsConfigured(configuration),
             SamsungToolConfigured(configuration),
             processor.LastResult, processor.LastPosterResult,
             processor.LastActivityResult,
-            recent, processor.LastAttemptFailure));
+            processor.LastAttemptFailure));
     }
 
     private static async Task<IResult> PreviewRetentionAsync(
@@ -366,7 +403,6 @@ public static class VideoProcessingEndpoints
         VideoProcessingQueueOverview status,
         bool processing, bool configured, bool samsungToolConfigured, string lastResult,
         string lastPosterResult, string lastActivityResult,
-        IReadOnlyList<VideoProcessingJobOperatorRow> recent,
         VideoAttemptFailureDiagnostic? lastAttemptFailure) =>
         new(settings.Enabled, settings.IncludeOnlineOnly,
             settings.MaximumCacheMiB, settings.MaximumProxyMiB,
@@ -377,5 +413,5 @@ public static class VideoProcessingEndpoints
             processing, configured, status.Queued, status.Running,
             status.Succeeded, status.Failed, status.Cancelled,
             status.ExpiredLeases, lastResult, lastPosterResult,
-            recent, lastAttemptFailure, lastActivityResult);
+            lastAttemptFailure, lastActivityResult);
 }

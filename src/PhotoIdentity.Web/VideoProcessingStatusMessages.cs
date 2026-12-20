@@ -1,6 +1,6 @@
 namespace PhotoIdentity.Web;
 
-/// <summary>Plain messages for Archive video step codes that need the operator (#1039).</summary>
+/// <summary>Plain words for Archive video step codes (#1039, #1032).</summary>
 public static class VideoProcessingStatusMessages
 {
     public const string FaceModelsInstallCommand =
@@ -17,4 +17,67 @@ public static class VideoProcessingStatusMessages
             "model directory) is not set. Set it up and install the face models, then run Advance archive again:",
         _ => null
     };
+
+    /// <summary>The latest Archive video step, in plain words.</summary>
+    public static string DescribeResult(string? code) => code switch
+    {
+        null or "" or "not-run" => "Not run since the app started",
+        "disabled" => "Video processing is off",
+        "photos-first" => "Waiting for photo work to finish",
+        "paused" => "Paused",
+        "no-eligible-video" => "No eligible video left",
+        "published" => "Made a playable version",
+        "video-inspected" => "Inspected a video",
+        "video-inspected-unsupported" => "Inspected a video that can't be processed",
+        "video-inspection-hydrating" => "Waiting for OneDrive to download a video to inspect",
+        "video-managed-release-requested" => "Made downloaded videos online-only again",
+        "online-only-skipped" => "Skipped an online-only video",
+        "source-timeout" => "Timed out waiting for a video to download",
+        "video-faces-published" => "Looked for faces in a video",
+        "video-faces-models-missing" => "Waiting for faces: the face models are not installed",
+        "video-faces-not-configured" => "Waiting for faces: face analysis is not set up",
+        _ when code.StartsWith("video-faces-", StringComparison.Ordinal) =>
+            $"Faces step stopped ({Words(code["video-faces-".Length..])})",
+        _ => Sentence(Words(code)),
+    };
+
+    /// <summary>The latest automatic poster result, in plain words.</summary>
+    public static string DescribePosterResult(string? code) => code switch
+    {
+        null or "" or "not-run" => "No automatic poster tried since the app started",
+        "created" => "Poster created",
+        "skipped" => "Poster skipped",
+        "skipped-photo-priority" => "Poster skipped: photo work came first",
+        "failed" => "Poster failed",
+        _ => Sentence(Words(code)),
+    };
+
+    /// <summary>One step marker: "Faces: skipped (online-only)".</summary>
+    public static string DescribeStep(string step, string state, string? reason)
+    {
+        string name = VideoDetailsPresentation.FormatProcessingStepName(step);
+        return state switch
+        {
+            "done" => $"{name}: done",
+            "skipped" when reason == "no-gps" => $"{name}: skipped (no GPS)",
+            "skipped" or "failed" => $"{name}: {state} ({reason ?? "unknown"})",
+            _ => $"{name}: not done",
+        };
+    }
+
+    /// <summary>The video's current job: "Processing · 40%", "Failed (attempt-limit)".</summary>
+    public static string DescribeJob(string status, int progressPercent, string? failureCode) => status switch
+    {
+        "queued" => "Waiting",
+        "running" => $"Processing · {progressPercent}%",
+        "succeeded" => "Done",
+        "failed" => $"Failed ({failureCode ?? "unknown"})",
+        "cancelled" => "Cancelled",
+        _ => status,
+    };
+
+    private static string Words(string code) => code.Replace('-', ' ').Replace('_', ' ');
+
+    private static string Sentence(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }
