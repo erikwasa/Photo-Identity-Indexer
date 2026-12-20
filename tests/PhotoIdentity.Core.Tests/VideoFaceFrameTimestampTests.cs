@@ -35,6 +35,22 @@ public sealed class VideoFaceFrameTimestampTests
     }
 
     [Fact]
+    public void Only_a_frame_the_producer_sampled_is_accepted()
+    {
+        // 20 s → 20 frames at 500, 1500, … 19500 ms (#971).
+        Assert.True(VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(
+            20m, 20, 7, 7_500, out long duration));
+        Assert.Equal(20_000, duration);
+        Assert.True(VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(20m, 20, 19, 19_500, out _));
+
+        Assert.False(VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(20m, 20, 7, 7_000, out _));
+        Assert.False(VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(20m, 20, 20, 19_500, out _));
+        Assert.False(VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(20m, 20, -1, 500, out _));
+        Assert.False(VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(20m, 4, 0, 500, out _));
+        Assert.False(VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(0m, 8, 0, 0, out _));
+    }
+
+    [Fact]
     public void Leases_allow_up_to_64_frames()
     {
         Assert.True(VideoFaceEvidenceLeaseIdentity.Matches(

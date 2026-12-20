@@ -204,7 +204,7 @@ public static class VideoFaceSelectedOneShotCommandRunner
         }
 
         int frames = VideoFaceEvidenceLeaseIdentity.FrameTimestamps(
-            VideoFaceNativeEvidenceProducer.DurationMilliseconds(duration)).Count;
+            VideoFaceEvidenceLeaseIdentity.DurationMilliseconds(duration)).Count;
 
         VideoProcessingControlState control =
             await new PostgresVideoProcessingControlRepository(db).GetAsync(token);

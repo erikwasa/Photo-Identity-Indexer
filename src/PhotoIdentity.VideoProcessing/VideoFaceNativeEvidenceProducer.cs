@@ -107,7 +107,7 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 throw new InvalidOperationException(
                     "Native face processing requires inspected bounded SDR or HLG source geometry.");
 
-            long durationMs = DurationMilliseconds(inspection.DurationSeconds.Value);
+            long durationMs = VideoFaceEvidenceLeaseIdentity.DurationMilliseconds(inspection.DurationSeconds.Value);
             if (VideoFaceEvidenceLeaseIdentity.FrameTimestamps(durationMs).Count !=
                 lease.RequestedFrames)
                 throw new InvalidOperationException("Face frame count does not match the lease.");
@@ -190,9 +190,6 @@ public sealed class VideoFaceNativeEvidenceProducer(
 
     /// <summary>Extraction plus inference for one frame.</summary>
     public static readonly TimeSpan FrameTimeout = TimeSpan.FromSeconds(120);
-
-    public static long DurationMilliseconds(decimal seconds) =>
-        (long)decimal.Round(seconds * 1_000m, 0, MidpointRounding.AwayFromZero);
 
     /// <summary>
     /// Extracts and analyses the evenly spaced frames one at a time. A frame

@@ -37,7 +37,7 @@ public sealed class VideoFaceLeasedPublicationTests
             VideoFaceEvidenceLeaseIdentity.EmbedderModelId,
             VideoFaceEvidenceLeaseIdentity.EmbedderSha256,
             VideoFaceEvidenceLeaseIdentity.AlignmentProtocol,
-            [new(0, 4000, 0, 1600, 900, .2, .1, .05, .1,
+            [new(0, 500, 0, 1600, 900, .2, .1, .05, .1,
                 new EmbeddingVector(vector))]);
     }
 
@@ -93,9 +93,10 @@ public sealed class VideoFaceLeasedPublicationTests
             var budget = new VideoProcessingBudget(
                 Enabled: true, Paused: false, MaximumConcurrentJobs: 1,
                 MaximumSourceBytes: 5000, MaximumTemporaryBytes: 30000,
-                MaximumExtractedFrames: 4);
+                MaximumExtractedFrames: 8);
+            // #971: an 8 s clip is sampled at 8 frames, the first at 500 ms.
             var candidate = new VideoProcessingCandidate(
-                true, false, true, true, 4000, 16000, 1);
+                true, false, true, true, 4000, 16000, 8);
             var queue = new PostgresVideoProcessingJobRepository(database);
             var scopes = new PostgresVideoScopedAttemptControl(database);
             var review = new PostgresVideoFaceReviewRepository(database, TimeProvider.System);
@@ -129,7 +130,7 @@ public sealed class VideoFaceLeasedPublicationTests
                 faceJob, revision, Guid.NewGuid(), "FaceEvidence",
                 VideoFaceEvidenceLeaseIdentity.PolicyVersion,
                 VideoFaceEvidenceLeaseIdentity.PresetVersion, ToolSha,
-                4000, 16000, 1, grant.Generation);
+                4000, 16000, 8, grant.Generation);
             Assert.Null(await publisher.TryPublishLeasedAsync(forged, proposal));
             Assert.Null(await review.GetCurrentAsync(revision));
             Assert.Equal("queued", (await queue.GetAsync(faceJob))?.Status);
@@ -171,7 +172,7 @@ public sealed class VideoFaceLeasedPublicationTests
             {
                 Assert.NotNull(nativeCrop);
                 Assert.Equal(SourceSha, nativeCrop!.Source.SourceSha256);
-                Assert.Equal(4000L, nativeCrop.Source.TimestampMs);
+                Assert.Equal(500L, nativeCrop.Source.TimestampMs);
                 Assert.Equal(8000L, nativeCrop.Source.DurationMilliseconds);
                 Assert.Equal(1600, nativeCrop.Source.FrameWidth);
                 Assert.Equal(900, nativeCrop.Source.FrameHeight);
@@ -256,7 +257,7 @@ public sealed class VideoFaceLeasedPublicationTests
                 emptyJob, emptyRevision, Guid.NewGuid(), "FaceEvidence",
                 VideoFaceEvidenceLeaseIdentity.PolicyVersion,
                 VideoFaceEvidenceLeaseIdentity.PresetVersion, ToolSha,
-                4000, 16000, 1, emptyGrant.Generation);
+                4000, 16000, 8, emptyGrant.Generation);
             Assert.Null(await publisher.TryPublishLeasedAsync(forgedEmpty, emptyEvidence));
             Assert.Null(await review.GetCurrentAsync(emptyRevision));
 
@@ -691,6 +692,145 @@ public sealed class VideoFaceLeasedPublicationTests
     }
 
     /// <summary>
+    /// #1054: a 20 s clip is sampled at 20 frames (#971). A face on a later
+    /// frame gets a native crop and can be linked to presence; a wrong
+    /// timestamp, an ordinal outside the plan or a stale revision is refused.
+    /// </summary>
+    [Fact]
+    public async Task Face_on_a_later_971_frame_gets_a_crop_and_presence_but_forged_positions_do_not()
+    {
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
+        string name = "photoidentity_face_plan_" + Guid.NewGuid().ToString("N");
+
+        await using NpgsqlConnection administrator = new(
+            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
+        await administrator.OpenAsync();
+        await using (NpgsqlCommand create = administrator.CreateCommand())
+        {
+            create.CommandText = $"CREATE DATABASE \"{name}\";";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            await using PostgresCatalogueDatabase database = new(
+                new NpgsqlConnectionStringBuilder(admin)
+                { Database = name, Pooling = false }.ConnectionString);
+            await database.InitializeAsync();
+            (_, Guid videoId, _, Guid person) =
+                await SeedAsync(database, "twenty-seconds.mp4", durationSeconds: 20);
+            AssetRevisionId revision = AssetRevisionId.From(videoId);
+
+            IReadOnlyList<long> plan = VideoFaceEvidenceLeaseIdentity.FrameTimestamps(20_000);
+            Assert.Equal(20, plan.Count);
+            float[] vector = new float[128];
+            vector[0] = 1;
+            VideoFaceEmbeddingObservation Face(int frame, long timestamp) =>
+                new(frame, timestamp, 0, 1600, 900, .2, .1, .05, .1,
+                    new EmbeddingVector(vector));
+            VideoFaceEmbeddingPublication proposal = Evidence(revision) with
+            {
+                // Ordinal 7 sits on the plan; ordinal 9 carries a forged timestamp.
+                Observations = [Face(7, plan[7]), Face(9, plan[9] - 500)]
+            };
+
+            var budget = new VideoProcessingBudget(
+                Enabled: true, Paused: false, MaximumConcurrentJobs: 1,
+                MaximumSourceBytes: 5000, MaximumTemporaryBytes: 30000,
+                MaximumExtractedFrames: VideoFaceEvidenceLeaseIdentity.MaximumFrames);
+            var candidate = new VideoProcessingCandidate(
+                true, false, true, true, 4000, 16000, plan.Count);
+            var queue = new PostgresVideoProcessingJobRepository(database);
+            Guid job = await queue.EnqueueAsync(
+                new VideoDerivativeJobIdentity(revision, VideoDerivativeKind.FaceEvidence,
+                    VideoFaceEvidenceLeaseIdentity.PolicyVersion,
+                    VideoFaceEvidenceLeaseIdentity.PresetVersion, ToolSha),
+                budget, candidate);
+            Assert.IsType<VideoScopedAttemptGrant>(
+                await new PostgresVideoScopedAttemptControl(database).ArmAsync(job, ToolSha,
+                    VideoFaceEvidenceLeaseIdentity.PresetVersion,
+                    TimeSpan.FromMinutes(5), derivativeKind: "FaceEvidence"));
+            var adapter = new VideoFaceEvidenceWorkerAdapter(database,
+                new SyntheticProducer((_, _) =>
+                    Task.FromResult<VideoFaceEmbeddingPublication?>(proposal)));
+            VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
+                .RunOneAsync(budget, adapter, selectedJobId: job);
+            Assert.True(result.Published, result.ReasonCode);
+
+            var review = new PostgresVideoFaceReviewRepository(database, TimeProvider.System);
+            VideoFaceReviewBatch stored = Assert.IsType<VideoFaceReviewBatch>(
+                await review.GetCurrentAsync(revision));
+            Guid later = Guid.Parse(stored.Observations.Single(f => f.FrameOrdinal == 7).Id);
+            Guid wrongTime = Guid.Parse(stored.Observations.Single(f => f.FrameOrdinal == 9).Id);
+            foreach (Guid face in new[] { later, wrongTime })
+                Assert.True(await review.RecordDecisionAsync(
+                    revision, face, "known", person, "synthetic"));
+
+            var crops = new PostgresVideoFaceNativeCropRepository(database);
+            var presence = new PostgresVideoFacePresenceRepository(database, TimeProvider.System);
+            async Task AssertRefusedAsync(Guid face)
+            {
+                Assert.Null(await crops.OpenAsync(revision, face, ToolSha));
+                await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+                    presence.PromoteAsync(revision, face, person, "synthetic"));
+            }
+
+            await using (VideoFaceNativeCropSourceLease? crop =
+                await crops.OpenAsync(revision, later, ToolSha))
+            {
+                Assert.NotNull(crop);
+                Assert.Equal((7, plan[7], 20_000L), (crop!.Source.FrameOrdinal,
+                    crop.Source.TimestampMs, crop.Source.DurationMilliseconds));
+            }
+
+            // Wrong timestamp for its ordinal.
+            await AssertRefusedAsync(wrongTime);
+
+            // Ordinal outside the plan (the job and timestamp still match).
+            await ExecuteAsync(database,
+                "UPDATE video_face_observations SET frame_ordinal=20 WHERE id=@face;",
+                ("face", later));
+            await AssertRefusedAsync(later);
+            // A plan of another length: the job claims 8 frames for a 20 s clip.
+            await ExecuteAsync(database, """
+                UPDATE video_face_observations SET frame_ordinal=7 WHERE id=@face;
+                UPDATE video_processing_jobs SET requested_frames=8 WHERE id=@job;
+                """, ("face", later), ("job", job));
+            await AssertRefusedAsync(later);
+            await ExecuteAsync(database,
+                "UPDATE video_processing_jobs SET requested_frames=20 WHERE id=@job;",
+                ("job", job));
+
+            // Stale revision: a newer revision of the same video was observed.
+            Guid newer = Guid.NewGuid();
+            await ExecuteAsync(database, """
+                INSERT INTO asset_revisions
+                  (id,asset_id,media_kind,content_sha256,size_bytes,observed_at_utc,media_type)
+                SELECT @newer,asset_id,'video',repeat('9',64),4000,
+                       observed_at_utc+interval '1 hour','video/mp4'
+                FROM asset_revisions WHERE id=@video;
+                """, ("newer", newer), ("video", videoId));
+            await AssertRefusedAsync(later);
+            await ExecuteAsync(database, "DELETE FROM asset_revisions WHERE id=@newer;",
+                ("newer", newer));
+
+            // With every change undone, the later face links to presence.
+            VideoFacePresenceOutcome linked = await presence.PromoteAsync(
+                revision, later, person, "synthetic");
+            Assert.Equal("linked", linked.Status);
+            Assert.True(linked.VideoPersonTagChanged);
+            Assert.Single((await new PostgresVideoDetailsRepository(
+                database, TimeProvider.System).GetAsync(revision))!.People);
+        }
+        finally
+        {
+            await using NpgsqlCommand drop = administrator.CreateCommand();
+            drop.CommandText = $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE);";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    /// <summary>
     /// #1035: the Archive run turns video processing on without a job-scoped
     /// grant. Its face job must save faces through the same authorization the
     /// claim and lease safety probe accept, and still refuse invalid leases.
@@ -867,7 +1007,7 @@ public sealed class VideoFaceLeasedPublicationTests
     /// exemplar embedding equals the face in <see cref="Evidence"/>.
     /// </summary>
     private static async Task<(Guid Source, Guid Video, Guid Photo, Guid Person)> SeedAsync(
-        PostgresCatalogueDatabase database, string videoKey)
+        PostgresCatalogueDatabase database, string videoKey, decimal durationSeconds = 8)
     {
         Guid source = Guid.NewGuid(), videoAsset = Guid.NewGuid(),
             photoAsset = Guid.NewGuid(), videoId = Guid.NewGuid(),
@@ -894,7 +1034,7 @@ public sealed class VideoFaceLeasedPublicationTests
                   (asset_revision_id,inspection_status,duration_seconds,
                    color_transfer,coded_width,coded_height,
                    inspected_at_utc,tool_sha256,inspection_profile_id)
-                VALUES (@video,'supported',8,'bt709',1600,900,
+                VALUES (@video,'supported',@duration,'bt709',1600,900,
                         now(),repeat('b',64),'synthetic');
                 INSERT INTO people(id,display_name,created_at_utc)
                 VALUES (@person,'Test person',now());
@@ -915,6 +1055,7 @@ public sealed class VideoFaceLeasedPublicationTests
                 """;
             seed.Parameters.AddWithValue("source", source);
             seed.Parameters.AddWithValue("video_key", videoKey);
+            seed.Parameters.AddWithValue("duration", durationSeconds);
             seed.Parameters.AddWithValue("video_asset", videoAsset);
             seed.Parameters.AddWithValue("photo_asset", photoAsset);
             seed.Parameters.AddWithValue("video", videoId);

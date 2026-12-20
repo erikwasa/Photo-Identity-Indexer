@@ -115,7 +115,7 @@ public sealed class VideoFaceNativeCropReviewTests
         Assert.Contains("FOR UPDATE OF asset", access);
         Assert.Contains("job.status='succeeded'", access);
         Assert.Contains("source_copy_exclusions", access);
-        Assert.Contains("Plan(", access);
+        Assert.Contains("IsPlannedFrame(", access);
         Assert.Contains("OneDriveVideoLocalStager", service);
         Assert.Contains("VideoToolProcessSupervisor", service);
         Assert.Contains("VideoGuardedToolExecutor", service);

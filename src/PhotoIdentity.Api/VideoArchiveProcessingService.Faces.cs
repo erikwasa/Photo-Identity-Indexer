@@ -169,7 +169,7 @@ public sealed partial class VideoArchiveProcessingService
                 candidates.Add(new VideoArchiveCandidate(
                     reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
                     reader.GetString(3), reader.GetInt64(4),
-                    DurationMilliseconds: VideoFaceNativeEvidenceProducer
+                    DurationMilliseconds: VideoFaceEvidenceLeaseIdentity
                         .DurationMilliseconds(reader.GetDecimal(5))));
         }
         return candidates;
