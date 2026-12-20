@@ -14,7 +14,7 @@ namespace PhotoIdentity_Integration_Tests;
 public sealed class CreativeCollectionSearchAnchorApplicationTests
 {
     [Fact]
-    public async Task Search_anchored_recipe_reopens_scopes_anchors_adds_context_and_keeps_snapshot_after_evidence_changes()
+    public async Task Search_anchored_recipe_reopens_scopes_anchors_adds_context_and_follows_new_evidence_without_changing_recipe()
     {
         string directory = Path.Combine(
             Path.GetTempPath(),
@@ -119,7 +119,8 @@ public sealed class CreativeCollectionSearchAnchorApplicationTests
                 unscopedFirst.SearchAnchors!.Select(hit => hit.RevisionId),
                 unscopedSecond.SearchAnchors!.Select(hit => hit.RevisionId));
 
-            // Snapshot, then change the search evidence: the snapshot keeps its items; new materializations follow evidence.
+            // A snapshot is a one-time materialization (nothing is stored server-side). After the evidence changes,
+            // the recipe is unchanged and only new materializations follow the new evidence.
             using HttpResponseMessage snapshotResponse = await client.PostAsync(
                 $"/api/creative-collections/{scoped.Id}/slideshow-snapshot",
                 content: null);
@@ -142,7 +143,6 @@ public sealed class CreativeCollectionSearchAnchorApplicationTests
             Assert.True(afterChange.NoAnchors);
             Assert.Empty(afterChange.SearchAnchors ?? []);
 
-            Assert.Equal(snapshotItems, snapshot.Items.Select(item => item.RevisionId));
             CreativeCollectionRecipeResponse reopenedAfterChange =
                 await client.GetFromJsonAsync<CreativeCollectionRecipeResponse>(
                     $"/api/creative-collections/{scoped.Id}")
