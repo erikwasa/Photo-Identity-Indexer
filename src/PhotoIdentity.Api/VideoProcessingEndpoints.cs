@@ -157,7 +157,12 @@ public static class VideoProcessingEndpoints
             recent.Select(row => new VideoProgressRowResponse(
                 row.RevisionId.ToString(), row.RelativePath, row.JobId, row.Status,
                 row.ProgressPercent, row.FailureCode, row.LastActivityUtc,
-                VideoLibraryEndpoints.Markers(facts, AssetRevisionId.From(row.RevisionId), ProgressSteps)))
+                facts.TryGetValue(row.RevisionId, out VideoProcessingFacts? found)
+                    ? VideoProcessingSteps.Build(found)
+                        .Where(step => ProgressSteps.Contains(step.Step))
+                        .Select(step => new VideoProgressStepResponse(step.Step, step.State, step.Reason))
+                        .ToArray()
+                    : null))
                 .ToArray()));
     }
 

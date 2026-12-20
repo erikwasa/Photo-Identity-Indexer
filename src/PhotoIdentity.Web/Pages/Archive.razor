@@ -170,7 +170,7 @@ else
                                     <td><a href="@($"/videos/{video.RevisionId}")"><code>@video.RelativePath</code></a></td>
                                     <td>
                                         <ul class="archive-item-steps" aria-label="Processing steps">
-                                            @foreach (VideoStepMarkerResponse step in video.Steps ?? [])
+                                            @foreach (VideoProgressStepResponse step in video.Steps ?? [])
                                             {
                                                 string label = VideoProcessingStatusMessages.DescribeStep(step.Step, step.State, step.Reason);
                                                 <li data-state="@step.State" title="@label" aria-label="@label">@VideoDetailsPresentation.ProcessingMarkerGlyph(step.State) @VideoDetailsPresentation.FormatProcessingStepName(step.Step).Split(' ')[0]</li>

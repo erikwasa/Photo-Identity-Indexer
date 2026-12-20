@@ -66,7 +66,7 @@ public static class VideoLibraryEndpoints
         facts.TryGetValue(revision.Value, out VideoProcessingFacts? found)
             ? VideoProcessingSteps.Build(found)
                 .Where(step => (steps ?? MarkerSteps).Contains(step.Step))
-                .Select(step => new VideoStepMarkerResponse(step.Step, step.State, step.Reason))
+                .Select(step => new VideoStepMarkerResponse(step.Step, step.State))
                 .ToArray()
             : null;
 
