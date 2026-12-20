@@ -24,6 +24,7 @@ public sealed class VideoHlgProxyProfileTests
     [InlineData("unknown", "yuvj420p", true)]
     [InlineData(null, "yuv420p10le", false)] // Dolby-Vision-only looks like this
     [InlineData("smpte2084", "yuv420p10le", false)]
+    [InlineData("arib-std-b67", "yuvj420p", false)] // skipped, not admitted and then failed
     public void Policy_admits_sdr_hlg_and_unmarked_8_bit_but_not_pq(
         string? transfer, string pixels, bool admitted) =>
         Assert.Equal(admitted, VideoApprovedInputPolicy.IsApproved(

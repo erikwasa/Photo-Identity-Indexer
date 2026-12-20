@@ -14,7 +14,8 @@ public sealed record VideoFaceNativeCropSource(
     Guid SourceId, string RootLocator, string SourceKey,
     string SourceSha256, long SourceBytes, Guid BatchId,
     int FrameOrdinal, long TimestampMs, int FrameWidth, int FrameHeight,
-    double X, double Y, double Width, double Height, long DurationMilliseconds);
+    double X, double Y, double Width, double Height, long DurationMilliseconds,
+    bool ToneMapHlg = false);
 
 public sealed class VideoFaceNativeCropSourceLease(
     VideoFaceNativeCropSource source, NpgsqlTransaction transaction,
@@ -100,7 +101,8 @@ public sealed class PostgresVideoFaceNativeCropRepository(PostgresCatalogueDatab
                        r.content_sha256, r.size_bytes, f.frame_ordinal,
                        f.timestamp_ms, f.frame_width, f.frame_height,
                        f.face_x, f.face_y, f.face_width, f.face_height,
-                       metadata.duration_seconds, job.requested_frames, b.id
+                       metadata.duration_seconds, job.requested_frames, b.id,
+                       {{VideoColourSignal.HlgSql("metadata")}}
                 FROM video_face_observations f
                 JOIN video_face_evidence_batches b ON b.id=f.batch_id
                 JOIN video_processing_jobs job ON job.id=b.publishing_job_id
@@ -170,7 +172,8 @@ public sealed class PostgresVideoFaceNativeCropRepository(PostgresCatalogueDatab
                         reader.GetInt32(5), reader.GetInt64(6),
                         reader.GetInt32(7), reader.GetInt32(8),
                         reader.GetDouble(9), reader.GetDouble(10),
-                        reader.GetDouble(11), reader.GetDouble(12), 0);
+                        reader.GetDouble(11), reader.GetDouble(12), 0,
+                        ToneMapHlg: reader.GetBoolean(16));
                     duration = reader.GetDecimal(13);
                     requestedFrames = reader.GetInt32(14);
                 }

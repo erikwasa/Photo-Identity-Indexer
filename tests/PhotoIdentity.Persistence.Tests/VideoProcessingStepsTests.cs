@@ -97,6 +97,12 @@ public sealed class VideoProcessingStepsTests
             Assert.Equal("not-done", Step(Facts(color: color, pixels: pixels), step).State);
     }
 
+    [Fact]
+    public void Full_range_hlg_has_no_recipe_and_is_skipped_as_not_sdr() =>
+        Assert.Equal(("skipped", "not-sdr"),
+            (Step(Facts(color: "arib-std-b67", pixels: "yuvj420p"), "playable").State,
+             Step(Facts(color: "arib-std-b67", pixels: "yuvj420p"), "playable").Reason));
+
     [Theory]
     [InlineData("playable")]
     [InlineData("faces")]

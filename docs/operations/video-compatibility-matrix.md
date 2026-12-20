@@ -41,10 +41,12 @@ hydration. Earlier inspection-prerequisite text below is historical.
   light, `tonemap=hable:desat=0`, back to limited-range BT.709). Its presets
   are `wi1037-hlg-tonemap-sdr-720p-v1` and
   `wi1037-hlg-tonemap-sdr-540p-compact-v1`; posters come from that SDR copy,
-  and face analysis tone-maps native-size frames with the same chain and the
-  same detector. Videos with no transfer marking are treated as BT.709 only
-  when 8-bit (`yuv420p`/`yuvj420p`). PQ/HDR10 (`smpte2084`), Dolby-Vision-only
-  (unmarked 10-bit) and other transfers stay skipped as `not-sdr`. The one
+  and face analysis and face review crops tone-map native-size frames with
+  the same chain and the same detector. Caption frame evidence reads the SDR
+  copy, so it accepts the same videos. Videos with no transfer marking are
+  treated as BT.709 only when 8-bit (`yuv420p`/`yuvj420p`). PQ/HDR10
+  (`smpte2084`), Dolby-Vision-only (unmarked 10-bit), full-range HLG
+  (`yuvj420p`) and other transfers stay skipped as `not-sdr`. The one
   colour rule lives in `VideoColourSignal` (C# and SQL, kept in sync by a test).
 - **Geometry and duration:** metadata inspection, normal proxy
   generation and selected one-shot FrameEvidence commands have

@@ -17,6 +17,8 @@ public sealed class VideoColourSignalSqlTests
         ("bt709", "yuvj420p", true, false),
         ("arib-std-b67", "yuv420p10le", true, true),
         ("arib-std-b67", "yuv420p", true, true),
+        ("arib-std-b67", "yuvj420p", false, true), // full-range HLG: no recipe
+        ("arib-std-b67", null, false, true),
         (null, "yuv420p", true, false),
         ("", "yuvj420p", true, false),
         ("unknown", "yuv420p", true, false),

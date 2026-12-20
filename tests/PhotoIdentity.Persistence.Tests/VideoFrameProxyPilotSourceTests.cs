@@ -13,8 +13,13 @@ namespace PhotoIdentity.Persistence.Tests;
 [Trait("Category", PostgresTestContainer.Category)]
 public sealed class VideoFrameProxyPilotSourceTests
 {
-    [Fact]
-    public async Task Registered_snapshot_is_sha_checked_and_exclusion_or_corruption_refuses()
+    [Theory]
+    [InlineData("bt709", "yuv420p", true)]
+    [InlineData("arib-std-b67", "yuv420p10le", true)] // #1037: the proxy is SDR BT.709
+    [InlineData(null, "yuv420p", true)]
+    [InlineData("smpte2084", "yuv420p10le", false)]
+    public async Task Registered_snapshot_is_sha_checked_and_exclusion_or_corruption_refuses(
+        string? transfer, string pixels, bool admitted)
     {
         await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
         string root = Path.Combine(Path.GetTempPath(),
@@ -59,8 +64,8 @@ public sealed class VideoFrameProxyPilotSourceTests
                     VALUES (@revision,@asset,repeat('a',64),1000,now(),'video/mp4','video');
                     INSERT INTO video_revision_metadata(
                         asset_revision_id,inspection_status,duration_seconds,
-                        color_transfer,inspected_at_utc,tool_sha256,inspection_profile_id)
-                    VALUES (@revision,'supported',6,'bt709',now(),repeat('b',64),'synthetic');
+                        color_transfer,pixel_format,inspected_at_utc,tool_sha256,inspection_profile_id)
+                    VALUES (@revision,'supported',6,@transfer,@pixels,now(),repeat('b',64),'synthetic');
                     INSERT INTO video_processing_jobs(
                         id,asset_revision_id,idempotency_key,derivative_kind,
                         policy_version,preset_version,tool_sha256,
@@ -81,11 +86,19 @@ public sealed class VideoFrameProxyPilotSourceTests
                 seed.Parameters.AddWithValue("relative", relative);
                 seed.Parameters.AddWithValue("sha", hash);
                 seed.Parameters.AddWithValue("size", bytes.Length);
+                seed.Parameters.AddWithValue("transfer", (object?)transfer ?? DBNull.Value);
+                seed.Parameters.AddWithValue("pixels", pixels);
                 await seed.ExecuteNonQueryAsync();
             }
 
             var pilot = new PostgresVideoFrameProxyPilotSource(database);
             string stage = Path.Combine(root, "stage-one.mp4");
+            if (!admitted)
+            {
+                Assert.Null(await pilot.CopyCurrentProxyAsync(job, root, stage));
+                Assert.False(File.Exists(stage));
+                return;
+            }
             VideoFrameProxySnapshot valid = Assert.IsType<VideoFrameProxySnapshot>(
                 await pilot.CopyCurrentProxyAsync(job, root, stage));
             Assert.Equal(revision, valid.RevisionId);

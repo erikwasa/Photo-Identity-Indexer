@@ -22,8 +22,10 @@ public static class VideoColourSignal
     public static bool IsSdr(string? transfer, string? pixelFormat) =>
         transfer == "bt709" || (IsUnmarked(transfer) && IsEightBit(pixelFormat));
 
+    /// <summary>HLG is converted only from limited-range 8/10-bit 4:2:0 (the recipe's input).</summary>
     public static bool IsAdmitted(string? transfer, string? pixelFormat) =>
-        IsSdr(transfer, pixelFormat) || IsHlg(transfer);
+        IsSdr(transfer, pixelFormat) ||
+        (IsHlg(transfer) && pixelFormat is "yuv420p" or "yuv420p10le");
 
     public static bool IsAdmitted(VideoRevisionInspection? inspection) =>
         inspection is not null &&
@@ -43,7 +45,8 @@ public static class VideoColourSignal
 
     /// <summary>SQL for <see cref="IsAdmitted(string?, string?)"/>.</summary>
     public static string AdmittedSql(string alias) =>
-        $"({SdrSql(alias)} OR {HlgSql(alias)})";
+        $"({SdrSql(alias)} OR ({HlgSql(alias)} AND " +
+        $"COALESCE({alias}.pixel_format IN ('yuv420p','yuv420p10le'),false)))";
 
     /// <summary>Playable-proxy preset versions whose succeeded job counts as a playable copy.</summary>
     public const string PlayableProxyPresetsSql = """
