@@ -272,10 +272,8 @@ public sealed class PostgresVideoFacePresenceRepository(
                   AND job.status='succeeded' AND job.derivative_kind=@kind
                   AND job.policy_version=@policy AND job.preset_version=@preset
                   AND job.source_bytes=revision.size_bytes
-                  AND job.requested_frames BETWEEN 1 AND 4
                   AND metadata.duration_seconds BETWEEN 0.2 AND 3600
                   AND revision.size_bytes BETWEEN 1 AND 268435456
-                  AND f.frame_ordinal BETWEEN 0 AND 3
                   AND f.frame_ordinal < job.requested_frames
                   AND revision.media_kind='video' AND asset.media_kind='video'
                   AND source.kind='local-folder' AND asset.deleted_at_utc IS NULL
@@ -302,17 +300,9 @@ public sealed class PostgresVideoFacePresenceRepository(
             await using NpgsqlDataReader frameReader = await face.ExecuteReaderAsync(token);
             if (!await frameReader.ReadAsync(token))
                 throw new KeyNotFoundException("Current leased face evidence is not available.");
-            int ordinal = frameReader.GetInt32(1);
-            long timestamp = frameReader.GetInt64(2);
-            int requested = frameReader.GetInt32(3);
-            VideoFrameSamplingPlan plan = VideoFrameSamplingPlanner.Plan(
-                new VideoFrameSamplingRequest(frameReader.GetDecimal(0),
-                    MaximumFrames: requested,
-                    MaximumReservedDecodeMilliseconds: 12000,
-                    ReservedDecodeMillisecondsPerFrame: 3000));
-            if (plan.Samples.Count != requested || ordinal < 0 ||
-                ordinal >= plan.Samples.Count ||
-                plan.Samples[ordinal].TimestampMilliseconds != timestamp)
+            if (!VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(
+                    frameReader.GetDecimal(0), frameReader.GetInt32(3),
+                    frameReader.GetInt32(1), frameReader.GetInt64(2), out _))
                 throw new KeyNotFoundException(
                     "The face observation does not match its attested sampling position.");
         }

@@ -127,7 +127,6 @@ public sealed class PostgresVideoFaceNativeCropRepository(PostgresCatalogueDatab
                   AND job.policy_version=@policy AND job.preset_version=@preset
                   AND job.tool_sha256=@tool
                   AND job.source_bytes=r.size_bytes
-                  AND job.requested_frames BETWEEN 1 AND 4
                   AND f.frame_ordinal < job.requested_frames
                   AND r.media_kind='video' AND asset.media_kind='video'
                   AND source.kind='local-folder' AND asset.deleted_at_utc IS NULL
@@ -180,27 +179,13 @@ public sealed class PostgresVideoFaceNativeCropRepository(PostgresCatalogueDatab
             }
 
             // A forged timestamp/ordinal inside a leased batch may not select
-            // arbitrary source frames. The requested ordinal and presentation
-            // timestamp must match the exact deterministic producer plan.
+            // arbitrary source frames: it must be a frame the producer sampled.
             if (sourceRow is not null)
-            {
-                VideoFrameSamplingPlan plan = VideoFrameSamplingPlanner.Plan(
-                    new VideoFrameSamplingRequest(duration,
-                        MaximumFrames: requestedFrames,
-                        MaximumReservedDecodeMilliseconds: 12000,
-                        ReservedDecodeMillisecondsPerFrame: 3000));
-                if (plan.Samples.Count != requestedFrames ||
-                    sourceRow.FrameOrdinal < 0 ||
-                    sourceRow.FrameOrdinal >= plan.Samples.Count ||
-                    plan.Samples[sourceRow.FrameOrdinal].TimestampMilliseconds !=
-                        sourceRow.TimestampMs)
-                    sourceRow = null;
-                else
-                    sourceRow = sourceRow with
-                    {
-                        DurationMilliseconds = plan.DurationMilliseconds
-                    };
-            }
+                sourceRow = VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(
+                    duration, requestedFrames, sourceRow.FrameOrdinal,
+                    sourceRow.TimestampMs, out long durationMs)
+                    ? sourceRow with { DurationMilliseconds = durationMs }
+                    : null;
 
             if (sourceRow is null)
             {

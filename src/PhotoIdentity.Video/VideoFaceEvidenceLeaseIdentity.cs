@@ -37,4 +37,25 @@ public static class VideoFaceEvidenceLeaseIdentity
                 (2L * i + 1) * durationMilliseconds / (2L * count)))
             .ToArray();
     }
+
+    /// <summary>An inspected duration in whole milliseconds, as the producer plans it.</summary>
+    public static long DurationMilliseconds(decimal seconds) =>
+        (long)decimal.Round(seconds * 1_000m, 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// True only when the ordinal and timestamp are exactly a frame the producer
+    /// sampled for a job of <paramref name="requestedFrames"/> frames, so a forged
+    /// or stale observation cannot select an arbitrary source frame.
+    /// </summary>
+    public static bool IsPlannedFrame(
+        decimal durationSeconds, int requestedFrames, int frameOrdinal,
+        long timestampMilliseconds, out long durationMilliseconds)
+    {
+        durationMilliseconds = DurationMilliseconds(durationSeconds);
+        if (durationMilliseconds < 1) return false;
+        IReadOnlyList<long> plan = FrameTimestamps(durationMilliseconds);
+        return plan.Count == requestedFrames &&
+            frameOrdinal >= 0 && frameOrdinal < plan.Count &&
+            plan[frameOrdinal] == timestampMilliseconds;
+    }
 }
