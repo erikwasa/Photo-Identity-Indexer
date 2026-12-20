@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Npgsql;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 
@@ -37,7 +38,7 @@ public sealed class PostgresVideoFrameProxyPilotSource(PostgresCatalogueDatabase
         if (revisionId == Guid.Empty) return null;
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlCommand command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $$"""
             SELECT receipt.job_id
             FROM video_published_derivatives receipt
             JOIN video_processing_jobs job ON job.id=receipt.job_id
@@ -52,7 +53,7 @@ public sealed class PostgresVideoFrameProxyPilotSource(PostgresCatalogueDatabase
               AND revision.media_kind='video' AND asset.media_kind='video'
               AND asset.deleted_at_utc IS NULL AND source.kind='local-folder'
               AND metadata.inspection_status='supported'
-              AND metadata.color_transfer='bt709'
+              AND {{VideoColourSignal.AdmittedSql("metadata")}}
               AND metadata.duration_seconds BETWEEN 0.2 AND 3600
               AND receipt.encoded_bytes BETWEEN 100 AND @max_bytes
               AND revision.id=(
@@ -87,7 +88,7 @@ public sealed class PostgresVideoFrameProxyPilotSource(PostgresCatalogueDatabase
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(token);
         await using NpgsqlCommand query = connection.CreateCommand();
         query.Transaction = transaction;
-        query.CommandText = """
+        query.CommandText = $$"""
             SELECT published.artifact_relative_path, published.content_sha256,
                    published.encoded_bytes, meta.duration_seconds,
                    published.asset_revision_id
@@ -103,7 +104,7 @@ public sealed class PostgresVideoFrameProxyPilotSource(PostgresCatalogueDatabase
               AND revision.media_kind = 'video' AND asset.media_kind = 'video'
               AND asset.deleted_at_utc IS NULL AND source.kind = 'local-folder'
               AND meta.inspection_status = 'supported'
-              AND meta.color_transfer = 'bt709'
+              AND {{VideoColourSignal.AdmittedSql("meta")}}
               AND meta.duration_seconds BETWEEN 0.2 AND 3600
               AND revision.id = (
                   SELECT newest.id FROM asset_revisions newest

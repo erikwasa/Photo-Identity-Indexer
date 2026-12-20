@@ -18,9 +18,11 @@ public sealed class PostgresVideoLibraryRepositoryTests
         await database.InitializeAsync();
         Guid source = Guid.NewGuid();
         DateTimeOffset now = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
-        // Synthetic rows only: no metadata, unsupported, HLG, no colour marking,
-        // SDR whose proxy failed, HLG whose proxy failed, SDR retried after a failure.
-        string[] kinds = ["uninspected", "unsupported", "hlg", "unmarked", "sdr-failed", "hlg-failed", "sdr-retried"];
+        // Synthetic rows only: no metadata, unsupported, HLG, PQ, no colour marking
+        // (10-bit, and 8-bit), SDR whose proxy failed, HLG whose proxy failed,
+        // SDR retried after a failure.
+        string[] kinds = ["uninspected", "unsupported", "hlg", "pq", "unmarked", "unmarked-8bit",
+            "sdr-failed", "hlg-failed", "sdr-retried"];
         Dictionary<string, Guid> revisions = kinds.ToDictionary(kind => kind, _ => Guid.NewGuid());
 
         await using (NpgsqlConnection db = await database.OpenConnectionAsync())
@@ -34,13 +36,15 @@ public sealed class PostgresVideoLibraryRepositoryTests
             }
             foreach (string kind in kinds)
             {
-                (string? status, string? transfer) = kind switch
+                (string? status, string? transfer, string pixels) = kind switch
                 {
-                    "uninspected" => (null, null),
-                    "unsupported" => ("unsupported", null),
-                    "hlg" or "hlg-failed" => ("supported", "arib-std-b67"),
-                    "unmarked" => ((string?)"supported", (string?)null),
-                    _ => ("supported", "bt709"),
+                    "uninspected" => (null, null, "yuv420p"),
+                    "unsupported" => ("unsupported", null, "yuv420p"),
+                    "hlg" or "hlg-failed" => ("supported", "arib-std-b67", "yuv420p10le"),
+                    "pq" => ("supported", "smpte2084", "yuv420p10le"),
+                    "unmarked" => ((string?)"supported", (string?)null, "yuv420p10le"),
+                    "unmarked-8bit" => ((string?)"supported", (string?)null, "yuv420p"),
+                    _ => ("supported", "bt709", "yuv420p"),
                 };
                 Guid asset = Guid.NewGuid();
                 await using NpgsqlCommand insert = db.CreateCommand();
@@ -52,9 +56,9 @@ public sealed class PostgresVideoLibraryRepositoryTests
                     VALUES (@revision, @asset, repeat('a',64), 100, @now, 'video/quicktime', 'video');
                     """ + (status is null ? "" : """
                     INSERT INTO video_revision_metadata(asset_revision_id, inspection_status,
-                        unsupported_reason_code, color_transfer, inspected_at_utc,
+                        unsupported_reason_code, color_transfer, pixel_format, inspected_at_utc,
                         tool_sha256, inspection_profile_id)
-                    VALUES (@revision, @status, @reason, @transfer, @now, repeat('e',64), 'synthetic');
+                    VALUES (@revision, @status, @reason, @transfer, @pixels, @now, repeat('e',64), 'synthetic');
                     """);
                 insert.Parameters.AddWithValue("asset", asset);
                 insert.Parameters.AddWithValue("source", source);
@@ -64,6 +68,7 @@ public sealed class PostgresVideoLibraryRepositoryTests
                 insert.Parameters.AddWithValue("status", (object?)status ?? DBNull.Value);
                 insert.Parameters.AddWithValue("reason", status == "unsupported" ? "codec" : DBNull.Value);
                 insert.Parameters.AddWithValue("transfer", (object?)transfer ?? DBNull.Value);
+                insert.Parameters.AddWithValue("pixels", pixels);
                 await insert.ExecuteNonQueryAsync();
             }
             await AddProxyJobAsync(db, revisions["sdr-failed"], now, failed: true);
@@ -74,10 +79,11 @@ public sealed class PostgresVideoLibraryRepositoryTests
 
         VideoLibraryCoverage coverage = await new PostgresVideoLibraryRepository(database).GetCoverageAsync();
 
-        Assert.Equal(7, coverage.TotalVideos);
+        Assert.Equal(9, coverage.TotalVideos);
         Assert.Equal(1, coverage.NotInspected);
         Assert.Equal(1, coverage.Unsupported);
-        Assert.Equal(2, coverage.NotSdr); // hlg, unmarked; failed wins for hlg-failed
+        // pq and 10-bit unmarked; HLG and 8-bit unmarked are converted (#1037).
+        Assert.Equal(2, coverage.NotSdr);
         Assert.Equal(2, coverage.Failed); // only the latest proxy job counts
     }
 

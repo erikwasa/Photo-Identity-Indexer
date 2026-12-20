@@ -205,12 +205,12 @@ public sealed class VideoFaceGeneratedClipTests(ITestOutputHelper output) : IDis
         return [];
     }
 
-    private static VideoFaceNativeFrameAnalyzer Analyzer(IFaceDetector? detector = null) =>
+    internal static VideoFaceNativeFrameAnalyzer Analyzer(IFaceDetector? detector = null) =>
         new(detector ?? new ScriptedDetector(_ =>
                 Task.FromResult<IReadOnlyList<DetectedFaceCandidate>>([])),
             new NoAligner(), new NoEmbedder());
 
-    private static ModelDescriptor Descriptor(string id, string hash, ModelRole role, int edge,
+    internal static ModelDescriptor Descriptor(string id, string hash, ModelRole role, int edge,
         int? dimensions = null) => new(
         new ModelId(id), role, ModelFormat.Onnx, new Sha256Digest(hash),
         new ImageSize(edge, edge), "onnxruntime", "synthetic", "synthetic",
@@ -218,7 +218,7 @@ public sealed class VideoFaceGeneratedClipTests(ITestOutputHelper output) : IDis
         distanceMetric: dimensions is null ? null : DistanceMetric.Cosine,
         alignmentProtocol: dimensions is null ? null : new AlignmentProtocolId("sface-five-point-v1"));
 
-    private sealed class ScriptedDetector(
+    internal sealed class ScriptedDetector(
         Func<int, Task<IReadOnlyList<DetectedFaceCandidate>>> detect) : IFaceDetector
     {
         private int _calls;
@@ -231,14 +231,14 @@ public sealed class VideoFaceGeneratedClipTests(ITestOutputHelper output) : IDis
             detect(_calls++).WaitAsync(token);
     }
 
-    private sealed class NoAligner : IFaceAligner
+    internal sealed class NoAligner : IFaceAligner
     {
         public Task<AlignedFace> AlignAsync(ImageFrame frame, DetectedFaceCandidate face,
             AlignmentProtocolId protocol, CancellationToken token) =>
             throw new InvalidOperationException("No faces are expected.");
     }
 
-    private sealed class NoEmbedder : IFaceEmbedder
+    internal sealed class NoEmbedder : IFaceEmbedder
     {
         public ModelDescriptor Descriptor => VideoFaceGeneratedClipTests.Descriptor(
             "sface-2021dec-fp32",

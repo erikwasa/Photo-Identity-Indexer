@@ -14,9 +14,9 @@ public static class VideoApprovedInputPolicy
 
     // Shared by both queued and not-yet-queued selectors. The exact
     // source/colour checks performed after staging remain independent.
-    public const string MetadataPredicate = """
+    public static readonly string MetadataPredicate = $"""
         AND metadata.inspection_status='supported'
-        AND metadata.color_transfer='bt709'
+        AND {VideoColourSignal.AdmittedSql("metadata")}
         AND metadata.video_codec IN ('h264','hevc')
         AND metadata.pixel_format IN ('yuv420p','yuv420p10le','yuvj420p')
         AND (metadata.audio_codec IS NULL OR
@@ -30,7 +30,7 @@ public static class VideoApprovedInputPolicy
     public static bool IsApproved(
         VideoRevisionInspection inspection, long sourceBytes) =>
         inspection.InspectionStatus == "supported" &&
-        inspection.ColorTransfer == "bt709" &&
+        VideoColourSignal.IsAdmitted(inspection) &&
         inspection.VideoCodec is ("h264" or "hevc") &&
         inspection.PixelFormat is ("yuv420p" or "yuv420p10le" or "yuvj420p") &&
         inspection.AudioCodec is (null or "aac" or "pcm_s16le" or "pcm_s24le") &&

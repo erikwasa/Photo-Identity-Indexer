@@ -24,7 +24,7 @@ public static class VideoFaceNativeFrameProfile
 
     public static IReadOnlyList<string> BuildArguments(
         string stagedLocalFile, string workspace,
-        VideoFrameSample frame, long durationMilliseconds)
+        VideoFrameSample frame, long durationMilliseconds, bool toneMapHlg = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stagedLocalFile);
         ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
@@ -44,7 +44,8 @@ public static class VideoFaceNativeFrameProfile
         // or upsample filter is permitted. Native coded sizes above the
         // bounded decoder contract fail closed rather than being resized.
         // -ss before -i seeks in the input, so only frames near the
-        // timestamp are decoded.
+        // timestamp are decoded. HLG is tone-mapped at native size with the
+        // same fixed recipe as its playable copy; SDR arguments are unchanged.
         return [
             "-nostdin", "-hide_banner", "-loglevel", "error",
             "-protocol_whitelist", "file", "-threads", "1",
@@ -53,7 +54,8 @@ public static class VideoFaceNativeFrameProfile
                 .ToString("0.000", CultureInfo.InvariantCulture),
             "-i", stagedLocalFile,
             "-map", "0:v:0", "-frames:v", "1",
-            "-an", "-sn", "-dn", "-vf", "format=yuv420p",
+            "-an", "-sn", "-dn", "-vf",
+            toneMapHlg ? VideoHlgProxyProfile.ToneMap : "format=yuv420p",
             "-q:v", "3", "-f", "image2",
             "-fs", MaximumJpegBytes.ToString(CultureInfo.InvariantCulture),
             "-y", Path.Combine(workspace, OutputName)

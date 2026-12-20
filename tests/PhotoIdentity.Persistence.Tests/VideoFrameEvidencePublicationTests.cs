@@ -158,7 +158,7 @@ public sealed class PostgresVideoFrameEvidencePublicationTests
         Assert.Empty(await videoSearch.ReadCurrentAsync());
         await UpdateFixtureAsync("""
             UPDATE video_revision_metadata SET inspection_status = 'supported',
-                color_transfer = 'arib-std-b67'
+                color_transfer = 'smpte2084'
             WHERE asset_revision_id = @revision;
             """);
         Assert.Empty(await videoSearch.ReadCurrentAsync());

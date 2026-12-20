@@ -20,7 +20,6 @@ public static class VideoProxyCandidateProfile
         input is
         {
             InspectionStatus: "supported",
-            ColorTransfer: "bt709",
             VideoCodec: "h264" or "hevc",
             PixelFormat: "yuv420p" or "yuv420p10le",
             CodedWidth: >= 16 and <= 4096,
@@ -28,6 +27,7 @@ public static class VideoProxyCandidateProfile
             DurationSeconds: >= 0.2m and <= 600m,
             DisplayRotationDegrees: 0 or 90 or -90 or 180 or -180
         } &&
+        VideoColourSignal.IsSdr(input.ColorTransfer, input.PixelFormat) &&
         input.AudioCodec is null or "aac" or "pcm_s16le" or "pcm_s24le";
 
     /// <summary>

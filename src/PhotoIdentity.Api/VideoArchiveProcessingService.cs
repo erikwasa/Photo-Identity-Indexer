@@ -152,7 +152,10 @@ public sealed partial class VideoArchiveProcessingService(
                     preferences.Current.EncodingProfile);
             VideoProxyEncodingProfile fullRangeConversion =
                 VideoProxyEncodingProfiles.ResolveForInput(
-                    quality.Key, fullRange: true);
+                    quality.Key, VideoProxyInputClass.FullRange);
+            VideoProxyEncodingProfile hlgConversion =
+                VideoProxyEncodingProfiles.ResolveForInput(
+                    quality.Key, VideoProxyInputClass.Hlg);
             preflightStage = "runtime";
             var control = new PostgresVideoProcessingControlRepository(database);
             VideoProcessingControlState state = await control.GetAsync(token);
@@ -196,9 +199,10 @@ public sealed partial class VideoArchiveProcessingService(
                     preferences.Current.IncludeOnlineOnly,
                     include => FindOldestQueuedAsync(coverage, include,
                         quality.Version, fullRangeConversion.Version,
-                        ffmpegHash, token),
+                        hlgConversion.Version, ffmpegHash, token),
                     include => FindPendingAsync(coverage, ffmpegHash, include,
-                        quality.Version, fullRangeConversion.Version, token));
+                        quality.Version, fullRangeConversion.Version,
+                        hlgConversion.Version, token));
             // Register one new video per archive cycle only after the existing
             // photo work has drained. The metadata probe is the approved
             // bounded WI-0151 one; unsupported media is recorded, not encoded.
@@ -211,7 +215,8 @@ public sealed partial class VideoArchiveProcessingService(
                     candidate = await FindPendingAsync(
                         coverage, ffmpegHash,
                         preferences.Current.IncludeOnlineOnly,
-                        quality.Version, fullRangeConversion.Version, token);
+                        quality.Version, fullRangeConversion.Version,
+                        hlgConversion.Version, token);
             }
             string? facesBlocked = null;
             if (candidate is null && discovery == VideoDiscoveryOutcome.None)
@@ -254,7 +259,7 @@ public sealed partial class VideoArchiveProcessingService(
             // metadata class; the worker independently proves staged bytes.
             VideoProxyEncodingProfile encodingProfile =
                 VideoProxyEncodingProfiles.ResolveForInput(
-                    quality.Key, candidate.IsFullRange);
+                    quality.Key, candidate.Input);
             bool ownedHydration = false;
             string? ownedPath = null;
             try
@@ -932,14 +937,14 @@ public sealed partial class VideoArchiveProcessingService(
     private async Task<VideoArchiveCandidate?> FindOldestQueuedAsync(
         ArchiveCoverageState coverage, bool includeOnlineOnly,
         string sdrPresetVersion, string fullRangePresetVersion,
-        string toolSha256, CancellationToken token)
+        string hlgPresetVersion, string toolSha256, CancellationToken token)
     {
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlCommand query = connection.CreateCommand();
         query.CommandText = $$"""
             SELECT job.id, revision.id, source.id, source.root_locator,
                    asset.source_key, revision.size_bytes,
-                   (metadata.pixel_format='yuvj420p')
+                   metadata.color_transfer, metadata.pixel_format
             FROM video_processing_jobs job
             JOIN asset_revisions revision ON revision.id=job.asset_revision_id
             JOIN assets asset ON asset.id=revision.asset_id
@@ -949,6 +954,7 @@ public sealed partial class VideoArchiveProcessingService(
               AND job.derivative_kind='PlayableProxy'
               AND job.policy_version='wi0188-v1'
               AND job.preset_version=(CASE
+                  WHEN {{VideoColourSignal.HlgSql("metadata")}} THEN @hlg
                   WHEN metadata.pixel_format='yuvj420p' THEN @fullrange
                   ELSE @preset END) AND job.tool_sha256=@tool
               AND job.cancellation_requested_at_utc IS NULL
@@ -972,6 +978,7 @@ public sealed partial class VideoArchiveProcessingService(
         query.Parameters.AddWithValue("max", MaxSourceBytes);
         query.Parameters.AddWithValue("preset", sdrPresetVersion);
         query.Parameters.AddWithValue("fullrange", fullRangePresetVersion);
+        query.Parameters.AddWithValue("hlg", hlgPresetVersion);
         query.Parameters.AddWithValue("tool", toolSha256);
         List<VideoArchiveCandidate> candidates = [];
         await using (NpgsqlDataReader reader = await query.ExecuteReaderAsync(token))
@@ -980,7 +987,7 @@ public sealed partial class VideoArchiveProcessingService(
                 candidates.Add(new VideoArchiveCandidate(
                     reader.GetGuid(1), reader.GetGuid(2), reader.GetString(3),
                     reader.GetString(4), reader.GetInt64(5), reader.GetGuid(0),
-                    reader.GetBoolean(6)));
+                    InputClass(reader, 6)));
         }
         return await VideoArchiveCandidateSelector.SelectAsync(
             coverage, candidates, includeOnlineOnly, ReadAvailabilityAsync, token);
@@ -989,14 +996,15 @@ public sealed partial class VideoArchiveProcessingService(
     private async Task<VideoArchiveCandidate?> FindPendingAsync(
         ArchiveCoverageState coverage, string toolSha256,
         bool includeOnlineOnly, string sdrPresetVersion,
-        string fullRangePresetVersion, CancellationToken token)
+        string fullRangePresetVersion, string hlgPresetVersion,
+        CancellationToken token)
     {
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlCommand query = connection.CreateCommand();
         query.CommandText = $$"""
             SELECT revision.id, source.id, source.root_locator,
                    asset.source_key, revision.size_bytes,
-                   (metadata.pixel_format='yuvj420p')
+                   metadata.color_transfer, metadata.pixel_format
             FROM asset_revisions revision
             JOIN assets asset ON asset.id=revision.asset_id
             JOIN sources source ON source.id=asset.source_id
@@ -1018,6 +1026,7 @@ public sealed partial class VideoArchiveProcessingService(
                   WHERE job.asset_revision_id=revision.id
                     AND job.derivative_kind='PlayableProxy'
                     AND job.preset_version=(CASE
+                  WHEN {{VideoColourSignal.HlgSql("metadata")}} THEN @hlg
                   WHEN metadata.pixel_format='yuvj420p' THEN @fullrange
                   ELSE @preset END) AND job.tool_sha256=@tool
                     AND job.policy_version='wi0188-v1')
@@ -1026,6 +1035,7 @@ public sealed partial class VideoArchiveProcessingService(
         query.Parameters.AddWithValue("max", MaxSourceBytes);
         query.Parameters.AddWithValue("preset", sdrPresetVersion);
         query.Parameters.AddWithValue("fullrange", fullRangePresetVersion);
+        query.Parameters.AddWithValue("hlg", hlgPresetVersion);
         query.Parameters.AddWithValue("tool", toolSha256);
         List<VideoArchiveCandidate> candidates = [];
         await using (NpgsqlDataReader reader = await query.ExecuteReaderAsync(token))
@@ -1034,11 +1044,16 @@ public sealed partial class VideoArchiveProcessingService(
                 candidates.Add(new VideoArchiveCandidate(
                     reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
                     reader.GetString(3), reader.GetInt64(4), null,
-                    reader.GetBoolean(5)));
+                    InputClass(reader, 5)));
         }
         return await VideoArchiveCandidateSelector.SelectAsync(
             coverage, candidates, includeOnlineOnly, ReadAvailabilityAsync, token);
     }
+
+    private static VideoProxyInputClass InputClass(NpgsqlDataReader reader, int first) =>
+        VideoProxyEncodingProfiles.InputClassOf(
+            reader.IsDBNull(first) ? null : reader.GetString(first),
+            reader.IsDBNull(first + 1) ? null : reader.GetString(first + 1));
 
     private static Task<AssetAvailability> ReadAvailabilityAsync(
         VideoArchiveCandidate candidate, CancellationToken token)
@@ -1077,7 +1092,8 @@ public static class VideoFirstInspectionAdmission
 /// <summary>A catalogue video revision and optional existing queued job.</summary>
 public sealed record VideoArchiveCandidate(
     Guid RevisionId, Guid SourceId, string Root, string Key, long Size,
-    Guid? JobId = null, bool IsFullRange = false, long DurationMilliseconds = 0);
+    Guid? JobId = null, VideoProxyInputClass Input = VideoProxyInputClass.Sdr,
+    long DurationMilliseconds = 0);
 
 /// <summary>
 /// Shared local-first selection for the queued and newly inspected lanes.

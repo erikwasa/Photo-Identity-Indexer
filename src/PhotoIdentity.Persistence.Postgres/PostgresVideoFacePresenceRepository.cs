@@ -246,7 +246,7 @@ public sealed class PostgresVideoFacePresenceRepository(
         await using (NpgsqlCommand face = connection.CreateCommand())
         {
             face.Transaction = tx;
-            face.CommandText = """
+            face.CommandText = $$"""
                 SELECT metadata.duration_seconds, f.frame_ordinal,
                        f.timestamp_ms, job.requested_frames
                 FROM video_face_observations f
@@ -280,7 +280,7 @@ public sealed class PostgresVideoFacePresenceRepository(
                   AND revision.media_kind='video' AND asset.media_kind='video'
                   AND source.kind='local-folder' AND asset.deleted_at_utc IS NULL
                   AND metadata.inspection_status='supported'
-                  AND metadata.color_transfer='bt709'
+                  AND {{VideoColourSignal.AdmittedSql("metadata")}}
                   AND revision.id=(SELECT latest.id FROM asset_revisions latest
                      WHERE latest.asset_id=asset.id AND latest.media_kind='video'
                      ORDER BY latest.observed_at_utc DESC, latest.id DESC LIMIT 1)
