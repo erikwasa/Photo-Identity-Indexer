@@ -21,7 +21,7 @@ public sealed class PostgresVideoProcessingQueueInspectorTests
         Guid failedJob = Guid.NewGuid(), runningJob = Guid.NewGuid(), latestJob = Guid.NewGuid();
         DateTimeOffset now = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
 
-        // Generated rows: video 0 has three jobs (latest failed), 1 is running with the oldest
+        // Generated rows: video 0 has three jobs (a failed one, then a later success), 1 is running with the oldest
         // activity, 2 is excluded, 3 is deleted, 4 has the newest finished job.
         await using (NpgsqlConnection db = await database.OpenConnectionAsync())
         await using (NpgsqlCommand seed = db.CreateCommand())
@@ -51,10 +51,10 @@ public sealed class PostgresVideoProcessingQueueInspectorTests
                      repeat('f',64), 100, 100, 0, 'succeeded', 1, 100, @now + interval '1 minute',
                      @now, NULL, NULL, NULL),
                     (@failed_job, @r0, repeat('2',64), 'FaceEvidence', 'synthetic', 'synthetic',
-                     repeat('f',64), 100, 100, 4, 'failed', 3, 0, @now + interval '3 minutes',
+                     repeat('f',64), 100, 100, 4, 'failed', 3, 0, @now + interval '2 minutes',
                      @now, 'attempt-limit', NULL, NULL),
                     (gen_random_uuid(), @r0, repeat('3',64), 'FrameEvidence', 'synthetic', 'synthetic',
-                     repeat('f',64), 100, 100, 4, 'succeeded', 1, 100, @now + interval '2 minutes',
+                     repeat('f',64), 100, 100, 4, 'succeeded', 1, 100, @now + interval '3 minutes',
                      @now, NULL, NULL, NULL),
                     (@running_job, @r1, repeat('4',64), 'PlayableProxy', 'synthetic', 'synthetic',
                      repeat('f',64), 100, 100, 0, 'running', 1, 40, @now,

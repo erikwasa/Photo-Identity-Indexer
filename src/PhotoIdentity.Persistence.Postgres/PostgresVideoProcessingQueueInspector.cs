@@ -15,8 +15,9 @@ public sealed record VideoProcessingJobOperatorRow(
     Guid JobId, string Status, int Attempts, int ProgressPercent,
     bool CancellationRequested, string? FailureCode = null);
 
-/// <summary>One current video and its most relevant job: the running one, else the latest
-/// updated. RelativePath is the archive source key (relative to the source root).</summary>
+/// <summary>One current video and its most relevant job: the running one, else a failed or
+/// cancelled one (so Retry is offered), else the latest updated. LastActivityUtc is the video's
+/// latest job update. RelativePath is the archive source key (relative to the source root).</summary>
 public sealed record VideoRecentActivityRow(
     Guid RevisionId, string RelativePath, Guid JobId, string Status,
     int ProgressPercent, string? FailureCode, DateTimeOffset LastActivityUtc);
@@ -106,7 +107,7 @@ public sealed class PostgresVideoProcessingQueueInspector(PostgresCatalogueDatab
                 SELECT DISTINCT ON (job.asset_revision_id)
                        job.asset_revision_id AS revision_id, asset.source_key, job.id AS job_id,
                        job.status, job.progress_percent, job.failure_code,
-                       job.updated_at_utc AS activity
+                       max(job.updated_at_utc) OVER (PARTITION BY job.asset_revision_id) AS activity
             """ + "\n" + VisibleVideoJobs + "\n" + """
                   AND revision.id = (
                       SELECT latest.id FROM asset_revisions latest
@@ -114,6 +115,7 @@ public sealed class PostgresVideoProcessingQueueInspector(PostgresCatalogueDatab
                       ORDER BY latest.observed_at_utc DESC, latest.id DESC
                       LIMIT 1)
                 ORDER BY job.asset_revision_id, (job.status = 'running') DESC,
+                         (job.status IN ('failed', 'cancelled')) DESC,
                          job.updated_at_utc DESC, job.id DESC
             ) latest_job
             ORDER BY (status = 'running') DESC, activity DESC, revision_id
