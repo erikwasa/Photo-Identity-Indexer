@@ -500,8 +500,8 @@ public sealed class VideoRec709FullRangeEvaluationProfileTests
             VideoProxyEncodingProfiles.CompactKey
         })
         {
-            var converter = VideoProxyEncodingProfiles.ResolveForInput(quality, true);
-            var defaultConverter = VideoProxyEncodingProfiles.ResolveForInput(quality, false);
+            var converter = VideoProxyEncodingProfiles.ResolveForInput(quality, VideoProxyInputClass.FullRange);
+            var defaultConverter = VideoProxyEncodingProfiles.ResolveForInput(quality, VideoProxyInputClass.Sdr);
             Assert.True(VideoProxyEncodingProfiles.IsEligible(converter, full));
             Assert.True(VideoProxyEncodingProfiles.IsEligible(defaultConverter, sdr));
             Assert.False(VideoProxyEncodingProfiles.IsEligible(converter, unapproved));
@@ -510,9 +510,9 @@ public sealed class VideoRec709FullRangeEvaluationProfileTests
         }
         Assert.Equal(VideoProxyEncodingProfiles.Rec709FullRange.Version,
             VideoProxyEncodingProfiles.ResolveForInput(
-                VideoProxyEncodingProfiles.StandardKey, true).Version);
+                VideoProxyEncodingProfiles.StandardKey, VideoProxyInputClass.FullRange).Version);
         var compact = VideoProxyEncodingProfiles.ResolveForInput(
-            VideoProxyEncodingProfiles.CompactKey, true);
+            VideoProxyEncodingProfiles.CompactKey, VideoProxyInputClass.FullRange);
         Assert.Equal(540, compact.MaximumDimension);
         string source = Path.GetFullPath("approved-staged-fullrange.mov");
         string workspace = Path.GetFullPath("private-compact-workspace");
@@ -528,7 +528,7 @@ public sealed class VideoRec709FullRangeEvaluationProfileTests
         Assert.Equal("-1", Arg("-map_metadata:s"));
         Assert.Throws<ArgumentException>(() =>
             VideoProxyEncodingProfiles.ResolveForInput(
-                VideoProxyEncodingProfiles.Rec709FullRangeKey, true));
+                VideoProxyEncodingProfiles.Rec709FullRangeKey, VideoProxyInputClass.FullRange));
     }
 
     [Fact]

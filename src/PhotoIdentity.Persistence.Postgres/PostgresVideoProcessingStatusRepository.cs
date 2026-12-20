@@ -1,5 +1,6 @@
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 
@@ -15,7 +16,7 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
         if (revisionIds.Count == 0) return new Dictionary<Guid, VideoProcessingFacts>();
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlCommand command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $$"""
             SELECT revision.id, asset.created_at_utc,
                    m.inspection_status, m.unsupported_reason_code, m.inspected_at_utc,
                    m.color_transfer, availability.availability,
@@ -27,18 +28,15 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
                       AND job.status = 'succeeded'
                       AND job.derivative_kind = 'PlayableProxy'
                       AND job.policy_version = 'wi0188-v1'
-                      AND job.preset_version IN (
-                        'wi0188-sdr-h264-aac-720p-pilot-v1',
-                        'wi0189-sdr-h264-aac-540p-compact-v1',
-                        'wi0210-rec709-fullrange-720p-production-v1')
+                      AND job.preset_version IN {{VideoColourSignal.PlayableProxyPresetsSql}}
                       AND m.inspection_status = 'supported'
-                      AND m.color_transfer = 'bt709'),
+                      AND {{VideoColourSignal.AdmittedSql("m")}}),
                    (SELECT max(poster.generated_at_utc)
                     FROM video_still_posters poster
                     WHERE poster.asset_revision_id = revision.id
                       AND poster.poster_profile_id IN ('wi0151-sdr-still-v1', 'wi0211-proxy-still-v1')
                       AND m.inspection_status = 'supported'
-                      AND m.color_transfer = 'bt709'),
+                      AND {{VideoColourSignal.AdmittedSql("m")}}),
                    faces.created_at_utc, faces.observation_count,
                    (SELECT max(frames.published_at_utc)
                     FROM video_frame_evidence_batches frames
@@ -54,7 +52,8 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
                     ORDER BY job.requested_at_utc DESC, job.id DESC LIMIT 1),
                    (SELECT job.failure_code FROM video_processing_jobs job
                     WHERE job.asset_revision_id = revision.id AND job.derivative_kind = 'FrameEvidence'
-                    ORDER BY job.requested_at_utc DESC, job.id DESC LIMIT 1)
+                    ORDER BY job.requested_at_utc DESC, job.id DESC LIMIT 1),
+                   m.pixel_format
             FROM asset_revisions revision
             JOIN assets asset ON asset.id = revision.asset_id
             LEFT JOIN video_revision_metadata m ON m.asset_revision_id = revision.id
@@ -96,7 +95,7 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
                 Date(reader, 9), reader.IsDBNull(10) ? null : reader.GetInt32(10), Text(reader, 16),
                 Date(reader, 11), Text(reader, 17),
                 reader.GetBoolean(12),
-                Date(reader, 13), Text(reader, 14));
+                Date(reader, 13), Text(reader, 14), Text(reader, 18));
         }
         return facts;
     }

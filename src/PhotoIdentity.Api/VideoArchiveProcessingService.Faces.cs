@@ -129,7 +129,7 @@ public sealed partial class VideoArchiveProcessingService
             includeOnlineOnly: false, ReadAvailabilityAsync, token);
 
     /// <summary>
-    /// Current supported SDR videos without a face batch and without a
+    /// Current supported SDR or HLG videos without a face batch and without a
     /// finished or exhausted job for the current face preset. Metadata only.
     /// </summary>
     internal static async Task<IReadOnlyList<VideoArchiveCandidate>> ReadFaceCandidatesAsync(
@@ -137,7 +137,7 @@ public sealed partial class VideoArchiveProcessingService
     {
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlCommand query = connection.CreateCommand();
-        query.CommandText = """
+        query.CommandText = $$"""
             SELECT revision.id, source.id, source.root_locator,
                    asset.source_key, revision.size_bytes, metadata.duration_seconds
             FROM asset_revisions revision
@@ -147,7 +147,7 @@ public sealed partial class VideoArchiveProcessingService
             WHERE revision.media_kind='video' AND asset.media_kind='video'
               AND asset.deleted_at_utc IS NULL AND source.kind='local-folder'
               AND metadata.inspection_status='supported'
-              AND metadata.color_transfer='bt709'
+              AND {{VideoColourSignal.AdmittedSql("metadata")}}
               AND metadata.coded_width BETWEEN 1 AND 3840
               AND metadata.coded_height BETWEEN 1 AND 3840
               AND metadata.duration_seconds BETWEEN 0.2 AND 3600

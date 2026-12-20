@@ -25,12 +25,20 @@ public sealed class VideoProxyCandidateProfileTests
     }
 
     [Theory]
-    [InlineData("arib-std-b67")]
-    [InlineData("smpte2084")]
+    [InlineData("arib-std-b67", "yuv420p10le")] // HLG has its own tone-mapped preset (#1037)
+    [InlineData("smpte2084", "yuv420p10le")]
+    [InlineData("unknown", "yuv420p10le")] // unmarked 10-bit may be Dolby-Vision-only
+    [InlineData(null, "yuv420p10le")]
+    public void Hdr_or_unverified_transfer_is_not_silently_treated_as_sdr(string? transfer, string pixels) =>
+        Assert.False(VideoProxyCandidateProfile.Eligible(
+            Input() with { ColorTransfer = transfer, PixelFormat = pixels }));
+
+    [Theory]
     [InlineData("unknown")]
     [InlineData(null)]
-    public void Hdr_or_unverified_transfer_is_not_silently_treated_as_sdr(string? transfer) =>
-        Assert.False(VideoProxyCandidateProfile.Eligible(Input() with { ColorTransfer = transfer }));
+    public void Unmarked_8_bit_transfer_is_treated_as_bt709(string? transfer) =>
+        Assert.True(VideoProxyCandidateProfile.Eligible(
+            Input() with { ColorTransfer = transfer, PixelFormat = "yuv420p" }));
 
     [Fact]
     public void Unrecognized_codec_duration_rotation_and_audio_are_not_admitted()

@@ -22,7 +22,7 @@ public sealed class VideoFullRangeInputRejectionException : Exception
             "source-stream-layout-unsupported" or "source-ancillary-stream-unapproved" or
             "source-video-codec-mismatch" or
             "source-pixel-format-unproven" or "source-full-range-unproven" or
-            "source-bt709-signalling-unproven" or "source-geometry-mismatch" or
+            "source-bt709-signalling-unproven" or "source-hlg-signalling-unproven" or "source-geometry-mismatch" or
             "source-rotation-unproven" or "source-audio-layout-mismatch" or
             "source-probe-execution-incomplete"))
             throw new ArgumentException("Unrecognized sanitized input rejection code.");
@@ -51,14 +51,14 @@ public static class VideoRec709FullRangeEvaluationProfile
         input is
         {
             InspectionStatus: "supported",
-            ColorTransfer: "bt709",
             PixelFormat: "yuvj420p",
             VideoCodec: "h264" or "hevc",
             CodedWidth: >= 16 and <= 4096,
             CodedHeight: >= 16 and <= 4096,
             DurationSeconds: >= 0.2m and <= 600m,
             DisplayRotationDegrees: 0 or 90 or -90 or 180 or -180
-        } && input.AudioCodec is null or "aac" or "pcm_s16le" or "pcm_s24le";
+        } && VideoColourSignal.IsSdr(input.ColorTransfer, input.PixelFormat) &&
+        input.AudioCodec is null or "aac" or "pcm_s16le" or "pcm_s24le";
 
 
     /// <summary>
@@ -79,7 +79,6 @@ public static class VideoRec709FullRangeEvaluationProfile
         if (current is not
             {
                 InspectionStatus: "supported",
-                ColorTransfer: "bt709",
                 PixelFormat: "yuvj420p",
                 VideoCodec: "h264" or "hevc",
                 CodedWidth: >= 16 and <= 4096,
@@ -87,6 +86,7 @@ public static class VideoRec709FullRangeEvaluationProfile
                 DurationSeconds: >= 0.2m and <= 600m,
                 DisplayRotationDegrees: 0 or 90 or -90 or 180 or -180
             } ||
+            !VideoColourSignal.IsSdr(current.ColorTransfer, current.PixelFormat) ||
             current.AudioCodec is not (null or "aac" or "pcm_s16le" or "pcm_s24le") ||
             registeredSourceBytes is < 1 or > MaximumSourceBytes)
             throw Reject("source-registered-class-ineligible");
@@ -144,9 +144,13 @@ public static class VideoRec709FullRangeEvaluationProfile
                             throw Reject("source-pixel-format-unproven");
                         if (Text(stream, "color_range") != "pc")
                             throw Reject("source-full-range-unproven");
-                        if (Text(stream, "color_transfer") != "bt709" ||
-                            Text(stream, "color_primaries") != "bt709" ||
-                            Text(stream, "color_space") != "bt709")
+                        // An unmarked registered source (#1037) must still be
+                        // unmarked; its primaries/matrix may be absent too.
+                        bool unmarked = VideoColourSignal.IsUnmarked(current.ColorTransfer);
+                        string? transfer = Text(stream, "color_transfer");
+                        if ((unmarked ? !VideoColourSignal.IsUnmarked(transfer) : transfer != "bt709") ||
+                            !Bt709Tag(Text(stream, "color_primaries"), unmarked) ||
+                            !Bt709Tag(Text(stream, "color_space"), unmarked))
                             throw Reject("source-bt709-signalling-unproven");
                         if (!TryInt(stream, "width", out int width) ||
                             !TryInt(stream, "height", out int height) ||
@@ -305,6 +309,9 @@ public static class VideoRec709FullRangeEvaluationProfile
         if (videoCount != 1 || (audioCount == 1) != audio)
             throw new InvalidDataException("Synthetic source streams are incomplete.");
     }
+
+    private static bool Bt709Tag(string? value, bool allowUnmarked) =>
+        value == "bt709" || (allowUnmarked && VideoColourSignal.IsUnmarked(value));
 
     private static string? Text(JsonElement element, string key) =>
         element.ValueKind == JsonValueKind.Object &&

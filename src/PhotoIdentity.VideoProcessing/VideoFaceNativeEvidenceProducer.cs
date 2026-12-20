@@ -97,7 +97,7 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 await new PostgresVideoEvidenceRepository(database).GetInspectionAsync(
                     lease.RevisionId, work.Token);
             if (inspection is null || inspection.InspectionStatus != "supported" ||
-                inspection.ColorTransfer != "bt709" ||
+                !VideoColourSignal.IsAdmitted(inspection) ||
                 inspection.DurationSeconds is null ||
                 inspection.DurationSeconds.Value is < 0.2m or > 3600m ||
                 inspection.CodedWidth is null ||
@@ -105,7 +105,7 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 inspection.CodedHeight is null ||
                 inspection.CodedHeight.Value is < 1 or > VideoFaceNativeFrameProfile.MaximumEdge)
                 throw new InvalidOperationException(
-                    "Native face processing requires inspected bounded Rec.709 source geometry.");
+                    "Native face processing requires inspected bounded SDR or HLG source geometry.");
 
             long durationMs = DurationMilliseconds(inspection.DurationSeconds.Value);
             if (VideoFaceEvidenceLeaseIdentity.FrameTimestamps(durationMs).Count !=
@@ -147,7 +147,8 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 detector, new OpenCvFaceAligner(), embedder);
             VideoFaceFrameRun run = await AnalyzeFramesAsync(
                 options.FfmpegPath, options.FfmpegSha256, root, staged.FilePath,
-                durationMs, analyzer, RequirePermit, FrameTimeout, work.Token);
+                durationMs, analyzer, RequirePermit, FrameTimeout, work.Token,
+                toneMapHlg: VideoColourSignal.IsHlg(inspection.ColorTransfer));
 
             await RequirePermit(work.Token);
             // Even a complete, all-empty sampling pass must produce a
@@ -199,13 +200,14 @@ public sealed class VideoFaceNativeEvidenceProducer(
     /// frame fails. Each frame's temporary JPEG lives in a supervisor
     /// workspace that is deleted when FFmpeg exits, also on failure.
     /// Cancellation of <paramref name="token"/> still aborts the run.
+    /// HLG frames are tone-mapped to SDR before detection (#1037).
     /// </summary>
     public static async Task<VideoFaceFrameRun> AnalyzeFramesAsync(
         string ffmpegPath, string ffmpegSha256, string scratchRoot,
         string stagedFile, long durationMs,
         VideoFaceNativeFrameAnalyzer analyzer,
         Func<CancellationToken, Task> beforeEachFrame,
-        TimeSpan frameTimeout, CancellationToken token)
+        TimeSpan frameTimeout, CancellationToken token, bool toneMapHlg = false)
     {
         ArgumentNullException.ThrowIfNull(analyzer);
         ArgumentNullException.ThrowIfNull(beforeEachFrame);
@@ -228,7 +230,7 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 VideoToolExecutionResult result = await supervisor.RunAsync(
                     ffmpegPath, ffmpegSha256, scratchRoot,
                     workspace => VideoFaceNativeFrameProfile.BuildArguments(
-                        stagedFile, workspace, sample, durationMs),
+                        stagedFile, workspace, sample, durationMs, toneMapHlg),
                     FrameBudget,
                     afterSuccessfulExit: async (workspace, ct) =>
                         frame = await VideoFaceNativeFrameProfile.ReadValidatedFrameAsync(

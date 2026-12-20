@@ -95,7 +95,7 @@ public sealed class PostgresVideoFaceNativeCropRepository(PostgresCatalogueDatab
             // coordinates or an unleased batch as the source of authority.
             await using NpgsqlCommand current = connection.CreateCommand();
             current.Transaction = transaction;
-            current.CommandText = """
+            current.CommandText = $$"""
                 SELECT source.id, source.root_locator, asset.source_key,
                        r.content_sha256, r.size_bytes, f.frame_ordinal,
                        f.timestamp_ms, f.frame_width, f.frame_height,
@@ -131,7 +131,7 @@ public sealed class PostgresVideoFaceNativeCropRepository(PostgresCatalogueDatab
                   AND source.kind='local-folder' AND asset.deleted_at_utc IS NULL
                   AND r.size_bytes BETWEEN 1 AND 268435456
                   AND metadata.inspection_status='supported'
-                  AND metadata.color_transfer='bt709'
+                  AND {{VideoColourSignal.AdmittedSql("metadata")}}
                   AND metadata.duration_seconds BETWEEN 0.2 AND 3600
                   AND metadata.coded_width BETWEEN 1 AND 3840
                   AND metadata.coded_height BETWEEN 1 AND 3840
