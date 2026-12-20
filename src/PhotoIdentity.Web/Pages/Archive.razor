@@ -152,6 +152,33 @@ else
                 <div><span>Recovery needed</span><strong>@Videos.ExpiredLeases</strong></div>
             </div>
 
+            @if (Videos.Enrichment.Failures.Count > 0)
+            {
+                <h3>Failed enrichment steps</h3>
+                <div class="archive-table-wrap">
+                    <table class="archive-table archive-video-table">
+                        <thead>
+                            <tr><th>Relative path</th><th>Step</th><th>Failure</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (VideoEnrichmentFailureResponse failure in Videos.Enrichment.Failures)
+                            {
+                                <tr>
+                                    <td><a href="@($"/videos/{failure.RevisionId}")"><code>@failure.RelativePath</code></a></td>
+                                    <td>@failure.Step</td>
+                                    <td><code>@failure.FailureCode</code> · attempt @failure.AttemptCount of 3 · @failure.FailedAtUtc.ToLocalTime().ToString("g")</td>
+                                    <td><button class="button secondary" disabled="@Busy" @onclick="() => RetryEnrichmentAsync(failure.RevisionId, failure.Step)">Retry @failure.Step</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Videos.Enrichment.Failed > Videos.Enrichment.Failures.Count)
+                {
+                    <p class="field-help">Showing the newest @Videos.Enrichment.Failures.Count failed steps. Retry these to see older ones.</p>
+                }
+            }
+
             <h3>Recent videos</h3>
             @if (Videos.Recent.Count == 0)
             {
@@ -183,10 +210,6 @@ else
                                         @if (video.JobStatus is "failed" or "cancelled")
                                         {
                                             <button class="button secondary" disabled="@Busy" @onclick="() => RetryVideoAsync(video.JobId)">Retry</button>
-                                        }
-                                        @foreach (VideoProgressStepResponse failed in (video.Steps ?? []).Where(step => step.State == "failed" && step.Step is "poster" or "location"))
-                                        {
-                                            <button class="button secondary" disabled="@Busy" @onclick="() => RetryEnrichmentAsync(video.RevisionId, failed.Step)">Retry @failed.Step</button>
                                         }
                                     </td>
                                 </tr>

@@ -129,6 +129,8 @@ public static class VideoProcessingEndpoints
             processor.LastAttemptFailure));
     }
 
+    private const int EnrichmentFailuresShown = 50;
+
     private static readonly string[] ProgressSteps =
     [
         VideoProcessingSteps.Inspected, VideoProcessingSteps.Playable, VideoProcessingSteps.Faces,
@@ -147,8 +149,11 @@ public static class VideoProcessingEndpoints
         CancellationToken token)
     {
         var inspector = new PostgresVideoProcessingQueueInspector(database);
-        VideoEnrichmentCounts counts = await new PostgresVideoEnrichmentRepository(database)
-            .CountAsync(time.GetUtcNow(), VideoProcessingPaths.ToolsConfigured(configuration), places.IsConfigured, token);
+        var enrichment = new PostgresVideoEnrichmentRepository(database);
+        VideoEnrichmentCounts counts = await enrichment.CountAsync(
+            time.GetUtcNow(), VideoProcessingPaths.ToolsConfigured(configuration), places.IsConfigured, token);
+        IReadOnlyList<VideoEnrichmentFailure> failures =
+            await enrichment.ListFailuresAsync(EnrichmentFailuresShown, token);
         VideoEnrichmentSnapshot snapshot = lane.Current;
         VideoProcessingQueueOverview overview = await inspector.GetOverviewAsync(token);
         IReadOnlyList<VideoRecentActivityRow> recent = await inspector.ListRecentVideosAsync(11, token);
@@ -160,7 +165,10 @@ public static class VideoProcessingEndpoints
             overview.Cancelled, overview.ExpiredLeases,
             processor.LastResult, processor.LastActivityResult,
             new VideoEnrichmentProgressResponse(snapshot.State, snapshot.Reason,
-                snapshot.RelativePath, counts.Due, counts.Failed),
+                snapshot.RelativePath, counts.Due, counts.Failed,
+                failures.Select(failure => new VideoEnrichmentFailureResponse(
+                    failure.RevisionId.ToString(), failure.RelativePath, failure.Step,
+                    failure.FailureCode, failure.AttemptCount, failure.FailedAtUtc)).ToArray()),
             recent.Select(row => new VideoProgressRowResponse(
                 row.RevisionId.ToString(), row.RelativePath, row.JobId, row.Status,
                 row.ProgressPercent, row.FailureCode, row.LastActivityUtc,

@@ -9,6 +9,10 @@ public sealed record VideoEnrichmentCandidate(
 
 public sealed record VideoEnrichmentCounts(long Due, long Failed);
 
+public sealed record VideoEnrichmentFailure(
+    Guid RevisionId, string RelativePath, string Step, string FailureCode,
+    int AttemptCount, DateTimeOffset FailedAtUtc);
+
 /// <summary>
 /// #1033 background enrichment queue, derived from rows the catalogue already keeps.
 /// A candidate is a current, non-deleted, non-excluded video whose Analysis is done
@@ -122,6 +126,31 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
         await reader.ReadAsync(token);
         return new VideoEnrichmentCounts(reader.GetInt64(0), reader.GetInt64(1));
+    }
+
+    /// <summary>Recorded failures on eligible videos, newest first, so each can be retried.</summary>
+    public async Task<IReadOnlyList<VideoEnrichmentFailure>> ListFailuresAsync(
+        int limit, CancellationToken token = default)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT failure.asset_revision_id, eligible.source_key, failure.step,
+                   failure.failure_code, failure.attempt_count, failure.failed_at_utc
+            FROM video_enrichment_failures failure
+            JOIN (SELECT revision.id, asset.source_key {EligibleSql}) eligible
+              ON eligible.id = failure.asset_revision_id
+            ORDER BY failure.failed_at_utc DESC, failure.asset_revision_id, failure.step
+            LIMIT @limit;
+            """;
+        command.Parameters.AddWithValue("limit", limit);
+        List<VideoEnrichmentFailure> failures = [];
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token))
+            failures.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.GetInt32(4),
+                reader.GetFieldValue<DateTimeOffset>(5)));
+        return failures;
     }
 
     public async Task RecordFailureAsync(

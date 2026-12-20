@@ -40,9 +40,15 @@ public sealed record VideoProgressResponse(
     IReadOnlyList<VideoProgressRowResponse> Recent);
 
 /// <summary>Background enrichment lane (#1033): off | idle | working | waiting, a reason code,
-/// the relative path being enriched, and how many videos still have steps due or a failure.</summary>
+/// the relative path being enriched, how many videos still have steps due or a failure, and
+/// the recorded failures (newest first) so each can be retried from the Archive page.</summary>
 public sealed record VideoEnrichmentProgressResponse(
-    string State, string? Reason, string? RelativePath, long Due, long Failed);
+    string State, string? Reason, string? RelativePath, long Due, long Failed,
+    IReadOnlyList<VideoEnrichmentFailureResponse> Failures);
+
+public sealed record VideoEnrichmentFailureResponse(
+    string RevisionId, string RelativePath, string Step, string FailureCode,
+    int AttemptCount, DateTimeOffset FailedAtUtc);
 
 public sealed record VideoProgressRowResponse(
     string RevisionId, string RelativePath, Guid JobId, string JobStatus, int ProgressPercent,

@@ -36,6 +36,9 @@ public sealed class VideoEnrichmentHostedService(
     private static readonly TimeSpan NextVideoDelay = TimeSpan.FromSeconds(1);
 
     private readonly PostgresVideoEnrichmentRepository _queue = new(database);
+    // A blocked step pauses only itself, so the other step keeps going for every video.
+    private DateTimeOffset _postersBlockedUntil = DateTimeOffset.MinValue;
+    private DateTimeOffset _placesBlockedUntil = DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -74,31 +77,36 @@ public sealed class VideoEnrichmentHostedService(
             state.Set(new("waiting", "photos-first"));
             return IdleDelay;
         }
-        VideoEnrichmentCandidate? video = await _queue.FindNextAsync(
-            time.GetUtcNow(), VideoProcessingPaths.ToolsConfigured(configuration),
-            places.IsConfigured, token);
+        DateTimeOffset now = time.GetUtcNow();
+        bool posters = VideoProcessingPaths.ToolsConfigured(configuration) && now >= _postersBlockedUntil;
+        bool locations = places.IsConfigured && now >= _placesBlockedUntil;
+        VideoEnrichmentCandidate? video = await _queue.FindNextAsync(now, posters, locations, token);
         if (video is null)
         {
-            state.Set(new("idle"));
+            state.Set(Blocked(now) is { } blocked ? new("waiting", blocked) : new("idle"));
             return IdleDelay;
         }
 
         state.Set(new("working", RelativePath: video.RelativePath));
         TimeSpan delay = NextVideoDelay;
-        string? waiting = null;
         // Steps are independent: a failure in one is recorded and the next still runs.
+        // A step blocked by the machine or the provider pauses only that step.
         if (video.PosterDue && !await RunPosterAsync(video.RevisionId, token))
-            (delay, waiting) = (NotReadyDelay, "video-tools-not-ready");
+            _postersBlockedUntil = now + NotReadyDelay;
         if (video.LocationDue)
         {
             TimeSpan? pause = await RunLocationAsync(video.RevisionId, token);
-            if (pause is null)
-                (delay, waiting) = (Max(delay, ProviderDelay), "place-lookup-unavailable");
+            if (pause is null) _placesBlockedUntil = now + ProviderDelay;
             else delay = Max(delay, pause.Value);
         }
-        state.Set(waiting is null ? new("idle") : new("waiting", waiting));
+        state.Set(Blocked(now) is { } waiting ? new("waiting", waiting) : new("idle"));
         return delay;
     }
+
+    private string? Blocked(DateTimeOffset now) =>
+        now < _postersBlockedUntil ? "video-tools-not-ready"
+        : now < _placesBlockedUntil ? "place-lookup-unavailable"
+        : null;
 
     /// <returns>False when the tools or folders are not ready; nothing is recorded then.</returns>
     private async Task<bool> RunPosterAsync(AssetRevisionId revision, CancellationToken token)
@@ -120,7 +128,8 @@ public sealed class VideoEnrichmentHostedService(
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
         {
-            // Missing/unapproved tools or unsafe roots: an environment problem, not this video's.
+            // Missing/unapproved tools, unsafe roots or low scratch space: an environment
+            // problem, not this video's.
             logger.LogWarning("Video posters are not ready: tools or folders need attention.");
             return false;
         }

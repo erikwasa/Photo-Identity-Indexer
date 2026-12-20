@@ -84,7 +84,7 @@ public sealed class ArchivePageLayoutContractTests
         {
             "Pending", "Processing", "Completed", "Failed", "Cancelled", "Recovery needed",
             "DescribeResult(Videos.LastResult)", "DescribeEnrichment(Videos.Enrichment.State, Videos.Enrichment.Reason, Videos.Enrichment.RelativePath)",
-            "RetryEnrichmentAsync(video.RevisionId, failed.Step)",
+            "Failed enrichment steps", "RetryEnrichmentAsync(failure.RevisionId, failure.Step)",
             "Video processing is off — turn it on in <a href=\"settings\">Settings</a>",
             "<h3>Recent videos</h3>", "<th>Relative path</th>", "@video.RelativePath",
             "$\"/videos/{video.RevisionId}\"", "DescribeStep(step.Step, step.State, step.Reason)",

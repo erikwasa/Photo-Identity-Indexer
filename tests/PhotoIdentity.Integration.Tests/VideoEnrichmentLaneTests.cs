@@ -90,6 +90,29 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Poster_setup_problem_records_nothing_and_location_continues_for_other_videos()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid first = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        Guid second = await SeedVideoAsync(database, "b.mp4", proxy: null);
+        var geocoder = new FakeGeocoder(ReverseGeocodeStatus.Success);
+        // The configured tool's digest does not match: a machine problem, not a video's.
+        (VideoEnrichmentHostedService lane, VideoEnrichmentState state) =
+            Lane(database, geocoder, wrongToolDigest: true);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(2, geocoder.Calls);
+        Assert.Equal(("waiting", "video-tools-not-ready"), (state.Current.State, state.Current.Reason));
+        foreach (Guid revision in new[] { first, second })
+        {
+            Assert.Null(await FailureAsync(database, revision, "poster"));
+            Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
+        }
+    }
+
+    [Fact]
     public async Task Online_only_video_gets_a_poster_from_its_playable_copy_without_its_original()
     {
         if (!FfmpegAvailable()) return;
@@ -128,7 +151,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
 
     private (VideoEnrichmentHostedService, VideoEnrichmentState) Lane(
         PostgresCatalogueDatabase database, IReverseGeocoder geocoder,
-        bool enabled = true, bool tools = false)
+        bool enabled = true, bool tools = false, bool wrongToolDigest = false)
     {
         Dictionary<string, string?> settings = new()
         {
@@ -142,6 +165,17 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
             settings["PhotoIdentity:VideoProcessing:FfmpegSha256"] = Sha256(Ffmpeg!);
             settings["PhotoIdentity:VideoProcessing:FfprobePath"] = ffprobe;
             settings["PhotoIdentity:VideoProcessing:FfprobeSha256"] = Sha256(ffprobe);
+        }
+        if (wrongToolDigest)
+        {
+            string fake = Path.Combine(_work, "tools", "ffmpeg.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(fake)!);
+            File.WriteAllText(fake, "not a real tool");
+            foreach (string tool in new[] { "Ffmpeg", "Ffprobe" })
+            {
+                settings[$"PhotoIdentity:VideoProcessing:{tool}Path"] = fake;
+                settings[$"PhotoIdentity:VideoProcessing:{tool}Sha256"] = new string('0', 64);
+            }
         }
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var preferences = new VideoProcessingPreferencesStore(
@@ -218,7 +252,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
                     'synthetic', repeat('3', 64), 'synthetic', repeat('4', 64), 'synthetic', 0, @now);
             """;
         seed.Parameters.AddWithValue("source", source);
-        seed.Parameters.AddWithValue("root", MissingSourceRoot);
+        seed.Parameters.AddWithValue("root", Path.Combine(MissingSourceRoot, Path.GetFileNameWithoutExtension(key)));
         seed.Parameters.AddWithValue("asset", asset);
         seed.Parameters.AddWithValue("key", key);
         seed.Parameters.AddWithValue("revision", revision);

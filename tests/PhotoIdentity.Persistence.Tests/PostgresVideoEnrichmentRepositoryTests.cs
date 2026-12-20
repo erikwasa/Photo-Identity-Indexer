@@ -41,6 +41,14 @@ public sealed class PostgresVideoEnrichmentRepositoryTests
         await queue.RecordFailureAsync(AssetRevisionId.From(revisions[Ready]), "location", "no-result", Now);
         Assert.Null(await queue.FindNextAsync(Now, true, true));
         Assert.Equal(new VideoEnrichmentCounts(0, 1), await queue.CountAsync(Now, true, true));
+
+        // Every failure on an eligible video is listed for Retry; a superseded one is not.
+        await queue.RecordFailureAsync(AssetRevisionId.From(revisions[Stale]), "poster", "timeout", Now.AddMinutes(5));
+        IReadOnlyList<VideoEnrichmentFailure> failures = await queue.ListFailuresAsync(10);
+        Assert.Equal(["location", "poster"], failures.Select(failure => failure.Step));
+        Assert.All(failures, failure => Assert.Equal(revisions[Ready], failure.RevisionId));
+        Assert.Equal(("synthetic/0.mp4", "no-result", 1), (failures[0].RelativePath, failures[0].FailureCode, failures[0].AttemptCount));
+        Assert.Single(await queue.ListFailuresAsync(1));
     }
 
     [Fact]

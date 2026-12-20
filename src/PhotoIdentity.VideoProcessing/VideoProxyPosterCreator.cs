@@ -108,9 +108,18 @@ public static class VideoProxyPosterCreator
         // A retained MP4 may be 256 MiB. Reserve space for a full staged
         // proxy copy + bounded JPEG plus the shared 512 MiB spare headroom.
         // Saving the switch alone performs no capacity/media checks.
-        VideoScratchCapacityGuard.EnsureCapacity(
-            derivative,
-            PostgresVideoPlaybackRepository.MaximumPlaybackBytes + MaximumJpegBytes);
+        // Low or unusable scratch space is the machine's problem, not this video's:
+        // report it like other environment problems (InvalidOperationException).
+        try
+        {
+            VideoScratchCapacityGuard.EnsureCapacity(
+                derivative,
+                PostgresVideoPlaybackRepository.MaximumPlaybackBytes + MaximumJpegBytes);
+        }
+        catch (IOException)
+        {
+            throw new InvalidOperationException("Poster scratch space is unavailable or too low.");
+        }
         var probe = new VideoPilotMediaTools(
             ffprobe, TimeSpan.FromSeconds(60));
         return await ProcessOneAsync(
