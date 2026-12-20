@@ -82,13 +82,15 @@ public sealed partial class VideoArchiveProcessingService
         return result.Published ? "video-faces-published" : "video-faces-" + result.ReasonCode;
     }
 
+    internal static string PrepareFaceScratch() => PrepareOwnedScratch(FaceScratchName);
+
     /// <summary>
-    /// The face scratch is our own marked folder directly below OS temp.
+    /// A frame scratch is our own marked folder directly below OS temp.
     /// Leftovers from an interrupted run are removed before each attempt.
     /// </summary>
-    internal static string PrepareFaceScratch()
+    internal static string PrepareOwnedScratch(string name)
     {
-        string root = Path.Combine(Path.GetTempPath(), FaceScratchName);
+        string root = Path.Combine(Path.GetTempPath(), name);
         string marker = Path.Combine(root, VideoFrameEvidenceScratchGuard.MarkerName);
         if (!Directory.Exists(root))
         {

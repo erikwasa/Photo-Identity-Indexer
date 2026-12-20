@@ -15,8 +15,9 @@ public sealed class VideoEnrichmentState
 }
 
 /// <summary>
-/// #1033 background video enrichment: one analysed video at a time gets its poster (from the
-/// SHA-verified playable copy) and its Place (from GPS already in the catalogue). It runs
+/// #1033 background video enrichment: one analysed video at a time gets its poster and its
+/// caption stills/captions (from the SHA-verified playable copy) and its Place (from GPS
+/// already in the catalogue). It runs
 /// with the app, independent of Advance archive, and yields while photo analysis runs.
 /// It never resolves, opens or hydrates an original; online-only originals are enriched too.
 /// </summary>
@@ -24,6 +25,7 @@ public sealed class VideoEnrichmentHostedService(
     PostgresCatalogueDatabase database,
     VideoProcessingPreferencesStore preferences,
     VideoPlaceResolver places,
+    VideoCaptionStep captions,
     IConfiguration configuration,
     VideoEnrichmentState state,
     TimeProvider time,
@@ -36,9 +38,10 @@ public sealed class VideoEnrichmentHostedService(
     private static readonly TimeSpan NextVideoDelay = TimeSpan.FromSeconds(1);
 
     private readonly PostgresVideoEnrichmentRepository _queue = new(database);
-    // A blocked step pauses only itself, so the other step keeps going for every video.
+    // A blocked step pauses only itself, so the other steps keep going for every video.
     private DateTimeOffset _postersBlockedUntil = DateTimeOffset.MinValue;
     private DateTimeOffset _placesBlockedUntil = DateTimeOffset.MinValue;
+    private DateTimeOffset _captionsBlockedUntil = DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -80,7 +83,9 @@ public sealed class VideoEnrichmentHostedService(
         DateTimeOffset now = time.GetUtcNow();
         bool posters = VideoProcessingPaths.ToolsConfigured(configuration) && now >= _postersBlockedUntil;
         bool locations = places.IsConfigured && now >= _placesBlockedUntil;
-        VideoEnrichmentCandidate? video = await _queue.FindNextAsync(now, posters, locations, token);
+        bool captioning = captions.IsConfigured && now >= _captionsBlockedUntil;
+        VideoEnrichmentCandidate? video =
+            await _queue.FindNextAsync(now, posters, locations, captioning, token);
         if (video is null)
         {
             state.Set(Blocked(now) is { } blocked ? new("waiting", blocked) : new("idle"));
@@ -99,6 +104,8 @@ public sealed class VideoEnrichmentHostedService(
             if (pause is null) _placesBlockedUntil = now + ProviderDelay;
             else delay = Max(delay, pause.Value);
         }
+        if (video.CaptionsDue && !await RunCaptionsAsync(video, token))
+            _captionsBlockedUntil = now + NotReadyDelay;
         state.Set(Blocked(now) is { } waiting ? new("waiting", waiting) : new("idle"));
         return delay;
     }
@@ -106,6 +113,7 @@ public sealed class VideoEnrichmentHostedService(
     private string? Blocked(DateTimeOffset now) =>
         now < _postersBlockedUntil ? "video-tools-not-ready"
         : now < _placesBlockedUntil ? "place-lookup-unavailable"
+        : now < _captionsBlockedUntil ? "captions-not-ready"
         : null;
 
     /// <returns>False when the tools or folders are not ready; nothing is recorded then.</returns>
@@ -147,6 +155,29 @@ public sealed class VideoEnrichmentHostedService(
         }
         await RecordAsync(revision, PostgresVideoEnrichmentRepository.PosterStep, code, token);
         return true;
+    }
+
+    /// <returns>False when video processing is off or busy, or the models are not ready.
+    /// A failed attempt is recorded on the FrameEvidence job, which has its own Retry.</returns>
+    private async Task<bool> RunCaptionsAsync(VideoEnrichmentCandidate video, CancellationToken token)
+    {
+        try
+        {
+            VideoCaptionOutcome outcome = await captions.RunAsync(video, token);
+            if (outcome == VideoCaptionOutcome.Failed)
+                logger.LogWarning("Video captions failed; see the video's caption job.");
+            return outcome != VideoCaptionOutcome.NotReady;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // Before a job is claimed: folders, configuration or the catalogue changed.
+            logger.LogWarning("Video captions are not ready ({Type}).", exception.GetType().Name);
+            return false;
+        }
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;

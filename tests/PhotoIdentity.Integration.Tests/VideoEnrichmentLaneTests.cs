@@ -8,6 +8,8 @@ using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Testing.Postgres;
+using PhotoIdentity.Video;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -149,9 +151,74 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         Assert.Empty(Directory.EnumerateFiles(Posters, "*", SearchOption.AllDirectories));
     }
 
+    [Fact]
+    public async Task Captions_are_published_from_the_playable_copy_without_the_original()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var producer = new SyntheticFrames(SyntheticFrames.Mode.Complete);
+        (VideoEnrichmentHostedService lane, _) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), wrongToolDigest: true, captions: producer);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(1, producer.Calls); // done: not run again
+        Assert.Equal(await ProxyJobAsync(database, revision), producer.Options!.SelectedProxyJobId);
+        Assert.True(producer.Options.OllamaBaseUri!.IsLoopback);
+        Assert.Equal(1L, await CountAsync(database, "video_frame_evidence_batches", revision));
+        Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
+        Assert.False(Directory.Exists(MissingSourceRoot)); // never resolved, created or hydrated
+    }
+
+    [Theory]
+    [InlineData(SyntheticFrames.Mode.Timeout, "queued")]
+    [InlineData(SyntheticFrames.Mode.Partial, "failed")]
+    public async Task Caption_timeout_or_partial_output_publishes_nothing_and_location_continues(
+        SyntheticFrames.Mode mode, string jobStatus)
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var producer = new SyntheticFrames(mode);
+        (VideoEnrichmentHostedService lane, VideoEnrichmentState state) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), wrongToolDigest: true, captions: producer);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(1, producer.Calls);
+        Assert.Equal(0L, await CountAsync(database, "video_frame_evidence_batches", revision));
+        Assert.Equal(jobStatus, await FrameJobStatusAsync(database, revision));
+        Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
+        Assert.NotEqual("captions-not-ready", state.Current.Reason);
+        // A retryable attempt waits for its retry time; a failed one waits for Retry.
+        await lane.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(1, producer.Calls);
+    }
+
+    [Fact]
+    public async Task Captions_wait_while_video_processing_is_off_and_other_steps_go_on()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        await SetVideoProcessingAsync(database, enabled: false);
+        var producer = new SyntheticFrames(SyntheticFrames.Mode.Complete);
+        (VideoEnrichmentHostedService lane, VideoEnrichmentState state) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), wrongToolDigest: true, captions: producer);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(0, producer.Calls);
+        Assert.Null(await FrameJobStatusAsync(database, revision));
+        Assert.Equal("waiting", state.Current.State);
+        Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
+    }
+
     private (VideoEnrichmentHostedService, VideoEnrichmentState) Lane(
         PostgresCatalogueDatabase database, IReverseGeocoder geocoder,
-        bool enabled = true, bool tools = false, bool wrongToolDigest = false)
+        bool enabled = true, bool tools = false, bool wrongToolDigest = false,
+        SyntheticFrames? captions = null)
     {
         Dictionary<string, string?> settings = new()
         {
@@ -185,10 +252,21 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
             new PostgresVideoDetailsRepository(database, TimeProvider.System), geocoder,
             new PostgresPhotoPlaceEnrichmentStateRepository(database, TimeProvider.System),
             new GeoNamesReverseGeocodingConfiguration("synthetic-user", null, null, 0));
+        // Without a synthetic producer the caption models are not configured.
+        string clipDirectory = Path.Combine(_work, "clip");
+        Directory.CreateDirectory(clipDirectory);
+        foreach (string file in new[] { "model.onnx", "vocab.json", "merges.txt" })
+            File.WriteAllText(Path.Combine(clipDirectory, file), "synthetic");
+        var captionStep = new VideoCaptionStep(database, configuration,
+            new PhotoSemanticSearchConfiguration(clipDirectory,
+                captions is null ? null : new string('a', 64)),
+            new PhotoCaptionGenerationConfiguration(new Uri("http://127.0.0.1:11434/"),
+                "qwen2.5vl:3b", 1024, 600, new string('b', 64)),
+            captions is null ? null : captions.Create);
         var state = new VideoEnrichmentState();
         var time = new FixedTime(Now);
-        return (new VideoEnrichmentHostedService(database, preferences, places, configuration,
-            state, time, NullLogger<VideoEnrichmentHostedService>.Instance), state);
+        return (new VideoEnrichmentHostedService(database, preferences, places, captionStep,
+            configuration, state, time, NullLogger<VideoEnrichmentHostedService>.Instance), state);
     }
 
     private async Task<PostgresCatalogueDatabase> DatabaseAsync()
@@ -231,9 +309,9 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
                 observed_at_utc, media_type, media_kind)
             VALUES (@revision, @asset, repeat('a', 64), 100, @now, 'video/mp4', 'video');
             INSERT INTO video_revision_metadata(asset_revision_id, inspection_status,
-                color_transfer, pixel_format, gps_latitude, gps_longitude,
+                color_transfer, pixel_format, gps_latitude, gps_longitude, duration_seconds,
                 inspected_at_utc, tool_sha256, inspection_profile_id)
-            VALUES (@revision, 'supported', 'bt709', 'yuv420p', 59.3, 18.1, @now, repeat('e', 64), 'synthetic');
+            VALUES (@revision, 'supported', 'bt709', 'yuv420p', 59.3, 18.1, 2, @now, repeat('e', 64), 'synthetic');
             INSERT INTO archive_asset_availability(asset_id, availability, checked_at_utc)
             VALUES (@asset, 'online-only', @now);
             INSERT INTO video_processing_jobs(id, asset_revision_id, idempotency_key,
@@ -299,6 +377,36 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         return (long)(await count.ExecuteScalarAsync())!;
     }
 
+    private static async Task SetVideoProcessingAsync(PostgresCatalogueDatabase database, bool enabled)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand update = connection.CreateCommand();
+        update.CommandText = "UPDATE video_processing_control SET enabled = @enabled, paused = false WHERE singleton_id = 1;";
+        update.Parameters.AddWithValue("enabled", enabled);
+        await update.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<Guid> ProxyJobAsync(PostgresCatalogueDatabase database, Guid revision)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = "SELECT job_id FROM video_published_derivatives WHERE asset_revision_id = @revision;";
+        query.Parameters.AddWithValue("revision", revision);
+        return (Guid)(await query.ExecuteScalarAsync())!;
+    }
+
+    private static async Task<string?> FrameJobStatusAsync(PostgresCatalogueDatabase database, Guid revision)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = """
+            SELECT status FROM video_processing_jobs
+            WHERE asset_revision_id = @revision AND derivative_kind = 'FrameEvidence';
+            """;
+        query.Parameters.AddWithValue("revision", revision);
+        return await query.ExecuteScalarAsync() as string;
+    }
+
     private static async Task<string?> FailureAsync(PostgresCatalogueDatabase database, Guid revision, string step)
     {
         await using NpgsqlConnection connection = await database.OpenConnectionAsync();
@@ -336,6 +444,44 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
                 ? new ReverseGeocodeResponse(Status,
                     new ReverseGeocodePlace(PhotoPlacePath.Parse("Sweden/Stockholm"), "1", "SE"))
                 : new ReverseGeocodeResponse(Status, ErrorCode: "synthetic"));
+        }
+    }
+
+    /// <summary>Stands in for FFmpeg, CLIP and Ollama: in-memory captions for the leased plan.</summary>
+    public sealed class SyntheticFrames(SyntheticFrames.Mode mode) : IVideoFrameEvidenceProducer
+    {
+        public enum Mode { Complete, Partial, Timeout }
+
+        public int Calls { get; private set; }
+        public VideoRegisteredProxyFrameProducerOptions? Options { get; private set; }
+
+        public IVideoFrameEvidenceProducer Create(VideoRegisteredProxyFrameProducerOptions options)
+        {
+            Options = options;
+            return this;
+        }
+
+        public Task<VideoFrameEvidenceProduction> ProduceAsync(
+            VideoProcessingJobLease lease, CancellationToken token)
+        {
+            Calls++;
+            if (mode == Mode.Timeout) throw new TimeoutException("synthetic");
+            VideoFrameSamplingPlan plan = VideoFrameSceneSamplingIdentity.BuildPlan(
+                2m, lease.RequestedFrames, lease.PolicyVersion);
+            var provenance = new VideoFrameEvidenceProvenance(
+                lease.RevisionId, plan.PolicyVersion, VideoFrameExtractionProfile.Version,
+                "openai/clip-vit-base-patch32", new string('a', 64), "clip-image-preprocessing-v1")
+            {
+                CaptionModelId = "qwen2.5vl:3b",
+                CaptionModelSha256 = new string('b', 64),
+                CaptionPromptVersion = "ollama-caption-v1",
+            };
+            VideoFrameEvidenceItem[] items = plan.Samples
+                .Take(mode == Mode.Partial ? plan.Samples.Count - 1 : plan.Samples.Count)
+                .Select((frame, i) => new VideoFrameEvidenceItem(frame.TimestampMilliseconds,
+                    frame.SceneIndex, "Synthetic frame " + i + ".", [0.1f, 0.4f, -0.6f]))
+                .ToArray();
+            return Task.FromResult(new VideoFrameEvidenceProduction(plan, new(provenance, items)));
         }
     }
 

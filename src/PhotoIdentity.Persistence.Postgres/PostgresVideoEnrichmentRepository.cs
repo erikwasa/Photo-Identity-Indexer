@@ -5,7 +5,8 @@ using PhotoIdentity.Video;
 namespace PhotoIdentity.Persistence.Postgres;
 
 public sealed record VideoEnrichmentCandidate(
-    AssetRevisionId RevisionId, string RelativePath, bool PosterDue, bool LocationDue);
+    AssetRevisionId RevisionId, string RelativePath, bool PosterDue, bool LocationDue,
+    bool CaptionsDue = false, long SizeBytes = 0, decimal DurationSeconds = 0);
 
 public sealed record VideoEnrichmentCounts(long Due, long Failed);
 
@@ -48,6 +49,32 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
                    WHERE place.asset_revision_id = revision.id)
         """;
 
+    // Caption stills fit only the frame-evidence limits (original size is the job's
+    // identity, never read). Outside them there is nothing to do.
+    private static readonly string CaptionsDoneSql = $$"""
+        EXISTS (SELECT 1 FROM video_frame_evidence_batches frames
+                WHERE frames.asset_revision_id = revision.id)
+        OR m.duration_seconds IS NULL OR m.duration_seconds NOT BETWEEN 0.2 AND 3600
+        OR revision.size_bytes NOT BETWEEN 1 AND {{MaximumCaptionSourceBytes}}
+        OR NOT EXISTS (SELECT 1 FROM video_published_derivatives proxy
+                       WHERE proxy.asset_revision_id = revision.id
+                         AND proxy.encoded_bytes BETWEEN 100 AND {{PostgresVideoFrameProxyPilotSource.MaximumPilotProxyBytes}})
+        """;
+
+    // Captions keep the FrameEvidence job's own attempts and Retry: a job that is
+    // running, waiting for its retry time, failed or cancelled means "not now".
+    private static readonly string CaptionsDueSql = $"""
+        (NOT ({CaptionsDoneSql}) AND NOT EXISTS (
+            SELECT 1 FROM video_processing_jobs job
+            WHERE job.asset_revision_id = revision.id AND job.derivative_kind = 'FrameEvidence'
+              AND NOT (job.status = 'queued' AND job.attempt_count < 3
+                       AND job.cancellation_requested_at_utc IS NULL
+                       AND job.available_at_utc <= now())))
+        """;
+
+    /// <summary>The video job budget's hard ceiling on the recorded original size.</summary>
+    public const long MaximumCaptionSourceBytes = 1024L * 1024 * 1024;
+
     private static readonly string EligibleSql = $$"""
         FROM asset_revisions revision
         JOIN assets asset ON asset.id = revision.asset_id
@@ -84,37 +111,47 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
 
     /// <param name="poster">False while the poster tools are not configured.</param>
     /// <param name="location">False while place lookup (GeoNames) is not configured.</param>
+    /// <param name="captions">False while the caption models are not configured.</param>
     public async Task<VideoEnrichmentCandidate?> FindNextAsync(
-        DateTimeOffset now, bool poster, bool location, CancellationToken token = default)
+        DateTimeOffset now, bool poster, bool location, bool captions = false,
+        CancellationToken token = default)
     {
-        if (!poster && !location) return null;
+        if (!poster && !location && !captions) return null;
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT revision.id, asset.source_key,
-                   {PosterDueSql} AS poster_due, {LocationDueSql} AS location_due
+                   {PosterDueSql} AS poster_due, {LocationDueSql} AS location_due,
+                   {CaptionsDueSql} AS captions_due, revision.size_bytes,
+                   COALESCE(m.duration_seconds, 0)
             {EligibleSql}
-              AND ((@poster AND {PosterDueSql}) OR (@location AND {LocationDueSql}))
+              AND ({AnyDueSql})
             ORDER BY asset.created_at_utc, revision.id
             LIMIT 1;
             """;
         AddTime(command, now);
         command.Parameters.AddWithValue("poster", poster);
         command.Parameters.AddWithValue("location", location);
+        command.Parameters.AddWithValue("captions", captions);
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
         return new VideoEnrichmentCandidate(
             AssetRevisionId.From(reader.GetGuid(0)), reader.GetString(1),
-            poster && reader.GetBoolean(2), location && reader.GetBoolean(3));
+            poster && reader.GetBoolean(2), location && reader.GetBoolean(3),
+            captions && reader.GetBoolean(4), reader.GetInt64(5), reader.GetDecimal(6));
     }
 
+    private static readonly string AnyDueSql =
+        $"(@poster AND {PosterDueSql}) OR (@location AND {LocationDueSql}) OR (@captions AND {CaptionsDueSql})";
+
     public async Task<VideoEnrichmentCounts> CountAsync(
-        DateTimeOffset now, bool poster, bool location, CancellationToken token = default)
+        DateTimeOffset now, bool poster, bool location, bool captions = false,
+        CancellationToken token = default)
     {
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT count(*) FILTER (WHERE (@poster AND {PosterDueSql}) OR (@location AND {LocationDueSql})),
+            SELECT count(*) FILTER (WHERE {AnyDueSql}),
                    count(*) FILTER (WHERE EXISTS (
                        SELECT 1 FROM video_enrichment_failures failure
                        WHERE failure.asset_revision_id = revision.id))
@@ -123,6 +160,7 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
         AddTime(command, now);
         command.Parameters.AddWithValue("poster", poster);
         command.Parameters.AddWithValue("location", location);
+        command.Parameters.AddWithValue("captions", captions);
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
         await reader.ReadAsync(token);
         return new VideoEnrichmentCounts(reader.GetInt64(0), reader.GetInt64(1));

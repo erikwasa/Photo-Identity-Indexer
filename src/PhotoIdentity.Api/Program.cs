@@ -210,6 +210,7 @@ public partial class Program
         builder.Services.AddSingleton<PhotoPlaceEnrichmentService>();
         builder.Services.AddHostedService<PhotoPlaceEnrichmentHostedService>();
         builder.Services.AddSingleton<VideoPlaceResolver>();
+        builder.Services.AddSingleton<VideoCaptionStep>();
         builder.Services.AddSingleton<VideoEnrichmentState>();
         builder.Services.AddHostedService<VideoEnrichmentHostedService>();
         builder.Services.AddHostedService<ArchiveAdvancementHostedService>();
