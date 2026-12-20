@@ -278,6 +278,7 @@ public static class VideoAttemptFailureDiagnostics
         "source-stream-layout-unsupported", "source-ancillary-stream-unapproved",
         "source-video-codec-mismatch", "source-pixel-format-unproven",
         "source-full-range-unproven", "source-bt709-signalling-unproven",
+        "source-hlg-signalling-unproven",
         "source-geometry-mismatch", "source-rotation-unproven",
         "source-audio-layout-mismatch", "source-probe-execution-incomplete",
         "execution-safety-rejected", "cancelled", "unexpected-failure"

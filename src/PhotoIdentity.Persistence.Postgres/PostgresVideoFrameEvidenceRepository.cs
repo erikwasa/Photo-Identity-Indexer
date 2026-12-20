@@ -98,7 +98,7 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
         await using (NpgsqlCommand complete = connection.CreateCommand())
         {
             complete.Transaction = transaction;
-            complete.CommandText = """
+            complete.CommandText = $$"""
                 UPDATE video_processing_jobs job
                 SET status='succeeded', progress_percent=100,
                     completed_at_utc=now(), updated_at_utc=now(),
@@ -127,7 +127,7 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
                       AND asset.deleted_at_utc IS NULL
                       AND source.kind='local-folder'
                       AND metadata.inspection_status='supported'
-                      AND metadata.color_transfer='bt709'
+                      AND {{VideoColourSignal.AdmittedSql("metadata")}}
                       AND revision.id=(
                         SELECT latest.id FROM asset_revisions latest
                         WHERE latest.asset_id=asset.id AND latest.media_kind='video'
@@ -223,7 +223,7 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
             System.Data.IsolationLevel.RepeatableRead, token);
         await using NpgsqlCommand command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
+        command.CommandText = $$"""
             SELECT b.asset_revision_id, b.sampling_policy_version,
                 b.extraction_profile_version, b.clip_model_id,
                 b.clip_model_sha256, b.clip_preprocessing_version,
@@ -242,7 +242,7 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
               AND revision.media_kind='video' AND asset.media_kind='video'
               AND asset.deleted_at_utc IS NULL
               AND metadata.inspection_status='supported'
-              AND metadata.color_transfer='bt709'
+              AND {{VideoColourSignal.AdmittedSql("metadata")}}
               AND revision.id=(
                   SELECT latest.id FROM asset_revisions latest
                   WHERE latest.asset_id=asset.id AND latest.media_kind='video'

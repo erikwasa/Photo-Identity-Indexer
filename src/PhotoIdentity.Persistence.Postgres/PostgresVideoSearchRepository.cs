@@ -28,7 +28,7 @@ public sealed class PostgresVideoSearchRepository(PostgresCatalogueDatabase data
 
         await using NpgsqlCommand command = connection.CreateCommand();
         command.Transaction = tx;
-        command.CommandText = """
+        command.CommandText = $$"""
             WITH latest_batches AS (
                 SELECT DISTINCT ON (batch.asset_revision_id)
                     batch.job_id, batch.asset_revision_id, batch.frame_count,
@@ -51,7 +51,7 @@ public sealed class PostgresVideoSearchRepository(PostgresCatalogueDatabase data
                   AND asset.deleted_at_utc IS NULL
                   AND source.kind = 'local-folder'
                   AND metadata.inspection_status = 'supported'
-                  AND metadata.color_transfer = 'bt709'
+                  AND {{VideoColourSignal.AdmittedSql("metadata")}}
                   AND batch.frame_count BETWEEN 1 AND 24
                   AND batch.embedding_dimensions BETWEEN 1 AND 2048
                   AND revision.id = (

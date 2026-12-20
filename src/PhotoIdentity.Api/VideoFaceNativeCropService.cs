@@ -150,7 +150,7 @@ public sealed class VideoFaceNativeCropService(
                         workspace => VideoFaceNativeFrameProfile.BuildArguments(
                             staged.FilePath, workspace,
                             new VideoFrameSample(entry.TimestampMs, null),
-                            entry.DurationMilliseconds),
+                            entry.DurationMilliseconds, entry.ToneMapHlg),
                         FrameBudget, InspectAsync,
                         TimeSpan.FromMilliseconds(250), cancellationToken: token,
                         onValidatedSuccessfulExit: async (workspace, ct) =>

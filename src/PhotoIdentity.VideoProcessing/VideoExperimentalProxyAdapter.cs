@@ -46,6 +46,7 @@ public sealed class VideoExperimentalProxyAdapter(
         if (!VideoProxyEncodingProfiles.IsEligible(selected, evidence))
             return new(false, false);
         bool fullRange = VideoProxyEncodingProfiles.IsRec709FullRange(selected.Key);
+        bool hlg = VideoProxyEncodingProfiles.IsHlg(selected.Key);
 
         // This pilot permits only the exact declared FFmpeg executable hash
         // embedded in the DB lease. The separate FFprobe executable is also
@@ -68,12 +69,12 @@ public sealed class VideoExperimentalProxyAdapter(
                     throw new InvalidDataException(
                         "Full-range proxy duration, audio or orientation does not match the registered source.");
             }, publicationQuota,
-            validateStagedInput: fullRange
-                ? ValidateFullRangeStagedSourceAsync
+            validateStagedInput: fullRange || hlg
+                ? ValidateStagedSourceAsync
                 : null);
         return await worker.ProcessAsync(lease, token);
 
-        async Task ValidateFullRangeStagedSourceAsync(
+        async Task ValidateStagedSourceAsync(
             string stagedFile,
             Func<CancellationToken, Task<VideoExecutionPermit>> inspect,
             CancellationToken ct)
@@ -113,8 +114,11 @@ public sealed class VideoExperimentalProxyAdapter(
                             throw new VideoFullRangeInputRejectionException(
                                 "source-probe-data-invalid");
                         byte[] bytes = await File.ReadAllBytesAsync(json, checkToken);
-                        VideoRec709FullRangeEvaluationProfile.ValidateInputProbeJson(
-                            bytes, evidence, lease.SourceBytes);
+                        if (hlg)
+                            VideoHlgProxyProfile.ValidateInputProbeJson(bytes, evidence);
+                        else
+                            VideoRec709FullRangeEvaluationProfile.ValidateInputProbeJson(
+                                bytes, evidence, lease.SourceBytes);
                         proven = true;
                     });
             if (!result.Started || !result.Completed ||

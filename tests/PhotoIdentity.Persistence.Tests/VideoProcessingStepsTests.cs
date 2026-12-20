@@ -13,10 +13,11 @@ public sealed class VideoProcessingStepsTests
         string? availability = "local", DateTimeOffset? playable = null, string? playableFailure = null,
         DateTimeOffset? poster = null, DateTimeOffset? faces = null, int? faceCount = null,
         string? facesFailure = null, DateTimeOffset? captions = null, string? captionsFailure = null,
-        bool gps = true, DateTimeOffset? place = null, string? placeSource = null) =>
+        bool gps = true, DateTimeOffset? place = null, string? placeSource = null,
+        string? pixels = "yuv420p10le") =>
         new(Guid.NewGuid(), T.AddDays(-1), status, reason, status is null ? null : T.AddHours(-1),
             color, availability, playable, playableFailure, poster, faces, faceCount, facesFailure,
-            captions, captionsFailure, gps, place, placeSource);
+            captions, captionsFailure, gps, place, placeSource, pixels);
 
     private static VideoProcessingStep Step(VideoProcessingFacts facts, string step) =>
         Assert.Single(VideoProcessingSteps.Build(facts), s => s.Step == step);
@@ -85,6 +86,22 @@ public sealed class VideoProcessingStepsTests
             Facts(status ?? "supported", color: color, availability: availability), step);
         Assert.Equal(("skipped", reason), (result.State, result.Reason));
     }
+
+    [Theory]
+    [InlineData("arib-std-b67", "yuv420p10le")]
+    [InlineData(null, "yuv420p")]
+    [InlineData("unknown", "yuvj420p")]
+    public void Hlg_and_unmarked_8_bit_videos_are_not_skipped(string? color, string pixels)
+    {
+        foreach (string step in new[] { "playable", "poster", "faces", "captions" })
+            Assert.Equal("not-done", Step(Facts(color: color, pixels: pixels), step).State);
+    }
+
+    [Fact]
+    public void Full_range_hlg_has_no_recipe_and_is_skipped_as_not_sdr() =>
+        Assert.Equal(("skipped", "not-sdr"),
+            (Step(Facts(color: "arib-std-b67", pixels: "yuvj420p"), "playable").State,
+             Step(Facts(color: "arib-std-b67", pixels: "yuvj420p"), "playable").Reason));
 
     [Theory]
     [InlineData("playable")]

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Npgsql;
 using NpgsqlTypes;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 
@@ -39,8 +40,9 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
 
     // A single read-only visibility predicate drives both the browse page and
     // aggregate counts. Never enumerate originals or expose source keys in an API.
-    private const string CurrentVideoSql = """
+    private static readonly string CurrentVideoSql = $$"""
             SELECT latest.id, metadata.inspection_status, metadata.color_transfer,
+                   metadata.pixel_format,
                    metadata.duration_seconds, metadata.coded_width,
                    metadata.coded_height, metadata.display_rotation_degrees,
                    CASE WHEN manual_capture.action_kind = 'set' THEN manual_capture.captured_at_utc
@@ -55,12 +57,9 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
                          AND job.status = 'succeeded'
                          AND job.derivative_kind = 'PlayableProxy'
                          AND job.policy_version = 'wi0188-v1'
-                         AND job.preset_version IN (
-                           'wi0188-sdr-h264-aac-720p-pilot-v1',
-                           'wi0189-sdr-h264-aac-540p-compact-v1',
-                            'wi0210-rec709-fullrange-720p-production-v1')
+                         AND job.preset_version IN {{VideoColourSignal.PlayableProxyPresetsSql}}
                          AND metadata.inspection_status = 'supported'
-                         AND metadata.color_transfer = 'bt709'
+                         AND {{VideoColourSignal.AdmittedSql("metadata")}}
                    ) AS has_playable_proxy,
                    COALESCE(CASE WHEN manual_capture.action_kind = 'set'
                                  THEN manual_capture.captured_at_utc
@@ -89,7 +88,7 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
                 WHERE poster.asset_revision_id = latest.id
                   AND poster.poster_profile_id IN ('wi0151-sdr-still-v1', 'wi0211-proxy-still-v1')
                   AND metadata.inspection_status = 'supported'
-                  AND metadata.color_transfer = 'bt709'
+                  AND {{VideoColourSignal.AdmittedSql("metadata")}}
                 ORDER BY poster.generated_at_utc DESC, poster.tool_sha256
                 LIMIT 1
             ) poster ON TRUE
@@ -188,7 +187,7 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
                    COUNT(*) FILTER (WHERE inspection_status IS NULL),
                    COUNT(*) FILTER (WHERE inspection_status = 'unsupported'),
                    COUNT(*) FILTER (WHERE inspection_status = 'supported'
-                       AND color_transfer IS DISTINCT FROM 'bt709'
+                       AND NOT {VideoColourSignal.AdmittedSql("catalogue")}
                        AND playable.failure_code IS NULL),
                    COUNT(*) FILTER (WHERE inspection_status = 'supported'
                        AND NOT has_playable_proxy AND playable.failure_code IS NOT NULL)
@@ -250,7 +249,7 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(token);
         await using NpgsqlCommand command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
+        command.CommandText = $$"""
             SELECT poster.poster_relative_path, poster.poster_sha256,
                    poster.encoded_bytes, source.root_locator, poster.poster_profile_id
             FROM asset_revisions revision
@@ -273,7 +272,7 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
               AND asset.deleted_at_utc IS NULL
               AND source.kind = 'local-folder'
               AND metadata.inspection_status = 'supported'
-              AND metadata.color_transfer = 'bt709'
+              AND {{VideoColourSignal.AdmittedSql("metadata")}}
               AND revision.id = (
                   SELECT newest.id FROM asset_revisions newest
                   WHERE newest.asset_id = asset.id AND newest.media_kind = 'video'

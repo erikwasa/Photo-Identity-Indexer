@@ -34,8 +34,20 @@ hydration. Earlier inspection-prerequisite text below is historical.
   Rec.709 SDR and independently verified full-range Rec.709
   `yuvj420p` → limited-range proxy. Both Standard 720p and Compact
   540p output choices accept these source classes; staged full-range
-  checks and source-specific conversion remain independent. HLG/PQ and unspecified transfer remain unsupported
-  for automatic playable-proxy production.
+  checks and source-specific conversion remain independent.
+  Since #1037, HLG (`arib-std-b67`, 8- or 10-bit H.264/HEVC) is also admitted:
+  the staged copy must prove BT.2020 HLG signalling, then one fixed recipe
+  scales to 720p/540p first and tone-maps to SDR BT.709 (`zscale` to linear
+  light, `tonemap=hable:desat=0`, back to limited-range BT.709). Its presets
+  are `wi1037-hlg-tonemap-sdr-720p-v1` and
+  `wi1037-hlg-tonemap-sdr-540p-compact-v1`; posters come from that SDR copy,
+  and face analysis and face review crops tone-map native-size frames with
+  the same chain and the same detector. Caption frame evidence reads the SDR
+  copy, so it accepts the same videos. Videos with no transfer marking are
+  treated as BT.709 only when 8-bit (`yuv420p`/`yuvj420p`). PQ/HDR10
+  (`smpte2084`), Dolby-Vision-only (unmarked 10-bit), full-range HLG
+  (`yuvj420p`) and other transfers stay skipped as `not-sdr`. The one
+  colour rule lives in `VideoColourSignal` (C# and SQL, kept in sync by a test).
 - **Geometry and duration:** metadata inspection, normal proxy
   generation and selected one-shot FrameEvidence commands have
   different limits. In particular the production worker uses a

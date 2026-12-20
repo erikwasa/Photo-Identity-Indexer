@@ -360,7 +360,7 @@ public sealed class PostgresVideoFaceReviewRepository(
 
         await using NpgsqlCommand finish = connection.CreateCommand();
         finish.Transaction = tx;
-        finish.CommandText = """
+        finish.CommandText = $$"""
             UPDATE video_processing_jobs job
             SET status='succeeded', progress_percent=100,
                 completed_at_utc=clock_timestamp(), updated_at_utc=clock_timestamp(),
@@ -393,7 +393,7 @@ public sealed class PostgresVideoFaceReviewRepository(
                     AND revision.media_kind='video' AND asset.media_kind='video'
                     AND asset.deleted_at_utc IS NULL AND source.kind='local-folder'
                     AND metadata.inspection_status='supported'
-                    AND metadata.color_transfer='bt709'
+                    AND {{VideoColourSignal.AdmittedSql("metadata")}}
                     AND revision.id=(
                         SELECT latest.id FROM asset_revisions latest
                         WHERE latest.asset_id=asset.id AND latest.media_kind='video'
@@ -441,7 +441,7 @@ public sealed class PostgresVideoFaceReviewRepository(
                   AND job.asset_revision_id=r.id
                   AND job.derivative_kind='FaceEvidence' AND job.status='succeeded'
                   AND b.source_sha256=r.content_sha256
-                  AND metadata.color_transfer='bt709' AND {CurrentVideo}
+                  AND {VideoColourSignal.AdmittedSql("metadata")} AND {CurrentVideo}
                   AND b.observation_count=(
                       SELECT COUNT(*) FROM video_face_observations face
                       WHERE face.batch_id=b.id)

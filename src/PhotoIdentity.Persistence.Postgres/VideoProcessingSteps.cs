@@ -1,3 +1,5 @@
+using PhotoIdentity.Video;
+
 namespace PhotoIdentity.Persistence.Postgres;
 
 /// <summary>Stored catalogue facts about one video's processing. States, dates and counts only:
@@ -20,7 +22,8 @@ public sealed record VideoProcessingFacts(
     string? CaptionsFailureCode,
     bool HasGps,
     DateTimeOffset? PlaceAtUtc,
-    string? PlaceSource);
+    string? PlaceSource,
+    string? PixelFormat = null);
 
 public sealed record VideoProcessingStep(
     string Step, string State, DateTimeOffset? AtUtc = null, string? Reason = null,
@@ -62,7 +65,10 @@ public static class VideoProcessingSteps
     private static string? DerivativeSkipReason(VideoProcessingFacts facts) =>
         facts.InspectionStatus is "unsupported" ? "unsupported"
         : facts.Availability is "online-only" or "unavailable" ? facts.Availability
-        : facts.InspectionStatus is "supported" && facts.ColorTransfer != "bt709" ? "not-sdr"
+        // HLG and 8-bit unmarked videos are converted (#1037); PQ, Dolby-Vision-only
+        // and other colour signalling still have no SDR recipe.
+        : facts.InspectionStatus is "supported" &&
+          !VideoColourSignal.IsAdmitted(facts.ColorTransfer, facts.PixelFormat) ? "not-sdr"
         : null;
 
     private static VideoProcessingStep Derivative(

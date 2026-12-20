@@ -18,19 +18,23 @@ public sealed record VideoProxyEncodingProfile(
         // including Windows process limits, network refusal, autorotation,
         // faststart, color VUI and one optional audio stream.
         bool fullRange = VideoProxyEncodingProfiles.IsRec709FullRange(Key);
+        bool hlg = VideoProxyEncodingProfiles.IsHlg(Key);
         string[] args = [.. (fullRange
             ? VideoRec709FullRangeEvaluationProfile.BuildArguments(
                 stagedFile, toolWorkspace)
+            : hlg ? VideoHlgProxyProfile.BuildArguments(stagedFile, toolWorkspace)
             : VideoProxyCandidateProfile.BuildArguments(stagedFile, toolWorkspace))];
         if (Key is VideoProxyEncodingProfiles.StandardKey or
-            VideoProxyEncodingProfiles.Rec709FullRangeKey)
+            VideoProxyEncodingProfiles.Rec709FullRangeKey or
+            VideoProxyEncodingProfiles.HlgKey)
             return args;
 
         if (Key is not (VideoProxyEncodingProfiles.CompactKey or
-            VideoProxyEncodingProfiles.Rec709FullRangeCompactKey))
+            VideoProxyEncodingProfiles.Rec709FullRangeCompactKey or
+            VideoProxyEncodingProfiles.HlgCompactKey))
             throw new ArgumentException("Unsupported video encoding profile.");
 
-        Replace("-vf", fullRange
+        Replace("-vf", fullRange || hlg
             ? args[Array.IndexOf(args, "-vf") + 1].Replace(
                 "scale=w=720:h=720:", "scale=w=540:h=540:",
                 StringComparison.Ordinal)
@@ -59,6 +63,8 @@ public static class VideoProxyEncodingProfiles
     // Internal conversion identities; only Standard/Compact are selectable.
     public const string Rec709FullRangeKey = "rec709-fullrange-720p";
     public const string Rec709FullRangeCompactKey = "rec709-fullrange-540p";
+    public const string HlgKey = "hlg-sdr-720p";
+    public const string HlgCompactKey = "hlg-sdr-540p";
 
     public static VideoProxyEncodingProfile Standard { get; } = new(
         StandardKey, VideoProxyCandidateProfile.Version,
@@ -82,27 +88,49 @@ public static class VideoProxyEncodingProfiles
         MaximumDimension: 540, Crf: 26,
         MaximumRate: "1400k", BufferSize: "2800k", AudioRate: "80k");
 
+    // #1037: HLG tone-mapped to SDR BT.709; see VideoHlgProxyProfile.
+    public static VideoProxyEncodingProfile Hlg { get; } = new(
+        HlgKey, "wi1037-hlg-tonemap-sdr-720p-v1",
+        MaximumDimension: 720, Crf: 24,
+        MaximumRate: "2500k", BufferSize: "5000k", AudioRate: "96k");
+
+    public static VideoProxyEncodingProfile HlgCompact { get; } = new(
+        HlgCompactKey, "wi1037-hlg-tonemap-sdr-540p-compact-v1",
+        MaximumDimension: 540, Crf: 26,
+        MaximumRate: "1400k", BufferSize: "2800k", AudioRate: "80k");
+
     public static bool IsOutputQualityKey(string? key) =>
         key is StandardKey or CompactKey;
 
     public static bool IsRec709FullRange(string? key) =>
         key is Rec709FullRangeKey or Rec709FullRangeCompactKey;
 
+    public static bool IsHlg(string? key) => key is HlgKey or HlgCompactKey;
+
     // Metadata chooses the conversion, never the operator's output quality.
     public static VideoProxyEncodingProfile ResolveForInput(
-        string qualityKey, bool fullRange) => (qualityKey, fullRange) switch
+        string qualityKey, VideoProxyInputClass input) => (qualityKey, input) switch
         {
-            (StandardKey, false) => Standard,
-            (CompactKey, false) => Compact,
-            (StandardKey, true) => Rec709FullRange,
-            (CompactKey, true) => Rec709FullRangeCompact,
+            (StandardKey, VideoProxyInputClass.Sdr) => Standard,
+            (CompactKey, VideoProxyInputClass.Sdr) => Compact,
+            (StandardKey, VideoProxyInputClass.FullRange) => Rec709FullRange,
+            (CompactKey, VideoProxyInputClass.FullRange) => Rec709FullRangeCompact,
+            (StandardKey, VideoProxyInputClass.Hlg) => Hlg,
+            (CompactKey, VideoProxyInputClass.Hlg) => HlgCompact,
             _ => throw new ArgumentException("Select Standard 720p or Compact 540p.")
         };
+
+    /// <summary>The conversion a registered input needs; mirrors the selector SQL.</summary>
+    public static VideoProxyInputClass InputClassOf(string? transfer, string? pixelFormat) =>
+        VideoColourSignal.IsHlg(transfer) ? VideoProxyInputClass.Hlg
+        : pixelFormat == "yuvj420p" ? VideoProxyInputClass.FullRange
+        : VideoProxyInputClass.Sdr;
 
     public static bool IsEligible(VideoProxyEncodingProfile profile,
         PhotoIdentity.Video.VideoRevisionInspection? input) =>
         Equals(profile, Resolve(profile.Key)) &&
-        (IsRec709FullRange(profile.Key)
+        (IsHlg(profile.Key) ? VideoHlgProxyProfile.Eligible(input)
+         : IsRec709FullRange(profile.Key)
             ? VideoRec709FullRangeEvaluationProfile.Eligible(input)
             : VideoProxyCandidateProfile.Eligible(input));
 
@@ -112,7 +140,11 @@ public static class VideoProxyEncodingProfiles
         CompactKey => Compact,
         Rec709FullRangeKey => Rec709FullRange,
         Rec709FullRangeCompactKey => Rec709FullRangeCompact,
+        HlgKey => Hlg,
+        HlgCompactKey => HlgCompact,
         _ => throw new ArgumentException(
             "Select an approved video proxy encoding profile.")
     };
 }
+
+public enum VideoProxyInputClass { Sdr, FullRange, Hlg }

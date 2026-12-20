@@ -59,7 +59,7 @@ public sealed class VideoPlaybackLease(
 
         await using NpgsqlCommand command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
+        command.CommandText = $$"""
             INSERT INTO video_still_posters (
                 asset_revision_id, poster_profile_id, tool_sha256,
                 poster_sha256, poster_relative_path, encoded_bytes,
@@ -72,7 +72,7 @@ public sealed class VideoPlaybackLease(
                 JOIN video_revision_metadata m ON m.asset_revision_id = revision.id
                 WHERE revision.id = @revision AND asset.media_kind = 'video'
                   AND revision.media_kind = 'video' AND asset.deleted_at_utc IS NULL
-                  AND m.inspection_status = 'supported' AND m.color_transfer = 'bt709'
+                  AND m.inspection_status = 'supported' AND {{VideoColourSignal.AdmittedSql("m")}}
                   AND revision.id = (
                       SELECT newest.id FROM asset_revisions newest
                       WHERE newest.asset_id = asset.id AND newest.media_kind = 'video'
@@ -157,7 +157,7 @@ public sealed class PostgresVideoPlaybackRepository(PostgresCatalogueDatabase da
             }
             await using NpgsqlCommand query = connection.CreateCommand();
             query.Transaction = transaction;
-            query.CommandText = """
+            query.CommandText = $$"""
                 SELECT receipt.job_id, receipt.artifact_relative_path,
                        receipt.content_sha256, receipt.encoded_bytes
                 FROM video_published_derivatives receipt
@@ -172,16 +172,13 @@ public sealed class PostgresVideoPlaybackRepository(PostgresCatalogueDatabase da
                   AND job.status = 'succeeded'
                   AND job.derivative_kind = 'PlayableProxy'
                   AND job.policy_version = 'wi0188-v1'
-                  AND job.preset_version IN (
-                    'wi0188-sdr-h264-aac-720p-pilot-v1',
-                    'wi0189-sdr-h264-aac-540p-compact-v1',
-                    'wi0210-rec709-fullrange-720p-production-v1')
+                  AND job.preset_version IN {{VideoColourSignal.PlayableProxyPresetsSql}}
                   AND revision.media_kind = 'video'
                   AND asset.media_kind = 'video'
                   AND asset.deleted_at_utc IS NULL
                   AND source.kind = 'local-folder'
                   AND metadata.inspection_status = 'supported'
-                  AND metadata.color_transfer = 'bt709'
+                  AND {{VideoColourSignal.AdmittedSql("metadata")}}
                   AND revision.id = (
                     SELECT latest.id FROM asset_revisions latest
                     WHERE latest.asset_id = asset.id AND latest.media_kind = 'video'
