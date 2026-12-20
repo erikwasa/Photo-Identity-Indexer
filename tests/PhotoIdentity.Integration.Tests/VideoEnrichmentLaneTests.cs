@@ -198,6 +198,42 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_video_whose_caption_job_is_refused_does_not_hold_up_the_next_one()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid refused = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        Guid next = await SeedVideoAsync(database, "b.mp4", proxy: null);
+        await SetVideoProcessingAsync(database, enabled: true);
+        // The refused video is first in the queue (oldest), and a pending OneDrive release
+        // makes the job queue refuse it.
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
+        await using (NpgsqlCommand pending = connection.CreateCommand())
+        {
+            pending.CommandText = """
+                UPDATE assets SET created_at_utc = @now - interval '1 day'
+                WHERE id = (SELECT asset_id FROM asset_revisions WHERE id = @revision);
+                INSERT INTO asset_revision_managed_hydrations(asset_revision_id, requested_at_utc, release_requested_at_utc)
+                VALUES (@revision, @now, @now);
+                """;
+            pending.Parameters.AddWithValue("revision", refused);
+            pending.Parameters.AddWithValue("now", Now);
+            await pending.ExecuteNonQueryAsync();
+        }
+        var producer = new SyntheticFrames(SyntheticFrames.Mode.Complete);
+        (VideoEnrichmentHostedService lane, VideoEnrichmentState state) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), wrongToolDigest: true, captions: producer);
+
+        for (int cycle = 0; cycle < 3; cycle++)
+            await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(1, producer.Calls);
+        Assert.Equal(0L, await CountAsync(database, "video_frame_evidence_batches", refused));
+        Assert.Null(await FrameJobStatusAsync(database, refused));
+        Assert.Equal(1L, await CountAsync(database, "video_frame_evidence_batches", next));
+        Assert.NotEqual("captions-not-ready", state.Current.Reason);
+    }
+
+    [Fact]
     public async Task Captions_wait_while_video_processing_is_off_and_other_steps_go_on()
     {
         PostgresCatalogueDatabase database = await DatabaseAsync();

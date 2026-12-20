@@ -57,7 +57,12 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
         OR m.duration_seconds IS NULL OR m.duration_seconds NOT BETWEEN 0.2 AND 3600
         OR revision.size_bytes NOT BETWEEN 1 AND {{MaximumCaptionSourceBytes}}
         OR NOT EXISTS (SELECT 1 FROM video_published_derivatives proxy
+                       JOIN video_processing_jobs proxy_job ON proxy_job.id = proxy.job_id
+                       JOIN sources source ON source.id = asset.source_id
                        WHERE proxy.asset_revision_id = revision.id
+                         AND proxy_job.status = 'succeeded'
+                         AND proxy_job.derivative_kind = 'PlayableProxy'
+                         AND source.kind = 'local-folder'
                          AND proxy.encoded_bytes BETWEEN 100 AND {{PostgresVideoFrameProxyPilotSource.MaximumPilotProxyBytes}})
         """;
 
@@ -69,7 +74,7 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
             WHERE job.asset_revision_id = revision.id AND job.derivative_kind = 'FrameEvidence'
               AND NOT (job.status = 'queued' AND job.attempt_count < 3
                        AND job.cancellation_requested_at_utc IS NULL
-                       AND job.available_at_utc <= now())))
+                       AND job.available_at_utc <= @now)))
         """;
 
     /// <summary>The video job budget's hard ceiling on the recorded original size.</summary>
@@ -112,9 +117,10 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
     /// <param name="poster">False while the poster tools are not configured.</param>
     /// <param name="location">False while place lookup (GeoNames) is not configured.</param>
     /// <param name="captions">False while the caption models are not configured.</param>
+    /// <param name="captionsSkipped">Videos whose captions are not tried this time.</param>
     public async Task<VideoEnrichmentCandidate?> FindNextAsync(
         DateTimeOffset now, bool poster, bool location, bool captions = false,
-        CancellationToken token = default)
+        IReadOnlyList<Guid>? captionsSkipped = null, CancellationToken token = default)
     {
         if (!poster && !location && !captions) return null;
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
@@ -122,10 +128,11 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
         command.CommandText = $"""
             SELECT revision.id, asset.source_key,
                    {PosterDueSql} AS poster_due, {LocationDueSql} AS location_due,
-                   {CaptionsDueSql} AS captions_due, revision.size_bytes,
-                   COALESCE(m.duration_seconds, 0)
+                   {CaptionsDueSql} AND NOT revision.id = ANY(@captions_skipped) AS captions_due,
+                   revision.size_bytes, COALESCE(m.duration_seconds, 0)
             {EligibleSql}
-              AND ({AnyDueSql})
+              AND ((@poster AND {PosterDueSql}) OR (@location AND {LocationDueSql})
+                   OR (@captions AND {CaptionsDueSql} AND NOT revision.id = ANY(@captions_skipped)))
             ORDER BY asset.created_at_utc, revision.id
             LIMIT 1;
             """;
@@ -133,6 +140,7 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
         command.Parameters.AddWithValue("poster", poster);
         command.Parameters.AddWithValue("location", location);
         command.Parameters.AddWithValue("captions", captions);
+        command.Parameters.AddWithValue("captions_skipped", (captionsSkipped ?? []).ToArray());
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token)) return null;
         return new VideoEnrichmentCandidate(

@@ -42,6 +42,9 @@ public sealed class VideoEnrichmentHostedService(
     private DateTimeOffset _postersBlockedUntil = DateTimeOffset.MinValue;
     private DateTimeOffset _placesBlockedUntil = DateTimeOffset.MinValue;
     private DateTimeOffset _captionsBlockedUntil = DateTimeOffset.MinValue;
+    // A video whose captions were refused is skipped for a while, so it cannot hold up the
+    // others: the queue is oldest first. In memory only; nothing is recorded against it.
+    private readonly Dictionary<AssetRevisionId, DateTimeOffset> _captionsSkippedUntil = [];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -84,8 +87,11 @@ public sealed class VideoEnrichmentHostedService(
         bool posters = VideoProcessingPaths.ToolsConfigured(configuration) && now >= _postersBlockedUntil;
         bool locations = places.IsConfigured && now >= _placesBlockedUntil;
         bool captioning = captions.IsConfigured && now >= _captionsBlockedUntil;
-        VideoEnrichmentCandidate? video =
-            await _queue.FindNextAsync(now, posters, locations, captioning, token);
+        foreach (AssetRevisionId expired in _captionsSkippedUntil
+                     .Where(skip => skip.Value <= now).Select(skip => skip.Key).ToArray())
+            _captionsSkippedUntil.Remove(expired);
+        VideoEnrichmentCandidate? video = await _queue.FindNextAsync(now, posters, locations,
+            captioning, _captionsSkippedUntil.Keys.Select(revision => revision.Value).ToArray(), token);
         if (video is null)
         {
             state.Set(Blocked(now) is { } blocked ? new("waiting", blocked) : new("idle"));
@@ -104,8 +110,18 @@ public sealed class VideoEnrichmentHostedService(
             if (pause is null) _placesBlockedUntil = now + ProviderDelay;
             else delay = Max(delay, pause.Value);
         }
-        if (video.CaptionsDue && !await RunCaptionsAsync(video, token))
-            _captionsBlockedUntil = now + NotReadyDelay;
+        if (video.CaptionsDue)
+        {
+            switch (await RunCaptionsAsync(video, token))
+            {
+                case VideoCaptionOutcome.NotReady:
+                    _captionsBlockedUntil = now + NotReadyDelay;
+                    break;
+                case VideoCaptionOutcome.Skipped:
+                    _captionsSkippedUntil[video.RevisionId] = now + PostgresVideoEnrichmentRepository.RetryAfter;
+                    break;
+            }
+        }
         state.Set(Blocked(now) is { } waiting ? new("waiting", waiting) : new("idle"));
         return delay;
     }
@@ -157,16 +173,20 @@ public sealed class VideoEnrichmentHostedService(
         return true;
     }
 
-    /// <returns>False when video processing is off or busy, or the models are not ready.
-    /// A failed attempt is recorded on the FrameEvidence job, which has its own Retry.</returns>
-    private async Task<bool> RunCaptionsAsync(VideoEnrichmentCandidate video, CancellationToken token)
+    /// <summary>A failed attempt is recorded on the FrameEvidence job, which has its own Retry.
+    /// NotReady (video processing off or busy, setup problem) pauses captions for every video;
+    /// Skipped pauses only this video.</summary>
+    private async Task<VideoCaptionOutcome> RunCaptionsAsync(
+        VideoEnrichmentCandidate video, CancellationToken token)
     {
         try
         {
             VideoCaptionOutcome outcome = await captions.RunAsync(video, token);
             if (outcome == VideoCaptionOutcome.Failed)
                 logger.LogWarning("Video captions failed; see the video's caption job.");
-            return outcome != VideoCaptionOutcome.NotReady;
+            else if (outcome == VideoCaptionOutcome.Skipped)
+                logger.LogInformation("Video captions skipped for one video; retried in an hour.");
+            return outcome;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -174,9 +194,9 @@ public sealed class VideoEnrichmentHostedService(
         }
         catch (Exception exception)
         {
-            // Before a job is claimed: folders, configuration or the catalogue changed.
+            // Before a job is claimed: folders or configuration need attention.
             logger.LogWarning("Video captions are not ready ({Type}).", exception.GetType().Name);
-            return false;
+            return VideoCaptionOutcome.NotReady;
         }
     }
 

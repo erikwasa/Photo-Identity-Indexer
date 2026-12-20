@@ -11,8 +11,11 @@ public enum VideoCaptionOutcome
     Published,
     /// <summary>The attempt failed; the FrameEvidence job keeps the code, attempts and Retry.</summary>
     Failed,
-    /// <summary>Video processing is off or busy, or the job could not start; nothing was recorded.</summary>
+    /// <summary>Video processing is off or busy; nothing was recorded. Affects every video.</summary>
     NotReady,
+    /// <summary>This video cannot be captioned now (its playable copy or job was refused);
+    /// nothing was recorded. Other videos go on.</summary>
+    Skipped,
 }
 
 /// <summary>
@@ -52,11 +55,13 @@ public sealed class VideoCaptionStep(
     {
         VideoProcessingControlState control =
             await new PostgresVideoProcessingControlRepository(database).GetAsync(token);
-        if (!control.Enabled || control.Paused) return VideoCaptionOutcome.NotReady;
+        if (!control.Enabled || control.Paused ||
+            (await new PostgresVideoProcessingQueueInspector(database).GetOverviewAsync(token)).Running > 0)
+            return VideoCaptionOutcome.NotReady;
         Guid? proxyJob = await new PostgresVideoFrameProxyPilotSource(database)
             .FindCurrentProxyJobAsync(video.RevisionId.Value, token);
         if (proxyJob is null || Plan(video.DurationSeconds) is not { } plan)
-            return VideoCaptionOutcome.NotReady;
+            return VideoCaptionOutcome.Skipped;
         (int frames, string policy) = plan;
 
         string ffmpegSha = VideoProcessingPaths.Tool(configuration, "FfmpegSha256")!;
@@ -71,14 +76,24 @@ public sealed class VideoCaptionStep(
 
         // The job's source size is its identity only: the original is never read,
         // so an online-only original is admitted as the CLI admits it.
-        Guid job = await new PostgresVideoProcessingJobRepository(database).EnqueueAsync(
-            new VideoDerivativeJobIdentity(video.RevisionId, VideoDerivativeKind.FrameEvidence,
-                policy, VideoFrameExtractionProfile.Version, ffmpegSha),
-            Budget,
-            new VideoProcessingCandidate(IsCurrentRevision: true, IsExcluded: false,
-                IsLocallyAvailable: true, HasSupportedInspection: true,
-                video.SizeBytes, MaxScratchBytes, frames),
-            token);
+        Guid job;
+        try
+        {
+            job = await new PostgresVideoProcessingJobRepository(database).EnqueueAsync(
+                new VideoDerivativeJobIdentity(video.RevisionId, VideoDerivativeKind.FrameEvidence,
+                    policy, VideoFrameExtractionProfile.Version, ffmpegSha),
+                Budget,
+                new VideoProcessingCandidate(IsCurrentRevision: true, IsExcluded: false,
+                    IsLocallyAvailable: true, HasSupportedInspection: true,
+                    video.SizeBytes, MaxScratchBytes, frames),
+                token);
+        }
+        catch (InvalidOperationException)
+        {
+            // This video was refused: it changed, was excluded, is over the job limits
+            // or has a OneDrive release pending.
+            return VideoCaptionOutcome.Skipped;
+        }
         IVideoFrameEvidenceProducer frameProducer = producer?.Invoke(options)
             ?? new VideoRegisteredProxyFrameEvidenceProducer(database, options);
         VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
@@ -86,7 +101,7 @@ public sealed class VideoCaptionStep(
                 selectedJobId: job, token: token);
         return result.Published ? VideoCaptionOutcome.Published
             : result.Claimed ? VideoCaptionOutcome.Failed
-            : VideoCaptionOutcome.NotReady;
+            : VideoCaptionOutcome.Skipped;
     }
 
     /// <summary>Up to four evenly spaced stills; fewer when the clip is too short.</summary>
