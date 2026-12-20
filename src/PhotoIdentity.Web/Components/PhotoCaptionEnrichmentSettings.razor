@@ -54,6 +54,11 @@
                 <p>@Status.Message</p>
             </div>
             <div>
+                <span class="field-label">Caption service</span>
+                <strong>@VideoProcessingStatusMessages.DescribeCaptionService(Status.ServiceState)</strong>
+                <p>Our Azure Container App. When it is unreachable, refuses this PC, runs another model or is still starting, captioning pauses and nothing is recorded against any photo.</p>
+            </div>
+            <div>
                 <span class="field-label">Model</span>
                 <strong>@Status.Model</strong>
                 <p>Generation policy: @Status.GenerationVersion</p>
@@ -76,7 +81,7 @@
         </div>
 
         <p class="field-help">
-            Caption generation uses only the configured durable review proxy, reduced to a temporary 480×320 image, and sends it to a loopback Ollama endpoint. If an operator deliberately starts an authorized Azure bridge at that endpoint, the thumbnail is forwarded to that controlled Azure service.
+            Captioning runs only on our own Azure Container App; there is no local captioning and no other endpoint. Each photo's durable review proxy is reduced to a temporary 480×320 thumbnail and sent with the prompt over HTTPS; that thumbnail leaves this PC. Nothing is kept on the Azure side.
             Generated captions are versioned derived photo evidence. Smart Collections, slideshows and future features may consume that evidence, but they do not trigger generation.
         </p>
     }

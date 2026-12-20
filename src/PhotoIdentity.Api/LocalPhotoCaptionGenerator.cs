@@ -1,14 +1,13 @@
-using System.Diagnostics;
-using System.Net.Http.Json;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using PhotoIdentity.Captioning;
 using PhotoIdentity.Imaging.OpenCv;
+using PhotoIdentity.VideoProcessing;
 
 namespace PhotoIdentity.Api;
 
+/// <param name="Endpoint">The Azure caption service (ADR-0015); null when not configured,
+/// and then nothing is ever sent.</param>
 public sealed record PhotoCaptionGenerationConfiguration(
-    Uri OllamaBaseUri,
+    CaptionServiceEndpoint? Endpoint,
     string Model,
     int ContextTokens,
     int TimeoutSeconds,
@@ -21,7 +20,6 @@ public sealed record PhotoCaptionGenerationConfiguration(
     public const string DefaultModel = "qwen2.5vl:3b";
     public const int DefaultContextTokens = 1024;
     public const int DefaultTimeoutSeconds = 600;
-    public static readonly Uri DefaultOllamaBaseUri = new("http://127.0.0.1:11434/");
 }
 
 public sealed record LocalPhotoCaptionModel(
@@ -35,33 +33,20 @@ public sealed record LocalPhotoCaption(
     string PromptVersion,
     double ClientMilliseconds);
 
-public sealed class LocalPhotoCaptionGenerator
+/// <summary>Sends one 480×320 thumbnail of the review proxy and the prompt to the caption service.</summary>
+public sealed class LocalPhotoCaptionGenerator(
+    IHttpClientFactory httpClientFactory,
+    OpenCvThumbnailRenderer thumbnailRenderer,
+    PhotoCaptionGenerationConfiguration configuration)
 {
-    public const string HttpClientName = "LocalPhotoCaption";
+    public const string HttpClientName = "CaptionService";
 
-    private readonly IHttpClientFactory _httpClientFactory;
-    private readonly OpenCvThumbnailRenderer _thumbnailRenderer;
-    private readonly PhotoCaptionGenerationConfiguration _configuration;
-
-    public LocalPhotoCaptionGenerator(
-        IHttpClientFactory httpClientFactory,
-        OpenCvThumbnailRenderer thumbnailRenderer,
-        PhotoCaptionGenerationConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(httpClientFactory);
-        ArgumentNullException.ThrowIfNull(thumbnailRenderer);
-        ArgumentNullException.ThrowIfNull(configuration);
-        _httpClientFactory = httpClientFactory;
-        _thumbnailRenderer = thumbnailRenderer;
-        _configuration = configuration;
-    }
-
-    public async Task<LocalPhotoCaptionModel> GetInstalledModelAsync(
-        CancellationToken cancellationToken)
-    {
-        HttpClient http = _httpClientFactory.CreateClient(HttpClientName);
-        return await GetInstalledModelAsync(http, cancellationToken);
-    }
+    internal OllamaVisionCaptionClient CreateClient() => new(
+        httpClientFactory.CreateClient(HttpClientName),
+        configuration.Endpoint
+            ?? throw new InvalidOperationException("The caption service is not configured."),
+        configuration.Model,
+        configuration.ContextTokens);
 
     public async Task<LocalPhotoCaption> GenerateAsync(
         string proxyPath,
@@ -70,165 +55,31 @@ public sealed class LocalPhotoCaptionGenerator
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(proxyPath);
-        string normalizedLanguage = PhotoCaptionLanguages.Normalize(language);
-
-        EncodedThumbnail? thumbnail =
-            await _thumbnailRenderer.RenderAsync(proxyPath, cancellationToken);
-        if (thumbnail is null)
-        {
-            throw new InvalidDataException(
-                "The review proxy could not be rendered as a caption thumbnail.");
-        }
-
         ArgumentNullException.ThrowIfNull(model);
-        AssertApprovedModel(model);
-        HttpClient http = _httpClientFactory.CreateClient(HttpClientName);
-
-        object request = new
+        string normalizedLanguage = PhotoCaptionLanguages.Normalize(language);
+        // The digest was checked against the live service just before this item.
+        if (configuration.ApprovedModelSha256 is { } expected &&
+            !string.Equals(model.Digest, expected, StringComparison.OrdinalIgnoreCase))
         {
-            model = _configuration.Model,
-            messages = new[]
-            {
-                new
-                {
-                    role = "user",
-                    content = PhotoCaptionPrompt.TextFor(normalizedLanguage),
-                    images = new[] { Convert.ToBase64String(thumbnail.Content) },
-                },
-            },
-            stream = false,
-            keep_alive = "30m",
-            options = new
-            {
-                temperature = 0,
-                seed = 0,
-                num_predict = 80,
-                num_ctx = _configuration.ContextTokens,
-            },
-        };
-
-        long started = Stopwatch.GetTimestamp();
-        using HttpResponseMessage response = await http.PostAsJsonAsync(
-            new Uri(_configuration.OllamaBaseUri, "api/chat"),
-            request,
-            SerializerOptions,
-            cancellationToken);
-        string payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        double elapsedMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException(
-                $"Local Ollama caption request failed with HTTP {(int)response.StatusCode}.");
+            throw new InvalidOperationException(
+                "The caption model digest differs from the operator-approved model. No caption request was sent.");
         }
 
-        OllamaChatResponse chat = JsonSerializer.Deserialize<OllamaChatResponse>(
-            payload,
-            SerializerOptions)
-            ?? throw new InvalidDataException("Local Ollama caption response was empty.");
-        string caption = chat.Message?.Content?.Trim()
+        EncodedThumbnail thumbnail =
+            await thumbnailRenderer.RenderAsync(proxyPath, cancellationToken)
             ?? throw new InvalidDataException(
-                "Local Ollama caption response did not contain message content.");
-        if (caption.Length is 0 or > 500)
-        {
-            throw new InvalidDataException(
-                "Local Ollama caption was empty or exceeded the bounded length.");
-        }
+                "The review proxy could not be rendered as a caption thumbnail.");
 
+        LocalVisionCaptionResult result = await CreateClient().CaptionAsync(
+            thumbnail.Content,
+            PhotoCaptionPrompt.TextFor(normalizedLanguage),
+            keepAlive: "30m",
+            cancellationToken);
         return new LocalPhotoCaption(
-            caption,
+            result.Content,
             model.Name,
             model.Digest,
             PhotoCaptionPrompt.VersionFor(normalizedLanguage),
-            elapsedMilliseconds);
+            result.ClientMilliseconds);
     }
-
-    private async Task<LocalPhotoCaptionModel> GetInstalledModelAsync(
-        HttpClient http,
-        CancellationToken cancellationToken)
-    {
-        using HttpResponseMessage response = await http.GetAsync(
-            new Uri(_configuration.OllamaBaseUri, "api/tags"),
-            cancellationToken);
-        string payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException(
-                $"Local Ollama model inventory failed with HTTP {(int)response.StatusCode}.");
-        }
-
-        OllamaTagsResponse tags = JsonSerializer.Deserialize<OllamaTagsResponse>(
-            payload,
-            SerializerOptions)
-            ?? throw new InvalidDataException("Local Ollama model inventory response was empty.");
-
-        OllamaModelInfo? model = tags.Models.FirstOrDefault(candidate =>
-            string.Equals(candidate.Name, _configuration.Model, StringComparison.Ordinal) ||
-            string.Equals(candidate.Model, _configuration.Model, StringComparison.Ordinal));
-        if (model is null)
-        {
-            throw new InvalidOperationException(
-                $"Local Ollama model '{_configuration.Model}' is not installed.");
-        }
-
-        LocalPhotoCaptionModel installed = new(
-            model.Name ?? model.Model ?? _configuration.Model,
-            NormalizeDigest(model.Digest));
-        AssertApprovedModel(installed);
-        return installed;
-    }
-
-    private void AssertApprovedModel(LocalPhotoCaptionModel model)
-    {
-        if (_configuration.ApprovedModelSha256 is { } expected &&
-            !string.Equals(model.Digest, expected, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                "The installed Ollama model digest differs from the operator-approved caption model. No caption request was sent.");
-        }
-    }
-
-    private static string NormalizeDigest(string? digest)
-    {
-        string normalized = (digest ?? string.Empty).Trim().ToLowerInvariant();
-        if (normalized.StartsWith("sha256:", StringComparison.Ordinal))
-        {
-            normalized = normalized["sha256:".Length..];
-        }
-
-        if (normalized.Length != 64 ||
-            normalized.Any(character => !Uri.IsHexDigit(character)))
-        {
-            throw new InvalidDataException(
-                "Local Ollama model digest must contain exactly 64 hexadecimal characters.");
-        }
-
-        return normalized;
-    }
-
-    private static JsonSerializerOptions SerializerOptions { get; } = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    };
-
-    private sealed record OllamaTagsResponse(
-        [property: JsonPropertyName("models")]
-        IReadOnlyList<OllamaModelInfo> Models);
-
-    private sealed record OllamaModelInfo(
-        [property: JsonPropertyName("name")]
-        string? Name,
-        [property: JsonPropertyName("model")]
-        string? Model,
-        [property: JsonPropertyName("digest")]
-        string? Digest);
-
-    private sealed record OllamaChatResponse(
-        [property: JsonPropertyName("message")]
-        OllamaMessage? Message);
-
-    private sealed record OllamaMessage(
-        [property: JsonPropertyName("content")]
-        string? Content);
 }

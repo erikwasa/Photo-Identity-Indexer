@@ -129,8 +129,8 @@ Project references enforce the first two; the rest are conventions.
 Catalogue, people and biometric data stay local by default. The web app has no login: localhost or a trusted private
 network only. Data can leave through:
 
-- **Captions:** sent to a loopback address (normally local Ollama); an optional bridge can forward thumbnails to our own
-  Azure app ([ADR-0011](../decisions/ADR-0011-operator-authorized-caption-burst-bridge.md)).
+- **Captions:** photo thumbnails and video caption stills go over HTTPS to our own Azure caption Container App, the only
+  place captioning runs; nothing is kept there ([ADR-0015](../decisions/ADR-0015-azure-only-caption-service.md)).
 - **Place names:** photo coordinates go to GeoNames if a username is configured.
 - **Backups:** an optional, operator-requested copy to a OneDrive-synchronised folder.
 - **Other remote inference:** separately authorized work only

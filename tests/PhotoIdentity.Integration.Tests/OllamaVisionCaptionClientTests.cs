@@ -7,26 +7,35 @@ namespace PhotoIdentity_Integration_Tests;
 
 public sealed class OllamaVisionCaptionClientTests
 {
-    [Fact]
-    public void Client_rejects_non_loopback_endpoint()
-    {
-        using HttpClient http = new();
+    private static readonly CaptionServiceEndpoint Service =
+        CaptionServiceEndpoint.Parse("https://caption.test/", token: null);
 
-        Assert.Throws<ArgumentException>(() =>
-            new OllamaVisionCaptionClient(
-                http,
-                new Uri("https://example.com/"),
-                "qwen2.5vl:3b"));
+    [Theory]
+    [InlineData("http://caption.test/")]
+    [InlineData("http://127.0.0.1:11434/")]
+    [InlineData("https://user:secret@caption.test/")]
+    [InlineData("https://caption.test/api/")]
+    [InlineData("https://caption.test/?key=secret")]
+    [InlineData("not a url")]
+    public void Only_a_credential_free_https_origin_is_accepted(string url)
+    {
+        Assert.Throws<ArgumentException>(() => CaptionServiceEndpoint.Parse(url, null));
+        if (!Uri.IsWellFormedUriString(url, UriKind.Absolute))
+            return;
+        using HttpClient http = new();
+        Assert.Throws<ArgumentException>(() => new OllamaVisionCaptionClient(
+            http, new CaptionServiceEndpoint(new Uri(url), null),
+            "qwen2.5vl:3b"));
     }
 
     [Fact]
-    public async Task Client_reads_model_provenance_and_sends_image_only_to_loopback()
+    public async Task Client_reads_model_provenance_and_sends_image_only_to_the_caption_service()
     {
         RecordingHandler handler = new();
         using HttpClient http = new(handler);
         OllamaVisionCaptionClient client = new(
             http,
-            new Uri("http://127.0.0.1:11434/"),
+            Service,
             "qwen2.5vl:3b",
             contextTokens: 1024);
 
@@ -53,7 +62,7 @@ public sealed class OllamaVisionCaptionClientTests
             handler.ChatRequestBody,
             StringComparison.Ordinal);
         Assert.Equal(2, handler.Requests.Count);
-        Assert.All(handler.Requests, uri => Assert.True(uri.IsLoopback));
+        Assert.All(handler.Requests, uri => Assert.Equal("https://caption.test/", uri.GetLeftPart(UriPartial.Authority) + "/"));
     }
 
     [Fact]
@@ -61,8 +70,7 @@ public sealed class OllamaVisionCaptionClientTests
     {
         RecordingHandler handler = new();
         using HttpClient http = new(handler);
-        OllamaVisionCaptionClient client = new(http,
-            new Uri("http://127.0.0.1:11434/"), "qwen2.5vl:3b");
+        OllamaVisionCaptionClient client = new(http, Service, "qwen2.5vl:3b");
         LocalVisionCaptionResult result = await client.CaptionAsync(
             new byte[] { 0xff, 0xd8, 0xff, 0x00 },
             CancellationToken.None, sampledVideoFrame: true);
@@ -75,7 +83,7 @@ public sealed class OllamaVisionCaptionClientTests
             StringComparison.Ordinal);
         Assert.DoesNotContain("Caption this private family photo",
             handler.ChatRequestBody, StringComparison.Ordinal);
-        Assert.All(handler.Requests, uri => Assert.True(uri.IsLoopback));
+        Assert.All(handler.Requests, uri => Assert.Equal("https://caption.test/", uri.GetLeftPart(UriPartial.Authority) + "/"));
     }
 
     private sealed class RecordingHandler : HttpMessageHandler

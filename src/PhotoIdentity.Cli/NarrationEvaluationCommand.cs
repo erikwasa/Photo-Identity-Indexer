@@ -16,7 +16,7 @@ internal sealed record NarrationEvaluationCommandOptions(
     SmartCollectionId CollectionId,
     string ProxyRoot,
     string ProxyProfile,
-    Uri OllamaBaseUri,
+    CaptionServiceEndpoint CaptionService,
     string Model,
     string CaptionImageMode,
     int OllamaContextTokens,
@@ -33,7 +33,7 @@ internal sealed record NarrationEvaluationCommandOptions(
         Guid? collectionId = null;
         string? proxyRoot = null;
         string? proxyProfile = null;
-        Uri ollamaBaseUri = OllamaVisionCaptionClient.DefaultBaseUri;
+        CaptionServiceEndpoint? captionService = null;
         string model = OllamaVisionCaptionClient.DefaultModel;
         bool modelSpecified = false;
         string captionImageMode = "proxy";
@@ -76,16 +76,12 @@ internal sealed record NarrationEvaluationCommandOptions(
                 case "--proxy-profile":
                     proxyProfile = Single(proxyProfile, value, option);
                     break;
-                case "--ollama-base-url":
-                    if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? parsedUri) ||
-                        !parsedUri.IsLoopback ||
-                        (parsedUri.Scheme != Uri.UriSchemeHttp &&
-                         parsedUri.Scheme != Uri.UriSchemeHttps))
-                    {
-                        throw new ArgumentException(
-                            "Option '--ollama-base-url' must be an absolute loopback HTTP(S) URL.");
-                    }
-                    ollamaBaseUri = parsedUri;
+                case "--caption-service-url":
+                    // ADR-0015: HTTPS origin only; the token only from the environment.
+                    captionService = CaptionServiceEndpoint.Parse(
+                        value,
+                        Environment.GetEnvironmentVariable(
+                            CaptionServiceEndpoint.TokenEnvironmentVariable));
                     break;
                 case "--model":
                     if (modelSpecified)
@@ -157,6 +153,10 @@ internal sealed record NarrationEvaluationCommandOptions(
         {
             throw new ArgumentException("Option '--proxy-profile' is required.");
         }
+        if (captionService is null)
+        {
+            throw new ArgumentException("Option '--caption-service-url' is required.");
+        }
 
         CreativeCollectionSelectionPolicy.ValidateTargetCount(targetCount);
         _ = PhotoMomentGapPolicy.CreateTimeGapEvaluation(momentGapMinutes);
@@ -166,7 +166,7 @@ internal sealed record NarrationEvaluationCommandOptions(
             SmartCollectionId.From(collectionId.Value),
             Path.GetFullPath(proxyRoot),
             proxyProfile.Trim(),
-            ollamaBaseUri,
+            captionService,
             model.Trim(),
             captionImageMode,
             ollamaContextTokens,
@@ -241,7 +241,7 @@ internal static class NarrationEvaluationCommandRunner
         };
         OllamaVisionCaptionClient captionClient = new(
             httpClient,
-            options.OllamaBaseUri,
+            options.CaptionService,
             options.Model,
             options.OllamaContextTokens);
         OpenCvThumbnailRenderer thumbnailRenderer = new();
@@ -518,8 +518,7 @@ internal static class NarrationEvaluationCommandRunner
         output.WriteLine($"model-package-bytes: {model.SizeBytes}");
         output.WriteLine($"caption-image-mode: {options.CaptionImageMode}");
         output.WriteLine($"ollama-context: {options.OllamaContextTokens}");
-        output.WriteLine("loopback-only: true");
-        output.WriteLine("external-photo-uploads: false");
+        output.WriteLine("caption-service: azure-https");
         output.WriteLine("catalogue-writes: 0");
         return 0;
     }

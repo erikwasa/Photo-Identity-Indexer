@@ -36,7 +36,7 @@ $captionModel = .\models\Get-WI0128CaptionModel.ps1
 
 The helper explicitly runs `ollama pull qwen2.5vl:3b`, confirms the model is present in the local Ollama inventory, and prints the exact digest, package size, family, parameter size and quantization.
 
-The evaluator itself does **not** pull models or download anything. It refuses non-loopback Ollama URLs.
+The evaluator itself does **not** pull models or download anything. Since ADR-0015 it calls only the Azure caption service: `--caption-service-url` takes its HTTPS origin, and the bearer token comes from `PhotoIdentity__CaptionEnrichment__ServiceToken`. The local-Ollama commands on this page are the historical WI-0128 evaluation.
 
 ## Safety boundary
 
@@ -92,7 +92,7 @@ dotnet run --project src/PhotoIdentity.Cli -c Release -- narration evaluate `
   --collection $collectionId `
   --proxy-root $proxyRoot `
   --proxy-profile "jpeg-1600-q78" `
-  --ollama-base-url "http://127.0.0.1:11434" `
+  --caption-service-url "https://<container-app-fqdn>/" `
   --model $captionModel.Model `
   --target-count 50 `
   --sample-count 12 `
@@ -152,7 +152,7 @@ dotnet run --project src/PhotoIdentity.Cli -c Release -- narration evaluate `
   --collection $collectionId `
   --proxy-root $proxyRoot `
   --proxy-profile "jpeg-1600-q78" `
-  --ollama-base-url $captionModel.BaseUrl `
+  --caption-service-url "https://<container-app-fqdn>/" `
   --model $captionModel.Model `
   --caption-image-mode thumbnail `
   --ollama-context 1024 `
@@ -175,7 +175,7 @@ The positive WI-0128 result is retained as optional **photo enrichment**. Produc
 - Changing the active generation language does not rewrite older evidence. Swedish and English caption rows may coexist for the same immutable revision, and search can continue to find older Swedish text when queried in Swedish.
 - When enabled, one background worker gradually selects current photo revisions that already have the configured durable review proxy and lack caption evidence for the active generation policy.
 - Only the configured durable review proxy is opened. Photo Identity derives a temporary 480x320 JPEG in memory before model inference.
-- The Ollama endpoint remains loopback-only.
+- The thumbnail and prompt go only to the Azure caption service over HTTPS (ADR-0015); there is no local or fallback endpoint.
 - Generation is serial and continues independently of what the user views. Opening a photo, Smart Collection or slideshow never queues caption work.
 - Guard-passing and guard-blocked results are persisted as versioned revision-bound derived evidence with model/prompt/image-mode/context provenance.
 - Guard-blocked output is not exposed as a displayable caption.
@@ -186,7 +186,7 @@ The default product generation configuration reuses the successful probe:
 
 ~~~text
 Model: qwen2.5vl:3b
-Ollama endpoint: http://127.0.0.1:11434/
+Caption service: PhotoIdentity:CaptionEnrichment:ServiceUrl (HTTPS, required)
 Image mode: temporary 480x320 thumbnail
 Requested context: 1024
 Request timeout: 600 seconds
@@ -195,7 +195,7 @@ Request timeout: 600 seconds
 Optional runtime configuration keys are:
 
 ~~~text
-PhotoIdentity:CaptionEnrichment:OllamaBaseUrl
+PhotoIdentity:CaptionEnrichment:ServiceUrl
 PhotoIdentity:CaptionEnrichment:Model
 PhotoIdentity:CaptionEnrichment:ContextTokens
 PhotoIdentity:CaptionEnrichment:TimeoutSeconds

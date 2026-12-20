@@ -70,7 +70,6 @@ public sealed class PhotoCaptionEnrichmentContractTests
         Assert.Equal("wi-0128-photo-caption-v3", PhotoCaptionGenerationConfiguration.GenerationVersion);
         Assert.Equal("wi-0128-photo-caption-v2", PhotoCaptionGenerationConfiguration.SentenceAwareGenerationVersion);
         Assert.Equal("wi-0128-photo-caption-v1", PhotoCaptionGenerationConfiguration.LegacyGenerationVersion);
-        Assert.True(PhotoCaptionGenerationConfiguration.DefaultOllamaBaseUri.IsLoopback);
     }
 
     [Theory]

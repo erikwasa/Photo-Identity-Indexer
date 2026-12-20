@@ -10,8 +10,8 @@ namespace PhotoIdentity.VideoProcessing;
 /// <summary>
 /// Immutable, operator-supplied local tool/model inputs for the separately
 /// reviewed FrameEvidence worker. This is NOT a CLI, hosted service, or
-/// automatic activation. Ollama is permanently loopback, even if the operator
-/// runs a separately authorized bridge to managed Azure infrastructure.
+/// automatic activation. Captions come only from the operator-controlled Azure caption
+/// service over HTTPS (ADR-0015); there is no fallback endpoint.
 /// </summary>
 public sealed record VideoRegisteredProxyFrameProducerOptions(
     string CacheRoot, string ScratchRoot,
@@ -20,7 +20,7 @@ public sealed record VideoRegisteredProxyFrameProducerOptions(
     string OllamaModel = OllamaVisionCaptionClient.DefaultModel,
     string ExpectedClipSha256 = "", string ExpectedOllamaSha256 = "",
     Guid SelectedProxyJobId = default,
-    Uri? OllamaBaseUri = null)
+    CaptionServiceEndpoint? CaptionService = null)
 {
     public void Validate()
     {
@@ -45,12 +45,9 @@ public sealed record VideoRegisteredProxyFrameProducerOptions(
             string.IsNullOrWhiteSpace(OllamaModel) ||
             OllamaModel.Length > 100 || OllamaModel.Any(char.IsControl))
             throw new ArgumentException("Frame evidence model/tool identity is invalid.");
-        if (OllamaBaseUri is { } uri &&
-            (!uri.IsAbsoluteUri || !uri.IsLoopback ||
-             uri.Scheme is not ("http" or "https") ||
-             uri.AbsolutePath != "/" || uri.UserInfo.Length > 0 ||
-             uri.Query.Length > 0 || uri.Fragment.Length > 0))
-            throw new ArgumentException("Frame inference must use a credential-free loopback HTTP(S) origin.");
+        if (CaptionService is null)
+            throw new ArgumentException("Frame captions require the configured caption service.");
+        CaptionServiceEndpoint.Parse(CaptionService.Origin.AbsoluteUri, CaptionService.Token);
     }
 }
 
@@ -156,7 +153,7 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
                 options.ClipMergesPath);
             using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(200) };
             var captions = new OllamaVisionCaptionClient(http,
-                options.OllamaBaseUri ?? OllamaVisionCaptionClient.DefaultBaseUri,
+                options.CaptionService!,
                 options.OllamaModel);
             LocalVisionModelDescriptor descriptor =
                 await captions.GetInstalledModelAsync(token);
@@ -207,9 +204,8 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
                     throw new InvalidDataException(
                         "Bounded frame extraction failed validation.");
 
-                // Pixel disclosure via the loopback Ollama endpoint is a
-                // separately authorized operator decision. No direct Azure
-                // or third-party endpoint is configurable here.
+                // Frames go only to the configured Azure caption service
+                // (ADR-0015). No third-party or fallback endpoint exists.
                 await RequirePermit(token);
                 if (!await proxy.StillCurrentAsync(
                         proxyJobId, snapshot.RevisionId, token))

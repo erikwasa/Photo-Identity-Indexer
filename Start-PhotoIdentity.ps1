@@ -41,7 +41,7 @@ $SupportedSettings = @(
     "PhotoIdentity__VideoProcessing__CacheRoot",
     "PhotoIdentity__VideoProcessing__MaximumCacheMiB",
     "PhotoIdentity__VideoProcessing__MaximumProxyMiB",
-    "PhotoIdentity__CaptionEnrichment__OllamaBaseUrl",
+    "PhotoIdentity__CaptionEnrichment__ServiceUrl",
     "PhotoIdentity__CaptionEnrichment__Model",
     "PhotoIdentity__CaptionEnrichment__ApprovedModelSha256",
     "PhotoIdentity__CaptionEnrichment__ContextTokens",
@@ -89,14 +89,15 @@ function Assert-LauncherSettingValue {
         return
     }
 
-    if ($Name -eq "PhotoIdentity__CaptionEnrichment__OllamaBaseUrl") {
+    if ($Name -eq "PhotoIdentity__CaptionEnrichment__ServiceUrl") {
+        # ADR-0015: the Azure caption Container App, HTTPS only. The token never goes in
+        # this file: set PhotoIdentity__CaptionEnrichment__ServiceToken as a user environment variable.
         [uri]$uri = $null
         if (-not [uri]::TryCreate($Value, [UriKind]::Absolute, [ref]$uri) -or
-            -not $uri.IsLoopback -or
-            $uri.Scheme -notin @("http", "https") -or
+            $uri.Scheme -ne "https" -or
             $uri.AbsolutePath -ne "/" -or
             $uri.UserInfo -or $uri.Query -or $uri.Fragment) {
-            throw "$Name must be a credential-free loopback HTTP(S) origin."
+            throw "$Name must be a credential-free HTTPS origin."
         }
         return
     }
@@ -435,7 +436,6 @@ function Read-LauncherConfiguration {
     $publishPath = Join-Path $localApplicationRoot "app"
     $url = "http://127.0.0.1:5080"
     $settings = @{}
-    $operatorConfiguration = [pscustomobject]@{ AzureOllamaUpstreamUrl = $null }
     $configurationDirectory = $null
     $postgresConnectionEnvironmentVariable = $null
     $mobileAccess = [pscustomobject]@{
@@ -491,29 +491,6 @@ function Read-LauncherConfiguration {
                 $settings[$property.Name] = $value
             }
         }
-        if ($null -ne $parsed.PSObject.Properties["operator"] -and
-            $null -ne $parsed.operator) {
-            $operatorSection = $parsed.operator
-            if ($operatorSection -isnot [pscustomobject]) {
-                throw "operator must be a JSON object."
-            }
-            foreach ($property in $operatorSection.PSObject.Properties) {
-                if ($property.Name -ne "azureOllamaUpstreamUrl") {
-                    throw "Unsupported operator configuration property '$($property.Name)'."
-                }
-                if ($null -eq $property.Value) { continue }
-                $urlValue = ([string]$property.Value).Trim()
-                [uri]$upstream = $null
-                if (-not [uri]::TryCreate($urlValue, [UriKind]::Absolute, [ref]$upstream) -or
-                    $upstream.Scheme -ne "https" -or $upstream.IsLoopback -or
-                    $upstream.UserInfo -or $upstream.Query -or $upstream.Fragment -or
-                    $upstream.AbsolutePath -ne "/") {
-                    throw "operator.azureOllamaUpstreamUrl must be a credential-free remote HTTPS origin."
-                }
-                $operatorConfiguration.AzureOllamaUpstreamUrl = $upstream.AbsoluteUri.TrimEnd('/')
-            }
-        }
-
         $videoToolKeys = @(
             "PhotoIdentity__VideoProcessing__FfmpegPath",
             "PhotoIdentity__VideoProcessing__FfmpegSha256",
@@ -578,7 +555,6 @@ function Read-LauncherConfiguration {
         PublishPath = [IO.Path]::GetFullPath($publishPath)
         BaseUri = $baseUri
         Settings = $settings
-        Operator = $operatorConfiguration
         CatalogueProvider = "postgresql"
         PostgresConnectionEnvironmentVariable = $postgresConnectionEnvironmentVariable
         MobileAccess = $mobileAccess

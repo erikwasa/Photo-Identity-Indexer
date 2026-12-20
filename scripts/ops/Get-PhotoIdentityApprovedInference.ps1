@@ -1,12 +1,12 @@
 [CmdletBinding()]
 param(
     [string]$ConfigurationPath,
-    [switch]$VerifyOllama,
-    [switch]$AzureUpstreamOnly
+    [switch]$VerifyOllama
 )
 
-# Read-only operator bridge from launcher.json to ad hoc scripts and explicit
-# CLI flags. No model download, app startup, file mutation or caption request.
+# Read-only helper from launcher.json to ad hoc scripts and explicit CLI flags.
+# No model download, app startup, file mutation or caption request. Captioning runs
+# only on the Azure caption Container App (ADR-0015).
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
@@ -84,35 +84,6 @@ function Assert-ApprovedFile {
     return $resolved
 }
 
-$azureUpstream = $null
-if ($null -ne $config.PSObject.Properties["operator"] -and $null -ne $config.operator) {
-    if ($config.operator -isnot [pscustomobject]) {
-        throw "operator must be a JSON object."
-    }
-    $property = $config.operator.PSObject.Properties["azureOllamaUpstreamUrl"]
-    if ($null -ne $property -and -not [string]::IsNullOrWhiteSpace([string]$property.Value)) {
-        [uri]$upstreamUri = $null
-        if (-not [uri]::TryCreate(([string]$property.Value).Trim(),
-            [UriKind]::Absolute, [ref]$upstreamUri) -or
-            $upstreamUri.Scheme -ne "https" -or $upstreamUri.IsLoopback -or
-            $upstreamUri.UserInfo -or $upstreamUri.Query -or
-            $upstreamUri.Fragment -or $upstreamUri.AbsolutePath -ne "/") {
-            throw "operator.azureOllamaUpstreamUrl must be a credential-free remote HTTPS origin."
-        }
-        $azureUpstream = $upstreamUri.AbsoluteUri.TrimEnd('/')
-    }
-}
-
-if ($AzureUpstreamOnly) {
-    if ($VerifyOllama) {
-        throw "AzureUpstreamOnly cannot be combined with VerifyOllama."
-    }
-    if ([string]::IsNullOrWhiteSpace($azureUpstream)) {
-        throw "An operator-approved Azure upstream origin is not configured."
-    }
-    return [pscustomobject]@{ AzureOllamaUpstreamUrl = $azureUpstream }
-}
-
 $modelDirectory = Read-Setting "PhotoIdentity__SemanticSearch__ModelDirectory"
 $modelSha = Read-Setting "PhotoIdentity__SemanticSearch__ModelSha256"
 $vocabSha = Read-Setting "PhotoIdentity__SemanticSearch__VocabularySha256"
@@ -128,12 +99,12 @@ if ($ollamaModel.Length -gt 100 -or
 }
 $ollamaSha = Read-Setting "PhotoIdentity__CaptionEnrichment__ApprovedModelSha256"
 Assert-Sha256 -Name "Ollama model" -Value $ollamaSha
-$baseUrl = Read-Setting "PhotoIdentity__CaptionEnrichment__OllamaBaseUrl" "http://127.0.0.1:11434/"
+$baseUrl = Read-Setting "PhotoIdentity__CaptionEnrichment__ServiceUrl"
 [uri]$uri = $null
 if (-not [uri]::TryCreate($baseUrl, [UriKind]::Absolute, [ref]$uri) -or
-    -not $uri.IsLoopback -or $uri.Scheme -notin @("http", "https") -or
+    $uri.Scheme -ne "https" -or
     $uri.AbsolutePath -ne "/" -or $uri.UserInfo -or $uri.Query -or $uri.Fragment) {
-    throw "Caption OllamaBaseUrl must be a credential-free loopback HTTP(S) origin."
+    throw "Caption ServiceUrl must be a credential-free HTTPS origin."
 }
 $contextTokens = [int](Read-Setting "PhotoIdentity__CaptionEnrichment__ContextTokens" "1024")
 $timeoutSeconds = [int](Read-Setting "PhotoIdentity__CaptionEnrichment__TimeoutSeconds" "600")
@@ -146,13 +117,19 @@ $verified = $false
 if ($VerifyOllama) {
     # GET /api/tags is a model-inventory check, never a thumbnail disclosure.
     $tagsUri = $uri.AbsoluteUri.TrimEnd('/') + '/api/tags'
-    $inventory = Invoke-RestMethod -Uri $tagsUri -Method Get -TimeoutSec 15
+    # The token comes only from the environment and is never printed.
+    $headers = @{}
+    $token = [Environment]::GetEnvironmentVariable("PhotoIdentity__CaptionEnrichment__ServiceToken")
+    if (-not [string]::IsNullOrWhiteSpace($token)) {
+        $headers["Authorization"] = "Bearer $($token.Trim())"
+    }
+    $inventory = Invoke-RestMethod -Uri $tagsUri -Method Get -Headers $headers -TimeoutSec 60
     $found = @($inventory.models) | Where-Object {
         [string]::Equals([string]$_.name, $ollamaModel, [StringComparison]::Ordinal) -or
         [string]::Equals([string]$_.model, $ollamaModel, [StringComparison]::Ordinal)
     } | Select-Object -First 1
     if ($null -eq $found) {
-        throw "Approved Ollama model is not available at the configured loopback endpoint."
+        throw "Approved caption model is not available at the caption service."
     }
     $digest = ([string]$found.digest -replace '^sha256:', '').ToLowerInvariant()
     if ($digest -cne $ollamaSha) {
@@ -168,11 +145,10 @@ if ($VerifyOllama) {
     ClipVocabularySha256 = $vocabSha
     ClipMergesPath = $clipMerges
     ClipMergesSha256 = $mergesSha
-    OllamaBaseUrl = $uri.AbsoluteUri.TrimEnd('/')
+    CaptionServiceUrl = $uri.AbsoluteUri.TrimEnd('/')
     OllamaModel = $ollamaModel
     OllamaSha256 = $ollamaSha
     OllamaVerified = $verified
     CaptionContextTokens = $contextTokens
     CaptionTimeoutSeconds = $timeoutSeconds
-    AzureOllamaUpstreamUrl = $azureUpstream
 }

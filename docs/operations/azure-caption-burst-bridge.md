@@ -1,5 +1,7 @@
 # Azure caption burst through a localhost bridge
 
+> **Historical (2026-12-20).** The bridge is retired. Photo Identity now calls the Azure caption Container App directly over HTTPS ([ADR-0015](../decisions/ADR-0015-azure-only-caption-service.md); setup in [approved inference configuration](approved-inference-configuration.md)). This page records the 2026-10 burst and the Azure resource setup (GPU profile, model share, ingress IP rule), which still applies. Do not run the bridge or set `OllamaBaseUrl`.
+
 This runbook documents the operator procedure proven on the maintained Windows catalogue on 2026-10-01 for temporarily accelerating Photo Identity generated captions with an Azure-hosted NVIDIA T4 while leaving Photo Identity itself unchanged and loopback-only.
 
 **Current operator configuration:** Use [approved inference configuration](approved-inference-configuration.md) for the active launcher model name/hash, caption loopback origin and operator-only Azure upstream URL. The values in this historical accepted-burst record are evidence, not a replacement for current approval. Configuring the upstream URL alone never starts the bridge or allows inference. The Azure resource state file remains separately useful on the Azure management PC.
@@ -15,7 +17,7 @@ generation and persistence under these settings. This update supersedes
 the historical **11435** port **for the current installation only**; the
 11435 commands, measurements and diagrams below document the
 2026-10-01 experiment and must not be treated as current launcher values.
-See [the maintained configuration acceptance record](approved-inference-configuration.md#maintained-windows-configuration-observed-acceptance-2026-11-02).
+See [the maintained configuration acceptance record](approved-inference-configuration.md#historical-bridge-configuration-accepted-2026-11-02).
 A localhost URL does **not** mean inference stays on the host: the bridge
 sends authorized thumbnail content to the operator-controlled Azure app.
 

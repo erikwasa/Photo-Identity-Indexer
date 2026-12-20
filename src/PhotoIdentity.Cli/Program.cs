@@ -326,7 +326,7 @@ public static class Program
                   --clip-model ABSOLUTE_ONNX --clip-model-sha256 SHA256
                   --clip-vocab ABSOLUTE_JSON --clip-merges ABSOLUTE_TXT
                   --ollama-sha256 SHA256 [--ollama-model NAME]
-                   [--ollama-base-url LOOPBACK_URL]
+                  --caption-service-url HTTPS_ORIGIN
                   --max-frames 1..4
                   [--scene-boundaries-ms 3000,6000,9000]
                   [--apply --acknowledge-isolated-v38-rehearsal
@@ -336,7 +336,7 @@ public static class Program
                    persists to PostgreSQL v38, disarms after one attempt;
                    optional 1..6 manual scene cuts use a distinct regenerable
                    private job sampling identity; interval remains default;
-                   JPEG pixels may go to operator-selected loopback Ollama bridge)
+                   JPEG pixels go to the Azure caption service, ADR-0015)
 
               video synthetic-proxy-pilot --scratch-root TEMP_CHILD_ROOT
                                           --ffmpeg ABSOLUTE_EXE --ffmpeg-sha256 HASH
@@ -433,7 +433,7 @@ public static class Program
               narration evaluate --postgres-connection-env NAME
                                  --collection COLLECTION_ID
                                  --proxy-root DIR --proxy-profile ID
-                                 [--ollama-base-url LOOPBACK_URL]
+                                --caption-service-url HTTPS_ORIGIN
                                  [--model NAME]
                                  [--caption-image-mode proxy|thumbnail]
                                  [--ollama-context TOKENS]

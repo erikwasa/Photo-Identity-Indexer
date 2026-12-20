@@ -50,8 +50,14 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducerTests
             Path.Combine(local, "merges.txt"),
             ExpectedClipSha256: new string('c', 64),
             ExpectedOllamaSha256: new string('d', 64),
-            SelectedProxyJobId: Guid.NewGuid());
+            SelectedProxyJobId: Guid.NewGuid(),
+            CaptionService: CaptionServiceEndpoint.Parse("https://caption.test/", null));
         options.Validate();
+        // ADR-0015: frames go only to the configured HTTPS caption service.
+        Assert.Throws<ArgumentException>(() =>
+            (options with { CaptionService = null }).Validate());
+        Assert.Throws<ArgumentException>(() =>
+            (options with { CaptionService = new(new Uri("http://127.0.0.1:11434/"), null) }).Validate());
         Assert.Throws<ArgumentException>(() =>
             (options with { FfmpegSha256 = "not-approved" }).Validate());
         Assert.Throws<ArgumentException>(() =>

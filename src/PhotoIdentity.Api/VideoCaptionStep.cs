@@ -13,6 +13,9 @@ public enum VideoCaptionOutcome
     Failed,
     /// <summary>Video processing is off or busy; nothing was recorded. Affects every video.</summary>
     NotReady,
+    /// <summary>The caption service failed its health check before any job was claimed;
+    /// nothing was recorded. Affects every video; the reason is <see cref="VideoCaptionStep.ServiceCode"/>.</summary>
+    ServiceUnavailable,
     /// <summary>This video cannot be captioned now (its playable copy or job was refused);
     /// nothing was recorded. Other videos go on.</summary>
     Skipped,
@@ -21,15 +24,17 @@ public enum VideoCaptionOutcome
 /// <summary>
 /// #1033 caption step of the background lane: the same FrameEvidence job, lease and
 /// producer as the selected-frame CLI, run in the app. Frames come only from the
-/// SHA-verified playable copy; captions from the loopback Ollama that photo captions use
-/// (ADR-0011/0013), with the CLIP model of semantic search. Publication is atomic in the
-/// frame-evidence repository, so a timeout or partial output publishes nothing.
+/// SHA-verified playable copy; captions from the Azure caption service that photo captions
+/// use (ADR-0015), with the CLIP model of semantic search. The service is health-checked
+/// before a job is claimed. Publication is atomic in the frame-evidence repository, so a
+/// timeout or partial output publishes nothing.
 /// </summary>
 public sealed class VideoCaptionStep(
     PostgresCatalogueDatabase database,
     IConfiguration configuration,
     PhotoSemanticSearchConfiguration clip,
     PhotoCaptionGenerationConfiguration ollama,
+    CaptionServiceMonitor service,
     Func<VideoRegisteredProxyFrameProducerOptions, IVideoFrameEvidenceProducer>? producer = null)
 {
     internal const string ScratchName = "photoidentity-frame-evidence-enrichment";
@@ -43,8 +48,12 @@ public sealed class VideoCaptionStep(
         MaximumExtractedFrames: VideoFrameSceneSamplingIdentity.MaximumFrames,
         MaximumJobSeconds: 13 * 60);
 
-    /// <summary>FFmpeg, the CLIP files and both pinned model digests are configured.</summary>
+    /// <summary>The caption service's last health answer, shown while captions pause.</summary>
+    public string ServiceCode => service.CurrentCode;
+
+    /// <summary>FFmpeg, the CLIP files, both pinned model digests and the caption service are configured.</summary>
     public bool IsConfigured =>
+        ollama.Endpoint is not null &&
         VideoProcessingPaths.ToolsConfigured(configuration) &&
         VideoDerivativeArtifactPath.IsHash(clip.ExpectedModelSha256) &&
         VideoDerivativeArtifactPath.IsHash(ollama.ApprovedModelSha256) &&
@@ -63,6 +72,10 @@ public sealed class VideoCaptionStep(
         if (proxyJob is null || Plan(video.DurationSeconds) is not { } plan)
             return VideoCaptionOutcome.Skipped;
         (int frames, string policy) = plan;
+        // Before a job is claimed: while the service is down, unauthorized, serving another
+        // model or still starting, no attempt is used and nothing is recorded.
+        if (!(await service.CheckAsync(token)).IsReady)
+            return VideoCaptionOutcome.ServiceUnavailable;
 
         string ffmpegSha = VideoProcessingPaths.Tool(configuration, "FfmpegSha256")!;
         var options = new VideoRegisteredProxyFrameProducerOptions(
@@ -71,7 +84,7 @@ public sealed class VideoCaptionStep(
             VideoProcessingPaths.Tool(configuration, "FfmpegPath")!, ffmpegSha,
             clip.ModelPath, clip.TokenizerVocabularyPath, clip.TokenizerMergesPath,
             ollama.Model, clip.ExpectedModelSha256!, ollama.ApprovedModelSha256!,
-            SelectedProxyJobId: proxyJob.Value, OllamaBaseUri: ollama.OllamaBaseUri);
+            SelectedProxyJobId: proxyJob.Value, CaptionService: ollama.Endpoint);
         options.Validate();
 
         // The job's source size is its identity only: the original is never read,

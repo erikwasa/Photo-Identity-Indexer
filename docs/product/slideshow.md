@@ -58,7 +58,7 @@ When **Show photo captions** is enabled, the slideshow performs one read-only lo
 
 Caption evidence remains derived photo data with revision/model/prompt/image-mode/context provenance. Production caption output is normalized to one complete sentence of at most 20 words before the generated-text guard screens unsupported relationship, event, date/year, age and possible proper-name/location claims. Malformed/token-truncated output remains blocked and is never exposed to slideshow presentation. Swedish and English evidence are stored separately.
 
-The local Ollama runtime and model belong to the archive-enrichment producer, not to the slideshow feature.
+The caption service (our Azure Container App, ADR-0015) and its model belong to the archive-enrichment producer, not to the slideshow feature.
 
 ## Protected slideshow mode
 

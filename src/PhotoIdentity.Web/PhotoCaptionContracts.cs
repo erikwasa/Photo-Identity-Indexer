@@ -12,7 +12,8 @@ public sealed record PhotoCaptionEnrichmentStatusResponse(
     DateTimeOffset? LastActivityAtUtc,
     DateTimeOffset? NextAttemptAtUtc,
     string Model,
-    string GenerationVersion);
+    string GenerationVersion,
+    string ServiceState);
 
 public sealed record PhotoCaptionResponse(
     string RevisionId,
