@@ -64,8 +64,13 @@ public sealed class VideoCaptionStep(
     {
         VideoProcessingControlState control =
             await new PostgresVideoProcessingControlRepository(database).GetAsync(token);
-        if (!control.Enabled || control.Paused ||
-            (await new PostgresVideoProcessingQueueInspector(database).GetOverviewAsync(token)).Running > 0)
+        if (!control.Enabled || control.Paused)
+            return VideoCaptionOutcome.NotReady;
+        // Only a live lease makes captions wait (#1058). A job whose lease expired is
+        // recovered by the claim below, inside the claim lock, as Advance archive's is.
+        VideoProcessingQueueOverview queue =
+            await new PostgresVideoProcessingQueueInspector(database).GetOverviewAsync(token);
+        if (queue.Running - queue.ExpiredLeases > 0)
             return VideoCaptionOutcome.NotReady;
         Guid? proxyJob = await new PostgresVideoFrameProxyPilotSource(database)
             .FindCurrentProxyJobAsync(video.RevisionId.Value, token);
