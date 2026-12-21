@@ -52,6 +52,9 @@ public sealed class VideoCaptionStep(
     /// <summary>The caption service's last health answer, shown while captions pause.</summary>
     public string ServiceCode => service.CurrentCode;
 
+    /// <summary>The last claimed attempt's path-free result, for the lane's failure warning.</summary>
+    public VideoWorkerCycleResult? LastAttempt { get; private set; }
+
     /// <summary>FFmpeg, the CLIP files, both pinned model digests and the caption service are configured.</summary>
     public bool IsConfigured =>
         ollama.Endpoint is not null &&
@@ -122,6 +125,7 @@ public sealed class VideoCaptionStep(
         VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
             .RunOneAsync(Budget, new VideoFrameEvidenceWorkerAdapter(database, frameProducer),
                 selectedJobId: job, token: token);
+        LastAttempt = result;
         return result.Published ? VideoCaptionOutcome.Published
             : result.Claimed ? VideoCaptionOutcome.Failed
             : VideoCaptionOutcome.Skipped;

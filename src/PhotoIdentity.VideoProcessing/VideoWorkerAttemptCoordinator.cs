@@ -99,7 +99,7 @@ public sealed class VideoWorkerAttemptCoordinator(PostgresCatalogueDatabase data
                 "selected-authorization-expired" => permit.ReasonCode,
                 _ => "authorization-refused"
             };
-            return new(true, false, permit.ReasonCode,
+            return new(true, false, safeReason,
                 new("lease-safety", safeReason));
         }
 
@@ -168,7 +168,7 @@ public sealed class VideoWorkerAttemptCoordinator(PostgresCatalogueDatabase data
                 "FrameEvidence" => (await new PostgresVideoFrameEvidenceRepository(database)
                     .GetCurrentAsync(lease.Id, token)) is { } evidence &&
                     evidence.Provenance.RevisionId == lease.RevisionId &&
-                    evidence.Items.Count == lease.RequestedFrames,
+                    PostgresVideoFrameEvidenceRepository.FrameCountMatches(lease, evidence.Items.Count),
                 "FaceEvidence" => await new PostgresVideoFaceReviewRepository(
                     database, TimeProvider.System).HasCurrentJobReceiptAsync(
                     lease.Id, lease.RevisionId, token),

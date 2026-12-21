@@ -444,6 +444,108 @@ public sealed class VideoFrameEvidenceWorkerAdapterTests
         }
     }
 
+    /// <summary>#1066: the coordinator checks the stored receipt itself, whatever the adapter reports.
+    /// Each case publishes a valid batch and then changes the stored rows.</summary>
+    [Theory]
+    [InlineData(true, "", true)] // one still kept of three requested
+    [InlineData(true, "DELETE FROM video_frame_evidence_batches WHERE job_id=@job;", false)]
+    [InlineData(true, "UPDATE video_frame_evidence_batches SET asset_revision_id=@other WHERE job_id=@job;", false)]
+    [InlineData(true, AddThreeStills, false)] // four stills of three requested
+    [InlineData(false, "", true)]
+    [InlineData(false, DropOneStill, false)]
+    [InlineData(false, AddThreeStills, false)]
+    public async Task Coordinator_accepts_fewer_stills_only_for_a_story_receipt(
+        bool story, string change, bool accepted)
+    {
+        await using PostgresTestDatabaseLease testDatabase = PostgresTestDatabaseLease.Create();
+        await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
+        await database.InitializeAsync();
+        Guid revision = Guid.NewGuid(), other = Guid.NewGuid();
+        async Task ExecuteAsync(string sql, Guid job)
+        {
+            await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+            await using NpgsqlCommand command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.Parameters.AddWithValue("revision", revision);
+            command.Parameters.AddWithValue("other", other);
+            command.Parameters.AddWithValue("job", job);
+            await command.ExecuteNonQueryAsync();
+        }
+        await ExecuteAsync("""
+            INSERT INTO sources(id,kind,root_locator,created_at_utc)
+            VALUES (@job,'local-folder','receipt-test',now());
+            INSERT INTO assets(id,source_id,source_key,created_at_utc,media_kind)
+            VALUES (@revision,@job,'a.mp4',now(),'video'), (@other,@job,'b.mp4',now(),'video');
+            INSERT INTO asset_revisions(id,asset_id,content_sha256,size_bytes,
+                observed_at_utc,media_type,media_kind)
+            VALUES (@revision,@revision,repeat('a',64),4000,now(),'video/mp4','video'),
+                   (@other,@other,repeat('b',64),4000,now(),'video/mp4','video');
+            INSERT INTO video_revision_metadata(asset_revision_id,inspection_status,duration_seconds,
+                color_transfer,inspected_at_utc,tool_sha256,inspection_profile_id)
+            VALUES (@revision,'supported',12,'bt709',now(),repeat('c',64),'synthetic'),
+                   (@other,'supported',12,'bt709',now(),repeat('c',64),'synthetic');
+            UPDATE video_processing_control SET enabled=true,paused=false WHERE singleton_id=1;
+            """, Guid.NewGuid());
+
+        VideoFrameSamplingPlan plan = story
+            ? VideoFrameStorySelector.Select(2_000, [], [], 3)
+            : VideoFrameSceneSamplingIdentity.BuildPlan(
+                12m, 3, VideoFrameSceneSamplingIdentity.CreateInterval(3));
+        Assert.Equal(story ? 1 : 3, plan.Samples.Count);
+        VideoFrameEvidenceProduction production = Good(revision, plan);
+        if (story)
+            production = production with
+            {
+                Batch = production.Batch with
+                {
+                    Provenance = production.Batch.Provenance with { CombinePromptVersion = "synthetic-combine-v1" },
+                    Description = "A synthetic description.",
+                },
+            };
+        var budget = new VideoProcessingBudget(
+            Enabled: true, Paused: false, MaximumConcurrentJobs: 1,
+            MaximumSourceBytes: 5000, MaximumTemporaryBytes: 30000, MaximumExtractedFrames: 4);
+        Guid job = await new PostgresVideoProcessingJobRepository(database).EnqueueAsync(
+            new VideoDerivativeJobIdentity(AssetRevisionId.From(revision), VideoDerivativeKind.FrameEvidence,
+                plan.PolicyVersion, VideoFrameExtractionProfile.Version, new string('e', 64)),
+            budget, new VideoProcessingCandidate(true, false, true, true, 4000, 16000, 3));
+        var publisher = new VideoFrameEvidenceWorkerAdapter(database,
+            new SyntheticProducer((_, _) => Task.FromResult(production)));
+
+        VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database).RunOneAsync(
+            budget, new ChangedReceiptAdapter(publisher,
+                () => change.Length == 0 ? Task.CompletedTask : ExecuteAsync(change, job)));
+
+        Assert.Equal((accepted, accepted ? "published" : "publication-required"),
+            (result.Published, result.ReasonCode));
+    }
+
+    private const string AddThreeStills = """
+        INSERT INTO video_frame_evidence_frames(job_id,ordinal,timestamp_ms,caption,embedding_le_f32)
+        SELECT job_id, frame_count + extra, 11990 + extra, 'Extra still.', decode(repeat('00',12),'hex')
+        FROM video_frame_evidence_batches CROSS JOIN generate_series(0,2) extra WHERE job_id=@job;
+        UPDATE video_frame_evidence_batches SET frame_count=frame_count+3 WHERE job_id=@job;
+        """;
+
+    private const string DropOneStill = """
+        DELETE FROM video_frame_evidence_frames WHERE job_id=@job AND ordinal=2;
+        UPDATE video_frame_evidence_batches SET frame_count=2 WHERE job_id=@job;
+        """;
+
+    private sealed class ChangedReceiptAdapter(
+        IVideoPublishedDerivativeAdapter inner, Func<Task> change) : IVideoPublishedDerivativeAdapter
+    {
+        public string? RequiredDerivativeKind => inner.RequiredDerivativeKind;
+        public async Task<VideoDerivativeAttemptReport> ProcessAsync(
+            VideoProcessingJobLease lease, CancellationToken token)
+        {
+            VideoDerivativeAttemptReport report = await inner.ProcessAsync(lease, token);
+            Assert.True(report.Published);
+            await change();
+            return report;
+        }
+    }
+
     private sealed class SyntheticProducer(
         Func<VideoProcessingJobLease, CancellationToken,
             Task<VideoFrameEvidenceProduction>> execute) : IVideoFrameEvidenceProducer
