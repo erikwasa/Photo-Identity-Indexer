@@ -3,9 +3,9 @@ using System.Globalization;
 namespace PhotoIdentity.Web.Contracts;
 
 /// <summary>
-/// Browser DTOs for the existing, default-off, revision-scoped production face
-/// review API. These contain geometry and suggestions, never source paths,
-/// pixels, embeddings or an automatically accepted video-person association.
+/// Browser DTOs for the revision-scoped production face review API. These
+/// contain geometry and suggestions, never source paths, pixels or embeddings.
+/// A video-person tag comes only from a human confirmation.
 /// </summary>
 public sealed record PersistedVideoFaceSuggestion(
     string PersonId, string DisplayName, int Rank, double Similarity, bool Selectable);
@@ -22,12 +22,10 @@ public sealed record PersistedVideoFaceObservation(
 public sealed record PersistedVideoFaceBatch(
     string RevisionId, string BatchId, string ProducerVersion,
     string DetectorModelId, string SFaceModelId, string AlignmentProtocol,
-    IReadOnlyList<PersistedVideoFaceObservation> Observations,
-    bool PresencePromotionEnabled = false);
+    IReadOnlyList<PersistedVideoFaceObservation> Observations);
 
 public sealed record PersistedVideoFaceDecisionRequest(string Decision, string? PersonId);
-public sealed record PersistedVideoFacePresenceRequest(string PersonId, bool ExplicitlyApproved);
-public sealed record PersistedVideoFacePresenceOutcome(string Status, bool VideoPersonTagChanged);
+public sealed record PersistedVideoFaceDecisionOutcome(bool Changed, string? Tag);
 
 /// <summary>
 /// Pure, deterministic presence-first presentation. A confirmed identity may

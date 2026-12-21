@@ -10,7 +10,7 @@ namespace PhotoIdentity_Integration_Tests;
 public sealed class VideoFacePresenceReviewContractTests
 {
     [Fact]
-    public void Presence_is_never_automatically_enabled_in_browser_contract()
+    public void Presence_is_absent_until_a_face_is_confirmed_in_browser_contract()
     {
         var face = new PersistedVideoFaceObservation(
             Guid.NewGuid().ToString("D"), 0, 4000, 0, 1600, 900,
@@ -18,58 +18,53 @@ public sealed class VideoFacePresenceReviewContractTests
         var batch = new PersistedVideoFaceBatch(
             Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"),
             "test", "test", "test", "test", [face]);
-        Assert.False(batch.PresencePromotionEnabled);
         Assert.Null(face.Presence);
         Assert.Equal(1, VideoFaceReviewPresentation.DistinctConfirmedPeople(batch.Observations));
     }
 
     [Fact]
-    public void Human_presence_is_separately_opt_in_and_keeps_photo_identity_untouched()
+    public void Confirming_tags_the_video_with_no_separate_presence_path()
     {
         string root = Root();
         string api = File.ReadAllText(Path.Combine(root, "src", "PhotoIdentity.Api",
             "VideoFaceReviewEndpoints.cs"));
-        string repo = File.ReadAllText(Path.Combine(root,
-            "src", "PhotoIdentity.Persistence.Postgres",
-            "PostgresVideoFacePresenceRepository.cs"));
-        string migration = File.ReadAllText(Path.Combine(root,
-            "src", "PhotoIdentity.Persistence.Postgres",
-            "PostgresCatalogueDatabase.VideoFacePresenceSchema.cs"));
         string reviewRepo = File.ReadAllText(Path.Combine(root,
             "src", "PhotoIdentity.Persistence.Postgres",
             "PostgresVideoFaceReviewRepository.cs"));
+        string migration = File.ReadAllText(Path.Combine(root,
+            "src", "PhotoIdentity.Persistence.Postgres",
+            "PostgresCatalogueDatabase.VideoFacePresenceSchema.cs"));
         string ui = File.ReadAllText(Path.Combine(root, "src",
             "PhotoIdentity.Web", "Pages", "VideoFacePersistedReview.razor"));
 
-        Assert.Contains("PhotoIdentity:VideoFacePresencePromotionEnabled", api);
-        Assert.Contains("PresenceEnabled(settings)", api);
-        Assert.Contains("request.ExplicitlyApproved", api);
+        // #1055: no setting, approval, second button or presence route.
+        Assert.False(File.Exists(Path.Combine(root, "src", "PhotoIdentity.Persistence.Postgres",
+            "PostgresVideoFacePresenceRepository.cs")));
+        Assert.DoesNotContain("VideoFacePresencePromotionEnabled", api);
+        Assert.DoesNotContain("/presence", api);
+        Assert.DoesNotContain("ExplicitlyApproved", api);
+        Assert.DoesNotContain("I explicitly approve", ui);
+        Assert.DoesNotContain("Add confirmed person to video", ui);
+        Assert.DoesNotContain("Undo this face-based presence", ui);
+        Assert.Contains("is now tagged on this video", ui);
+        Assert.Contains("was already tagged on this video", ui);
+        Assert.Contains("Show already reviewed faces", ui);
         Assert.Contains("NoStore(context)", api);
-        Assert.Contains("MapPost", api);
-        Assert.Contains("MapDelete", api);
-        Assert.Contains("PromotePresenceAsync", api);
-        Assert.Contains("UndoPresenceAsync", api);
-        Assert.Contains("job.status='succeeded'", repo);
-        Assert.Contains("job.derivative_kind=@kind", repo);
-        Assert.Contains("source_copy_exclusions", repo);
-        Assert.Contains("FOR UPDATE OF source", repo);
-        Assert.Contains("FOR UPDATE OF asset", repo);
-        Assert.Contains("FOR UPDATE OF f", repo);
-        Assert.Contains("action_kind='add'", repo);
-        Assert.Contains("already-present", repo);
-        Assert.Contains("already-linked", repo);
+
+        // Tagging stays human-confirmed, attested and source-locked.
+        Assert.Contains("job.status='succeeded'", reviewRepo);
+        Assert.Contains("job.derivative_kind=@kind", reviewRepo);
+        Assert.Contains("source_copy_exclusions", reviewRepo);
+        Assert.Contains("FOR UPDATE OF s", reviewRepo);
+        Assert.Contains("FOR UPDATE OF asset", reviewRepo);
+        Assert.Contains("FOR UPDATE OF f", reviewRepo);
         Assert.Contains("video_face_presence_actions", migration);
         Assert.Contains("ON DELETE CASCADE", migration);
-        Assert.Contains("Undo the linked video-person presence", reviewRepo);
-        Assert.Contains("I explicitly approve adding", ui);
-        Assert.Contains("Undo this face-based presence", ui);
-        Assert.Contains("Show already reviewed faces", ui);
-        Assert.DoesNotContain("photo_person_actions", repo);
-        Assert.DoesNotContain("FaceEmbedder", repo);
-        Assert.DoesNotContain("YuNetFaceDetector", repo);
-        Assert.DoesNotContain("OneDriveVideoLocalStager", repo);
+        Assert.DoesNotContain("photo_person_actions", reviewRepo);
+        Assert.DoesNotContain("FaceEmbedder", reviewRepo);
+        Assert.DoesNotContain("YuNetFaceDetector", reviewRepo);
+        Assert.DoesNotContain("OneDriveVideoLocalStager", reviewRepo);
     }
-
     private static string Root()
     {
         foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })

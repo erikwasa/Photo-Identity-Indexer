@@ -298,86 +298,58 @@ public sealed class VideoFaceLeasedPublicationTests
             }
             Assert.True(await scopes.DisarmAsync(emptyGrant));
 
-            // v46: human review alone never creates video-person tags. Only a
-            // separately approved, revision/source/lease-fenced operation
-            // can write one owned add, and undo cannot touch other edits.
-            var presence = new PostgresVideoFacePresenceRepository(
-                database, TimeProvider.System);
+            // #1055: confirming a person tags them on the video in the same
+            // transaction. Any other decision removes the tag only when this
+            // face owns it; a manual or since-edited tag is never removed.
             var details = new PostgresVideoDetailsRepository(database, TimeProvider.System);
             Guid observationId = Guid.Parse(observation.Id);
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                presence.PromoteAsync(revision, observationId, person, "synthetic"));
-            Assert.Empty((await details.GetAsync(revision))!.People);
-            Assert.True(await review.RecordDecisionAsync(
-                revision, observationId, "known", person, "synthetic"));
-            Assert.Empty((await details.GetAsync(revision))!.People);
+            async Task<int> TaggedAsync() => (await details.GetAsync(revision))!.People.Count;
+            Task<VideoFaceDecisionOutcome> DecideAsync(string decision, Guid? who = null) =>
+                review.RecordDecisionAsync(revision, observationId, decision, who, "synthetic");
+            Assert.Equal(0, await TaggedAsync());
 
-            VideoFacePresenceOutcome added = await presence.PromoteAsync(
-                revision, observationId, person, "synthetic");
-            Assert.Equal("linked", added.Status);
-            Assert.True(added.VideoPersonTagChanged);
-            Assert.Single((await details.GetAsync(revision))!.People);
+            Assert.Equal(new VideoFaceDecisionOutcome(true, "tagged"),
+                await DecideAsync("known", person));
+            Assert.Equal(1, await TaggedAsync());
             VideoFacePresenceLink link = Assert.IsType<VideoFacePresenceLink>(
                 Assert.Single((await review.GetCurrentAsync(revision))!.Observations).Presence);
             Assert.Equal(person.ToString("D"), link.PersonId);
             Assert.True(link.VideoTagStillCurrent);
-
-            VideoFacePresenceOutcome retry = await presence.PromoteAsync(
-                revision, observationId, person, "synthetic");
-            Assert.Equal("already-linked", retry.Status);
-            Assert.False(retry.VideoPersonTagChanged);
-            Assert.False(await review.RecordDecisionAsync(
-                revision, observationId, "known", person, "synthetic"));
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                review.RecordDecisionAsync(
-                    revision, observationId, "unknown", null, "synthetic"));
-
-            VideoFacePresenceOutcome undone = await presence.UndoAsync(
-                revision, observationId, "synthetic");
-            Assert.Equal("unlinked", undone.Status);
-            Assert.True(undone.VideoPersonTagChanged);
-            Assert.Empty((await details.GetAsync(revision))!.People);
+            Assert.Equal(new VideoFaceDecisionOutcome(false, null),
+                await DecideAsync("known", person));
+            Assert.Equal(new VideoFaceDecisionOutcome(true, "untagged"),
+                await DecideAsync("unknown"));
+            Assert.Equal(0, await TaggedAsync());
             Assert.Null(Assert.Single((await review.GetCurrentAsync(revision))!.Observations).Presence);
-            Assert.Equal("already-unlinked",
-                (await presence.UndoAsync(revision, observationId, "synthetic")).Status);
-            Assert.True(await review.RecordDecisionAsync(
-                revision, observationId, "unknown", null, "synthetic"));
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                presence.PromoteAsync(revision, observationId, person, "synthetic"));
 
-            // Existing manual presence is never claimed as promotion-owned;
-            // a no-op promote must not make that manual tag undoable.
-            Assert.True(await review.RecordDecisionAsync(
-                revision, observationId, "known", person, "synthetic"));
+            // Already tagged by hand: no duplicate, and clearing keeps it.
             await details.SetPersonAsync(revision, person, true, "manual-test");
-            VideoFacePresenceOutcome existing = await presence.PromoteAsync(
-                revision, observationId, person, "synthetic");
-            Assert.Equal("already-present", existing.Status);
-            Assert.False(existing.VideoPersonTagChanged);
-            Assert.Equal("already-unlinked",
-                (await presence.UndoAsync(revision, observationId, "synthetic")).Status);
-            Assert.Single((await details.GetAsync(revision))!.People);
+            Assert.Equal(new VideoFaceDecisionOutcome(true, "already-tagged"),
+                await DecideAsync("known", person));
+            Assert.Equal(1, await TaggedAsync());
+            Assert.Null(Assert.Single((await review.GetCurrentAsync(revision))!.Observations).Presence);
+            Assert.Equal(new VideoFaceDecisionOutcome(true, null), await DecideAsync("clear"));
+            Assert.Equal(1, await TaggedAsync());
             await details.SetPersonAsync(revision, person, false, "manual-test");
 
-            // A subsequent manual removal takes precedence over the original
-            // face-owned add. Undo only records unlink, not a second removal.
-            Assert.Equal("linked",
-                (await presence.PromoteAsync(revision, observationId, person, "synthetic")).Status);
+            // A tag edited by hand after the confirmation is left alone.
+            Assert.Equal(new VideoFaceDecisionOutcome(true, "tagged"),
+                await DecideAsync("known", person));
             await details.SetPersonAsync(revision, person, false, "manual-test");
+            await details.SetPersonAsync(revision, person, true, "manual-test");
             Assert.False(Assert.IsType<VideoFacePresenceLink>(
                 Assert.Single((await review.GetCurrentAsync(revision))!.Observations).Presence)
                 .VideoTagStillCurrent);
-            VideoFacePresenceOutcome afterManual = await presence.UndoAsync(
-                revision, observationId, "synthetic");
-            Assert.Equal("unlinked", afterManual.Status);
-            Assert.False(afterManual.VideoPersonTagChanged);
-            Assert.Empty((await details.GetAsync(revision))!.People);
+            Assert.Equal(new VideoFaceDecisionOutcome(true, null), await DecideAsync("cannot-tell"));
+            Assert.Equal(1, await TaggedAsync());
+            await details.SetPersonAsync(revision, person, false, "manual-test");
 
+            // Another revision, or a photo, is refused.
             await Assert.ThrowsAsync<KeyNotFoundException>(() =>
-                presence.PromoteAsync(emptyRevision, observationId, person, "synthetic"));
+                review.RecordDecisionAsync(emptyRevision, observationId, "known", person, "synthetic"));
             await Assert.ThrowsAsync<KeyNotFoundException>(() =>
-                presence.UndoAsync(AssetRevisionId.From(photoId),
-                    observationId, "synthetic"));
+                review.RecordDecisionAsync(AssetRevisionId.From(photoId),
+                    observationId, "known", person, "synthetic"));
 
             await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             await using (NpgsqlCommand trace = connection.CreateCommand())
@@ -394,14 +366,14 @@ public sealed class VideoFaceLeasedPublicationTests
                 Assert.True(await reader.ReadAsync());
                 Assert.Equal(4L, reader.GetInt64(0)); // link, unlink, link, unlink
                 Assert.Equal(0L, reader.GetInt64(1));
-                Assert.Equal(6L, reader.GetInt64(2)); // two linked cycles + manual add/remove
+                // Face add/remove, manual add/remove, face add, three manual edits.
+                Assert.Equal(8L, reader.GetInt64(2));
             }
 
-            // HTTP vertical slice: exercise the *actual* default-off
-            // endpoint handlers with this same synthetic lease-attested
-            // PostgreSQL fixture; no original media or inference.
+            // HTTP vertical slice: the actual endpoint handlers on this same
+            // synthetic lease-attested PostgreSQL fixture; no original media.
             await VerifyFaceReviewHttpAsync(
-                database, review, presence, details, revision,
+                database, review, details, revision,
                 emptyRevision, observationId, person);
 
             // Source exclusion revokes even an empty job receipt, without
@@ -437,7 +409,7 @@ public sealed class VideoFaceLeasedPublicationTests
             }
             Assert.Null(await review.GetCurrentAsync(revision));
             await Assert.ThrowsAsync<KeyNotFoundException>(() =>
-                presence.PromoteAsync(revision, observationId, person, "synthetic"));
+                review.RecordDecisionAsync(revision, observationId, "unknown", null, "synthetic"));
             await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
             await using (NpgsqlCommand purged = connection.CreateCommand())
             {
@@ -470,7 +442,6 @@ public sealed class VideoFaceLeasedPublicationTests
     private static async Task VerifyFaceReviewHttpAsync(
         PostgresCatalogueDatabase database,
         PostgresVideoFaceReviewRepository review,
-        PostgresVideoFacePresenceRepository presence,
         PostgresVideoDetailsRepository details,
         AssetRevisionId revision, AssetRevisionId excludedRevision,
         Guid faceId, Guid personId)
@@ -479,10 +450,8 @@ public sealed class VideoFaceLeasedPublicationTests
         builder.WebHost.UseTestServer();
         builder.Configuration["PhotoIdentity:VideoLibraryEnabled"] = "false";
         builder.Configuration["PhotoIdentity:VideoFaceNativeCropEnabled"] = "false";
-        builder.Configuration["PhotoIdentity:VideoFacePresencePromotionEnabled"] = "false";
         builder.Services.AddSingleton(database);
         builder.Services.AddSingleton(review);
-        builder.Services.AddSingleton(presence);
         builder.Services.AddSingleton(new PostgresVideoFaceNativeCropRepository(database));
         builder.Services.AddSingleton<VideoFaceNativeCropService>();
 
@@ -509,31 +478,26 @@ public sealed class VideoFaceLeasedPublicationTests
             await client.PostAsJsonAsync(decisionUrl,
                 new { decision = kind, personId = personChoice?.ToString("D") });
 
-        async Task<HttpResponseMessage> Promote(bool approved, string? personChoice = null) =>
-            await client.PostAsJsonAsync(presenceUrl,
-                new
-                {
-                    personId = personChoice ?? personId.ToString("D"),
-                    explicitlyApproved = approved
-                });
+        static async Task<string?> TagAsync(HttpResponseMessage result)
+        {
+            using JsonDocument json = JsonDocument.Parse(
+                await result.Content.ReadAsStringAsync());
+            JsonElement tag = json.RootElement.GetProperty("tag");
+            return tag.ValueKind == JsonValueKind.Null ? null : tag.GetString();
+        }
 
-        // Before any opt-in, all five review/crop/mutation paths must fail
-        // closed, regardless of persisted FaceEvidence in PostgreSQL.
+        // With the video library off, review and crop fail closed.
         using (HttpResponseMessage get = await client.GetAsync(root))
         using (HttpResponseMessage choose = await Decision("unknown"))
-        using (HttpResponseMessage add = await Promote(true))
-        using (HttpResponseMessage undo = await client.DeleteAsync(presenceUrl))
         using (HttpResponseMessage crop = await client.GetAsync(cropUrl))
         {
-            foreach (HttpResponseMessage result in new[] { get, choose, add, undo, crop })
+            foreach (HttpResponseMessage result in new[] { get, choose, crop })
             {
                 Assert.Equal(HttpStatusCode.NotFound, result.StatusCode);
                 AssertNoStore(result);
             }
         }
 
-        // Opening review alone may not activate the promotion or
-        // original-media native-crop path.
         builder.Configuration["PhotoIdentity:VideoLibraryEnabled"] = "true";
         using (HttpResponseMessage get = await client.GetAsync(root))
         {
@@ -541,7 +505,7 @@ public sealed class VideoFaceLeasedPublicationTests
             AssertNoStore(get);
             using JsonDocument json = JsonDocument.Parse(
                 await get.Content.ReadAsStringAsync());
-            Assert.False(json.RootElement.GetProperty("presencePromotionEnabled").GetBoolean());
+            Assert.False(json.RootElement.TryGetProperty("presencePromotionEnabled", out _));
             Assert.Single(json.RootElement.GetProperty("observations").EnumerateArray());
         }
         // A legitimate zero-detected-face leased receipt must be a 200
@@ -553,7 +517,6 @@ public sealed class VideoFaceLeasedPublicationTests
             using JsonDocument json = JsonDocument.Parse(
                 await get.Content.ReadAsStringAsync());
             Assert.Empty(json.RootElement.GetProperty("observations").EnumerateArray());
-            Assert.False(json.RootElement.GetProperty("presencePromotionEnabled").GetBoolean());
         }
         using (HttpResponseMessage get = await client.GetAsync(
             "/api/videos/not-a-guid/face-review"))
@@ -566,125 +529,49 @@ public sealed class VideoFaceLeasedPublicationTests
             Assert.Equal(HttpStatusCode.NotFound, unknownFace.StatusCode);
         using (HttpResponseMessage noFaces = await client.PostAsJsonAsync(
             missing + "/" + faceId.ToString("D") + "/decision",
-            new { decision = "unknown", personId = (string?)null }))
+            new { decision = "known", personId = personId.ToString("D") }))
             Assert.Equal(HttpStatusCode.NotFound, noFaces.StatusCode);
-        using (HttpResponseMessage add = await Promote(true))
-            Assert.Equal(HttpStatusCode.NotFound, add.StatusCode);
-        using (HttpResponseMessage undo = await client.DeleteAsync(presenceUrl))
-            Assert.Equal(HttpStatusCode.NotFound, undo.StatusCode);
 
-        // A review decision can be saved through HTTP without creating
-        // a tag. Explicit promotion remains a *separate* action.
         using (HttpResponseMessage unknown = await Decision("unknown"))
         {
             Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
             AssertNoStore(unknown);
+            Assert.Null(await TagAsync(unknown));
         }
         Assert.Empty((await details.GetAsync(revision))!.People);
         using (HttpResponseMessage invalid = await Decision("known"))
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        using (HttpResponseMessage chosen = await Decision("known", personId))
-            Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
-        Assert.Empty((await details.GetAsync(revision))!.People);
-
-        builder.Configuration["PhotoIdentity:VideoFacePresencePromotionEnabled"] = "true";
-        using (HttpResponseMessage current = await client.GetAsync(root))
-        {
-            Assert.Equal(HttpStatusCode.OK, current.StatusCode);
-            using JsonDocument json = JsonDocument.Parse(
-                await current.Content.ReadAsStringAsync());
-            Assert.True(json.RootElement.GetProperty("presencePromotionEnabled").GetBoolean());
-            Assert.Equal("known",
-                json.RootElement.GetProperty("observations")[0]
-                    .GetProperty("decision").GetString());
-        }
-        using (HttpResponseMessage notApproved = await Promote(false))
-            Assert.Equal(HttpStatusCode.BadRequest, notApproved.StatusCode);
-        using (HttpResponseMessage wrong = await Promote(true, Guid.NewGuid().ToString("D")))
+        using (HttpResponseMessage wrong = await Decision("known", Guid.NewGuid()))
             Assert.Equal(HttpStatusCode.Conflict, wrong.StatusCode);
         Assert.Empty((await details.GetAsync(revision))!.People);
 
-        using (HttpResponseMessage linked = await Promote(true))
+        // Confirming tags the video at once: no setting, approval or second call.
+        using (HttpResponseMessage chosen = await Decision("known", personId))
         {
-            Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
-            AssertNoStore(linked);
-            using JsonDocument json = JsonDocument.Parse(
-                await linked.Content.ReadAsStringAsync());
-            Assert.Equal("linked", json.RootElement.GetProperty("status").GetString());
-            Assert.True(json.RootElement.GetProperty("videoPersonTagChanged").GetBoolean());
+            Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
+            Assert.Equal("tagged", await TagAsync(chosen));
         }
         Assert.Single((await details.GetAsync(revision))!.People);
-        using (HttpResponseMessage repeat = await Promote(true))
-        {
-            Assert.Equal(HttpStatusCode.OK, repeat.StatusCode);
-            using JsonDocument json = JsonDocument.Parse(
-                await repeat.Content.ReadAsStringAsync());
-            Assert.Equal("already-linked",
-                json.RootElement.GetProperty("status").GetString());
-            Assert.False(json.RootElement.GetProperty("videoPersonTagChanged").GetBoolean());
-        }
-        Assert.Single((await details.GetAsync(revision))!.People);
-        using (HttpResponseMessage linkedView = await client.GetAsync(root))
-        {
-            using JsonDocument json = JsonDocument.Parse(
-                await linkedView.Content.ReadAsStringAsync());
-            Assert.Equal(personId.ToString("D"),
-                json.RootElement.GetProperty("observations")[0]
-                    .GetProperty("presence").GetProperty("personId").GetString());
-        }
-        using (HttpResponseMessage correction = await Decision("not-face"))
-            Assert.Equal(HttpStatusCode.Conflict, correction.StatusCode);
 
+        // The separate presence routes are gone.
+        using (HttpResponseMessage add = await client.PostAsJsonAsync(presenceUrl,
+            new { personId = personId.ToString("D"), explicitlyApproved = true }))
+            Assert.False(add.IsSuccessStatusCode);
         using (HttpResponseMessage undo = await client.DeleteAsync(presenceUrl))
-        {
-            Assert.Equal(HttpStatusCode.OK, undo.StatusCode);
-            AssertNoStore(undo);
-            using JsonDocument json = JsonDocument.Parse(
-                await undo.Content.ReadAsStringAsync());
-            Assert.Equal("unlinked", json.RootElement.GetProperty("status").GetString());
-            Assert.True(json.RootElement.GetProperty("videoPersonTagChanged").GetBoolean());
-        }
-        Assert.Empty((await details.GetAsync(revision))!.People);
-        using (HttpResponseMessage repeatUndo = await client.DeleteAsync(presenceUrl))
-        {
-            Assert.Equal(HttpStatusCode.OK, repeatUndo.StatusCode);
-            using JsonDocument json = JsonDocument.Parse(
-                await repeatUndo.Content.ReadAsStringAsync());
-            Assert.Equal("already-unlinked",
-                json.RootElement.GetProperty("status").GetString());
-        }
+            Assert.False(undo.IsSuccessStatusCode);
+        Assert.Single((await details.GetAsync(revision))!.People);
+
         using (HttpResponseMessage corrected = await Decision("not-face"))
-            Assert.Equal(HttpStatusCode.OK, corrected.StatusCode);
-        using (HttpResponseMessage promoteNoKnown = await Promote(true))
-            Assert.Equal(HttpStatusCode.Conflict, promoteNoKnown.StatusCode);
-        using (HttpResponseMessage cleared = await Decision("clear"))
-            Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
-        using (HttpResponseMessage final = await client.GetAsync(root))
         {
-            using JsonDocument json = JsonDocument.Parse(
-                await final.Content.ReadAsStringAsync());
-            Assert.Equal("clear",
-                json.RootElement.GetProperty("observations")[0]
-                    .GetProperty("decision").GetString());
-            Assert.Equal(JsonValueKind.Null,
-                json.RootElement.GetProperty("observations")[0]
-                    .GetProperty("presence").ValueKind);
+            Assert.Equal(HttpStatusCode.OK, corrected.StatusCode);
+            Assert.Equal("untagged", await TagAsync(corrected));
         }
         Assert.Empty((await details.GetAsync(revision))!.People);
 
-        // Leave a *real active*, evidence-owned person tag immediately
-        // before source exclusion. Previous regressions checked for zero
-        // tags only after undo had already removed them; that did not
-        // prove exclusion actually purged an approved current presence.
+        // Leave a *real active*, face-owned person tag immediately before
+        // source exclusion, to prove exclusion purges an active tag.
         using (HttpResponseMessage confirmed = await Decision("known", personId))
-            Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
-        using (HttpResponseMessage active = await Promote(true))
-        {
-            Assert.Equal(HttpStatusCode.OK, active.StatusCode);
-            using JsonDocument json = JsonDocument.Parse(
-                await active.Content.ReadAsStringAsync());
-            Assert.Equal("linked", json.RootElement.GetProperty("status").GetString());
-        }
+            Assert.Equal("tagged", await TagAsync(confirmed));
         Assert.Single((await details.GetAsync(revision))!.People);
         Assert.NotNull(Assert.Single((await review.GetCurrentAsync(revision))!.Observations).Presence);
         // The enclosing test immediately inserts the source exclusion.
@@ -693,11 +580,11 @@ public sealed class VideoFaceLeasedPublicationTests
 
     /// <summary>
     /// #1054: a 20 s clip is sampled at 20 frames (#971). A face on a later
-    /// frame gets a native crop and can be linked to presence; a wrong
+    /// frame gets a native crop and can be confirmed, tagging the video; a wrong
     /// timestamp, an ordinal outside the plan or a stale revision is refused.
     /// </summary>
     [Fact]
-    public async Task Face_on_a_later_971_frame_gets_a_crop_and_presence_but_forged_positions_do_not()
+    public async Task Face_on_a_later_971_frame_gets_a_crop_and_a_tag_but_forged_positions_do_not()
     {
         string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string name = "photoidentity_face_plan_" + Guid.NewGuid().ToString("N");
@@ -762,17 +649,16 @@ public sealed class VideoFaceLeasedPublicationTests
                 await review.GetCurrentAsync(revision));
             Guid later = Guid.Parse(stored.Observations.Single(f => f.FrameOrdinal == 7).Id);
             Guid wrongTime = Guid.Parse(stored.Observations.Single(f => f.FrameOrdinal == 9).Id);
-            foreach (Guid face in new[] { later, wrongTime })
-                Assert.True(await review.RecordDecisionAsync(
-                    revision, face, "known", person, "synthetic"));
 
             var crops = new PostgresVideoFaceNativeCropRepository(database);
-            var presence = new PostgresVideoFacePresenceRepository(database, TimeProvider.System);
+            // A refused confirmation writes neither a review nor a tag.
             async Task AssertRefusedAsync(Guid face)
             {
                 Assert.Null(await crops.OpenAsync(revision, face, ToolSha));
                 await Assert.ThrowsAsync<KeyNotFoundException>(() =>
-                    presence.PromoteAsync(revision, face, person, "synthetic"));
+                    review.RecordDecisionAsync(revision, face, "known", person, "synthetic"));
+                Assert.All((await review.GetCurrentAsync(revision))?.Observations ?? [],
+                    observation => Assert.Null(observation.Decision));
             }
 
             await using (VideoFaceNativeCropSourceLease? crop =
@@ -814,13 +700,119 @@ public sealed class VideoFaceLeasedPublicationTests
             await ExecuteAsync(database, "DELETE FROM asset_revisions WHERE id=@newer;",
                 ("newer", newer));
 
-            // With every change undone, the later face links to presence.
-            VideoFacePresenceOutcome linked = await presence.PromoteAsync(
-                revision, later, person, "synthetic");
-            Assert.Equal("linked", linked.Status);
-            Assert.True(linked.VideoPersonTagChanged);
+            // With every change undone, confirming the later face tags the video.
+            Assert.Equal(new VideoFaceDecisionOutcome(true, "tagged"),
+                await review.RecordDecisionAsync(revision, later, "known", person, "synthetic"));
             Assert.Single((await new PostgresVideoDetailsRepository(
                 database, TimeProvider.System).GetAsync(revision))!.People);
+        }
+        finally
+        {
+            await using NpgsqlCommand drop = administrator.CreateCommand();
+            drop.CommandText = $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE);";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    /// <summary>
+    /// #1055: two faces of one video can support the same tag. The tag goes
+    /// only when no confirmed face still supports it; changing a face to
+    /// another person moves the tag that face alone supported.
+    /// </summary>
+    [Fact]
+    public async Task Confirmed_faces_share_a_video_tag_and_the_last_one_cleared_removes_it()
+    {
+        string admin = PostgresTestDatabaseLease.AdminConnectionString;
+        string name = "photoidentity_face_tag_" + Guid.NewGuid().ToString("N");
+
+        await using NpgsqlConnection administrator = new(
+            new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
+        await administrator.OpenAsync();
+        await using (NpgsqlCommand create = administrator.CreateCommand())
+        {
+            create.CommandText = $"CREATE DATABASE \"{name}\";";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            await using PostgresCatalogueDatabase database = new(
+                new NpgsqlConnectionStringBuilder(admin)
+                { Database = name, Pooling = false }.ConnectionString);
+            await database.InitializeAsync();
+            (_, Guid videoId, _, Guid alice) =
+                await SeedAsync(database, "two-faces.mp4", durationSeconds: 20);
+            Guid bob = Guid.NewGuid();
+            await ExecuteAsync(database,
+                "INSERT INTO people(id,display_name,created_at_utc) VALUES (@bob,'Other person',now());",
+                ("bob", bob));
+            AssetRevisionId revision = AssetRevisionId.From(videoId);
+
+            IReadOnlyList<long> plan = VideoFaceEvidenceLeaseIdentity.FrameTimestamps(20_000);
+            float[] vector = new float[128];
+            vector[0] = 1;
+            VideoFaceEmbeddingObservation Face(int frame) =>
+                new(frame, plan[frame], 0, 1600, 900, .2, .1, .05, .1,
+                    new EmbeddingVector(vector));
+            VideoFaceEmbeddingPublication proposal = Evidence(revision) with
+            {
+                Observations = [Face(3), Face(7)]
+            };
+            var budget = new VideoProcessingBudget(
+                Enabled: true, Paused: false, MaximumConcurrentJobs: 1,
+                MaximumSourceBytes: 5000, MaximumTemporaryBytes: 30000,
+                MaximumExtractedFrames: VideoFaceEvidenceLeaseIdentity.MaximumFrames);
+            Guid job = await new PostgresVideoProcessingJobRepository(database).EnqueueAsync(
+                new VideoDerivativeJobIdentity(revision, VideoDerivativeKind.FaceEvidence,
+                    VideoFaceEvidenceLeaseIdentity.PolicyVersion,
+                    VideoFaceEvidenceLeaseIdentity.PresetVersion, ToolSha),
+                budget, new VideoProcessingCandidate(true, false, true, true, 4000, 16000, plan.Count));
+            Assert.IsType<VideoScopedAttemptGrant>(
+                await new PostgresVideoScopedAttemptControl(database).ArmAsync(job, ToolSha,
+                    VideoFaceEvidenceLeaseIdentity.PresetVersion,
+                    TimeSpan.FromMinutes(5), derivativeKind: "FaceEvidence"));
+            Assert.True((await new VideoWorkerAttemptCoordinator(database).RunOneAsync(budget,
+                new VideoFaceEvidenceWorkerAdapter(database, new SyntheticProducer((_, _) =>
+                    Task.FromResult<VideoFaceEmbeddingPublication?>(proposal))),
+                selectedJobId: job)).Published);
+
+            var review = new PostgresVideoFaceReviewRepository(database, TimeProvider.System);
+            var details = new PostgresVideoDetailsRepository(database, TimeProvider.System);
+            VideoFaceReviewBatch stored = Assert.IsType<VideoFaceReviewBatch>(
+                await review.GetCurrentAsync(revision));
+            Guid first = Guid.Parse(stored.Observations.Single(f => f.FrameOrdinal == 3).Id);
+            Guid second = Guid.Parse(stored.Observations.Single(f => f.FrameOrdinal == 7).Id);
+            Task<VideoFaceDecisionOutcome> DecideAsync(Guid face, string decision, Guid? who = null) =>
+                review.RecordDecisionAsync(revision, face, decision, who, "synthetic");
+            async Task<string[]> TaggedAsync() =>
+                (await details.GetAsync(revision))!.People
+                    .Select(p => Guid.Parse(p.Id).ToString()).Order().ToArray();
+            string[] Only(params Guid[] people) =>
+                people.Select(p => p.ToString()).Order().ToArray();
+
+            // Two faces of the same person: clear one, the tag stays;
+            // clear both, the tag goes.
+            Assert.Equal("tagged", (await DecideAsync(first, "known", alice)).Tag);
+            Assert.Equal("already-tagged", (await DecideAsync(second, "known", alice)).Tag);
+            Assert.Equal(Only(alice), await TaggedAsync());
+            Assert.Null((await DecideAsync(first, "clear")).Tag);
+            Assert.Equal(Only(alice), await TaggedAsync());
+            Assert.Equal("untagged", (await DecideAsync(second, "clear")).Tag);
+            Assert.Empty(await TaggedAsync());
+
+            // Change to another person: the old tag goes, the new one comes.
+            Assert.Equal("tagged", (await DecideAsync(first, "known", alice)).Tag);
+            Assert.Equal("tagged", (await DecideAsync(first, "known", bob)).Tag);
+            Assert.Equal(Only(bob), await TaggedAsync());
+
+            // A face that co-owns a tag can change person without removing it.
+            Assert.Equal("already-tagged", (await DecideAsync(second, "known", bob)).Tag);
+            Assert.Equal("tagged", (await DecideAsync(first, "known", alice)).Tag);
+            Assert.Equal(Only(alice, bob), await TaggedAsync());
+            Assert.Equal("untagged", (await DecideAsync(second, "not-face")).Tag);
+            Assert.Equal(Only(alice), await TaggedAsync());
+            Assert.Equal("untagged", (await DecideAsync(first, "unknown")).Tag);
+            Assert.Empty(await TaggedAsync());
         }
         finally
         {

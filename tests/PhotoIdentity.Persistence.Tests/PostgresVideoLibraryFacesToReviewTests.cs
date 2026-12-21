@@ -83,7 +83,7 @@ public sealed class PostgresVideoLibraryFacesToReviewTests
         await faces.RecordDecisionAsync(AssetRevisionId.From(twoFaces), pair[0], "unknown", null, Actor);
         Assert.Equal("1", await CountsAsync(library, twoFaces));
         await faces.RecordDecisionAsync(AssetRevisionId.From(twoFaces), pair[1], "not-face", null, Actor);
-        await faces.RecordDecisionAsync(AssetRevisionId.From(twoFaces), pair[1], "known", alice, Actor);
+        await faces.RecordDecisionAsync(AssetRevisionId.From(twoFaces), pair[1], "cannot-tell", null, Actor);
         Assert.Equal("0,0,0", await CountsAsync(library, noBatch, twoFaces, oneFace));
         Assert.Empty(await FilteredAsync(library));
         Assert.Equal(0, (await library.GetCoverageAsync()).VideosWithFacesToReview);

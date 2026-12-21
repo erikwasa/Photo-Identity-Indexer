@@ -5,8 +5,7 @@ namespace PhotoIdentity.Web.Contracts;
 /// A late image/video callback is never evidence for a different observation,
 /// including when the reviewer reopens the *same* face in a new session.
 /// This is a UX guard, not a server claim that the human recognized anyone:
-/// the server continues to require source-bound decisions and a separate,
-/// explicit presence-promotion approval.
+/// the server continues to require source-bound, attested decisions.
 /// </summary>
 public sealed class VideoFaceReviewVisualGate
 {
@@ -19,7 +18,6 @@ public sealed class VideoFaceReviewVisualGate
     public bool ProxyReady { get; private set; }
     public bool ProxyUnavailable { get; private set; }
     public bool VisualConfirmed { get; set; }
-    public bool PresenceApproved { get; set; }
 
     public bool HasVisual => CropReady || (ProxyReady && !ProxyUnavailable);
 
@@ -42,7 +40,6 @@ public sealed class VideoFaceReviewVisualGate
         ProxyReady = false;
         ProxyUnavailable = false;
         VisualConfirmed = false;
-        PresenceApproved = false;
     }
 
     public bool CropLoaded(long generation, string observationId)
@@ -93,8 +90,7 @@ public sealed class VideoFaceReviewVisualGate
     private void RevokeAcknowledgements()
     {
         // If the visual context changes after a confirmation checkbox was
-        // ticked, an operator must explicitly re-check both acknowledgements.
+        // ticked, an operator must explicitly re-check the acknowledgement.
         VisualConfirmed = false;
-        PresenceApproved = false;
     }
 }

@@ -10,20 +10,18 @@ namespace PhotoIdentity_Integration_Tests;
 public sealed class VideoFaceReviewVisualGateTests
 {
     [Fact]
-    public void Switching_faces_revokes_previous_visual_and_both_human_approvals()
+    public void Switching_faces_revokes_previous_visual_and_human_approval()
     {
         var gate = new VideoFaceReviewVisualGate();
         long first = gate.Begin("face-A");
         Assert.True(gate.CropLoaded(first, "face-A"));
         gate.VisualConfirmed = true;
-        gate.PresenceApproved = true;
         Assert.True(gate.CanReview("face-A"));
 
         long next = gate.Begin("face-B");
         Assert.NotEqual(first, next);
         Assert.False(gate.HasVisual);
         Assert.False(gate.VisualConfirmed);
-        Assert.False(gate.PresenceApproved);
         Assert.False(gate.CanReview("face-A"));
         Assert.False(gate.CanReview("face-B"));
 
@@ -49,7 +47,6 @@ public sealed class VideoFaceReviewVisualGateTests
         long old = gate.Begin("same-face");
         gate.ProxyFrameReady(old, "same-face");
         gate.VisualConfirmed = true;
-        gate.PresenceApproved = true;
         Assert.True(gate.CanReview("same-face"));
 
         long current = gate.Begin("same-face");
@@ -57,7 +54,6 @@ public sealed class VideoFaceReviewVisualGateTests
         Assert.False(gate.ProxyFrameReady(old, "same-face"));
         Assert.False(gate.CropLoaded(old, "same-face"));
         Assert.False(gate.CanReview("same-face"));
-        Assert.False(gate.PresenceApproved);
         Assert.True(gate.ProxyFrameReady(current, "same-face"));
         Assert.False(gate.CanReview("same-face"));
         gate.VisualConfirmed = true;
@@ -125,25 +121,21 @@ public sealed class VideoFaceReviewVisualGateTests
     }
 
     [Fact]
-    public void Newly_arriving_visual_context_revokes_prior_presence_approval()
+    public void Newly_arriving_visual_context_revokes_prior_visual_approval()
     {
         var gate = new VideoFaceReviewVisualGate();
         long current = gate.Begin("target");
         gate.ProxyFrameReady(current, "target");
         gate.VisualConfirmed = true;
-        gate.PresenceApproved = true;
         Assert.True(gate.CanReview("target"));
 
         // An image may complete only after the proxy was inspected.
         Assert.True(gate.CropLoaded(current, "target"));
         Assert.False(gate.VisualConfirmed);
-        Assert.False(gate.PresenceApproved);
         gate.VisualConfirmed = true;
-        gate.PresenceApproved = true;
 
         Assert.True(gate.CropFailed(current, "target"));
         Assert.False(gate.VisualConfirmed);
-        Assert.False(gate.PresenceApproved);
         Assert.True(gate.HasVisual); // separately loaded proxy still valid
     }
 
@@ -177,10 +169,10 @@ public sealed class VideoFaceReviewVisualGateTests
         Assert.Contains("OnSeeked(inspectionToken, inspectedFace.Id)", page);
         Assert.Contains("OnPlaybackError(inspectionToken, inspectedFace.Id)", page);
         Assert.Contains("VisualGate.ProxyFailed(generation, observationId)", page);
-        Assert.Contains("!CanUndo(face)", page);
         Assert.DoesNotContain("private bool NativeCropReady;", page);
         Assert.DoesNotContain("private bool FrameReady;", page);
         Assert.DoesNotContain("localStorage", page);
+        Assert.DoesNotContain("ChangePresenceAsync", page);
     }
 
     private static string Root()

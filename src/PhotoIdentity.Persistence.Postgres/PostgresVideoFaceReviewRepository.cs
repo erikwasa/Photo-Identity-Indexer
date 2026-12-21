@@ -34,13 +34,15 @@ public sealed record VideoFaceReviewObservation(
 public sealed record VideoFaceReviewBatch(
     string RevisionId, string BatchId, string ProducerVersion,
     string DetectorModelId, string SFaceModelId, string AlignmentProtocol,
-    IReadOnlyList<VideoFaceReviewObservation> Observations,
-    bool PresencePromotionEnabled = false);
+    IReadOnlyList<VideoFaceReviewObservation> Observations);
+
+/// <param name="Tag">tagged, already-tagged, untagged, or null when the tag did not change.</param>
+public sealed record VideoFaceDecisionOutcome(bool Changed, string? Tag);
 
 /// <summary>
 /// Revision-fenced video-face evidence and human review actions.
 /// Publishing is INTERNAL ONLY. HTTP exposes read and human decision routes,
-/// never face-evidence injection, inference or automatic video/person tagging.
+/// never face-evidence injection or inference. Only a human confirmation tags.
 /// </summary>
 public sealed class PostgresVideoFaceReviewRepository(
     PostgresCatalogueDatabase database, TimeProvider timeProvider)
@@ -574,8 +576,13 @@ public sealed class PostgresVideoFaceReviewRepository(
             }).ToArray());
     }
 
-    /// <returns>True for a new audit action, false for a repeated identical decision.</returns>
-    public async Task<bool> RecordDecisionAsync(
+    /// <summary>
+    /// Records one human decision. Confirming a person also tags that person
+    /// on the video in the same transaction (#1055). Changing or clearing the
+    /// decision removes the tag only when this face owns it, no other face of
+    /// the video still supports it, and nobody has edited the tag since.
+    /// </summary>
+    public async Task<VideoFaceDecisionOutcome> RecordDecisionAsync(
         AssetRevisionId revision, Guid observationId, string decision,
         Guid? personId, string actor, CancellationToken token = default)
     {
@@ -587,24 +594,40 @@ public sealed class PostgresVideoFaceReviewRepository(
 
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlTransaction tx = await connection.BeginTransactionAsync(token);
+        // Lock order, shared with Video Details and the native crop:
+        // source, then asset, then face observation, then person.
         string? actual = await LockCurrentVideoAsync(connection, tx, revision, token);
         if (actual is null)
             throw new KeyNotFoundException("The video revision is unavailable.");
-        await using (NpgsqlCommand current = connection.CreateCommand())
+        await using (NpgsqlCommand asset = connection.CreateCommand())
         {
-            current.Transaction = tx;
-            current.CommandText = """
-                SELECT 1 FROM video_face_observations f
-                JOIN video_face_evidence_batches b ON b.id=f.batch_id
-                WHERE f.id=@face AND b.asset_revision_id=@revision
-                  AND b.source_sha256=@sha FOR UPDATE OF f;
+            asset.Transaction = tx;
+            asset.CommandText = """
+                SELECT asset.id FROM asset_revisions r
+                JOIN assets asset ON asset.id=r.asset_id
+                WHERE r.id=@revision FOR UPDATE OF asset;
                 """;
-            current.Parameters.AddWithValue("face", observationId);
-            current.Parameters.AddWithValue("revision", revision.Value);
-            current.Parameters.AddWithValue("sha", actual);
-            if (await current.ExecuteScalarAsync(token) is null)
-                throw new KeyNotFoundException("Current video face evidence unavailable.");
+            asset.Parameters.AddWithValue("revision", revision.Value);
+            await asset.ExecuteScalarAsync(token);
         }
+        if (decision == "known")
+            await LockAttestedFaceAsync(connection, tx, revision, observationId, token);
+        else
+            await using (NpgsqlCommand current = connection.CreateCommand())
+            {
+                current.Transaction = tx;
+                current.CommandText = """
+                    SELECT 1 FROM video_face_observations f
+                    JOIN video_face_evidence_batches b ON b.id=f.batch_id
+                    WHERE f.id=@face AND b.asset_revision_id=@revision
+                      AND b.source_sha256=@sha FOR UPDATE OF f;
+                    """;
+                current.Parameters.AddWithValue("face", observationId);
+                current.Parameters.AddWithValue("revision", revision.Value);
+                current.Parameters.AddWithValue("sha", actual);
+                if (await current.ExecuteScalarAsync(token) is null)
+                    throw new KeyNotFoundException("Current video face evidence unavailable.");
+            }
         if (personId.HasValue)
         {
             await using NpgsqlCommand person = connection.CreateCommand();
@@ -619,50 +642,49 @@ public sealed class PostgresVideoFaceReviewRepository(
                 throw new InvalidOperationException("The person is no longer canonical.");
         }
 
+        long? previousAction = null;
         bool unchanged = false;
         await using (NpgsqlCommand previous = connection.CreateCommand())
         {
             previous.Transaction = tx;
             previous.CommandText = """
-                SELECT decision, person_id FROM video_face_review_actions
+                SELECT id, decision, person_id FROM video_face_review_actions
                 WHERE observation_id=@face ORDER BY id DESC LIMIT 1;
                 """;
             previous.Parameters.AddWithValue("face", observationId);
             // Npgsql requires the reader to be disposed before committing.
             await using (NpgsqlDataReader reader = await previous.ExecuteReaderAsync(token))
             {
-                unchanged = await reader.ReadAsync(token) &&
-                    reader.GetString(0) == decision &&
-                    (reader.IsDBNull(1) ? null : reader.GetGuid(1)) == personId;
+                if (await reader.ReadAsync(token))
+                {
+                    previousAction = reader.GetInt64(0);
+                    unchanged = reader.GetString(1) == decision &&
+                        (reader.IsDBNull(2) ? null : reader.GetGuid(2)) == personId;
+                }
             }
         }
         if (unchanged)
         {
             await tx.CommitAsync(token);
-            return false;
+            return new(false, null);
         }
-        // An already-promoted identity must first be explicitly unlinked.
-        // Do not silently leave a stale video-person tag when the reviewer
-        // corrects a confirmed face to unknown, not-face or another person.
-        await using (NpgsqlCommand linked = connection.CreateCommand())
-        {
-            linked.Transaction = tx;
-            linked.CommandText = """
-                SELECT action_kind FROM video_face_presence_actions
-                WHERE observation_id=@face ORDER BY id DESC LIMIT 1;
-                """;
-            linked.Parameters.AddWithValue("face", observationId);
-            if (await linked.ExecuteScalarAsync(token) is string kind && kind == "link")
-                throw new InvalidOperationException(
-                    "Undo the linked video-person presence before changing face identity.");
-        }
+
+        string? tag = null;
+        (string? kind, Guid? linkedPerson, long? linkedAdd) =
+            await ReadLatestLinkAsync(connection, tx, observationId, token);
+        if (kind == "link" && previousAction.HasValue)
+            tag = await UnlinkAsync(connection, tx, revision, observationId,
+                linkedPerson!.Value, linkedAdd!.Value, previousAction.Value, actor, token);
+
+        long reviewAction;
         await using (NpgsqlCommand action = connection.CreateCommand())
         {
             action.Transaction = tx;
             action.CommandText = """
                 INSERT INTO video_face_review_actions
                   (observation_id, decision, person_id, actor, created_at_utc)
-                VALUES (@face, @decision, @person, @actor, @at);
+                VALUES (@face, @decision, @person, @actor, @at)
+                RETURNING id;
                 """;
             action.Parameters.AddWithValue("face", observationId);
             action.Parameters.AddWithValue("decision", decision);
@@ -670,10 +692,257 @@ public sealed class PostgresVideoFaceReviewRepository(
             { Value = personId.HasValue ? personId.Value : DBNull.Value });
             action.Parameters.AddWithValue("actor", actor.Trim());
             action.Parameters.AddWithValue("at", timeProvider.GetUtcNow());
-            await action.ExecuteNonQueryAsync(token);
+            reviewAction = (long)(await action.ExecuteScalarAsync(token)
+                ?? throw new InvalidOperationException("The review action was not stored."));
         }
+
+        if (personId.HasValue)
+            tag = await LinkAsync(connection, tx, revision, observationId,
+                personId.Value, reviewAction, actor, token);
         await tx.CommitAsync(token);
-        return true;
+        return new(true, tag);
+    }
+
+    /// <summary>
+    /// Tags the confirmed person unless already tagged (directly or through a
+    /// merged alias). A face links only to an add made by itself or by another
+    /// face; a hand-made tag is never claimed, so clearing never removes it.
+    /// </summary>
+    private async Task<string> LinkAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, AssetRevisionId revision,
+        Guid observation, Guid person, long reviewAction, string actor,
+        CancellationToken token)
+    {
+        long? currentAdd;
+        await using (NpgsqlCommand present = connection.CreateCommand())
+        {
+            present.Transaction = tx;
+            present.CommandText = """
+                WITH RECURSIVE aliases(id) AS (
+                    SELECT @person::uuid
+                    UNION
+                    SELECT p.id FROM people p JOIN aliases a
+                      ON p.merged_into_person_id=a.id
+                )
+                SELECT latest.id FROM aliases a
+                JOIN LATERAL (
+                    SELECT id, action_kind FROM video_person_actions
+                    WHERE asset_revision_id=@revision AND person_id=a.id
+                    ORDER BY id DESC LIMIT 1
+                ) latest ON latest.action_kind='add'
+                ORDER BY latest.id DESC LIMIT 1;
+                """;
+            present.Parameters.AddWithValue("person", person);
+            present.Parameters.AddWithValue("revision", revision.Value);
+            currentAdd = await present.ExecuteScalarAsync(token) as long?;
+        }
+
+        if (currentAdd is long add)
+        {
+            if (await IsSupportedByFaceAsync(connection, tx, add, observation, token))
+                await WriteLinkAsync(connection, tx, revision, observation,
+                    person, reviewAction, add, null, "link", actor, token);
+            return "already-tagged";
+        }
+
+        long newAdd;
+        await using (NpgsqlCommand insert = connection.CreateCommand())
+        {
+            insert.Transaction = tx;
+            insert.CommandText = """
+                INSERT INTO video_person_actions
+                    (asset_revision_id, person_id, action_kind, actor, created_at_utc)
+                VALUES (@revision, @person, 'add', @actor, @at)
+                RETURNING id;
+                """;
+            insert.Parameters.AddWithValue("revision", revision.Value);
+            insert.Parameters.AddWithValue("person", person);
+            insert.Parameters.AddWithValue("actor", actor.Trim());
+            insert.Parameters.AddWithValue("at", timeProvider.GetUtcNow());
+            newAdd = (long)(await insert.ExecuteScalarAsync(token)
+                ?? throw new InvalidOperationException("The video person tag was not stored."));
+        }
+        await WriteLinkAsync(connection, tx, revision, observation,
+            person, reviewAction, newAdd, null, "link", actor, token);
+        return "tagged";
+    }
+
+    /// <summary>
+    /// Releases this face's link. The tag itself is removed only when it is
+    /// still exactly the add this face linked to, its person is not merged,
+    /// and no other face of the video still links to it.
+    /// </summary>
+    private async Task<string?> UnlinkAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, AssetRevisionId revision,
+        Guid observation, Guid linkedPerson, long add, long previousReview,
+        string actor, CancellationToken token)
+    {
+        long? removed = null;
+        Guid? tagged = null;
+        await using (NpgsqlCommand owned = connection.CreateCommand())
+        {
+            owned.Transaction = tx;
+            owned.CommandText = """
+                SELECT added.person_id FROM video_person_actions added
+                JOIN people p ON p.id=added.person_id AND p.merged_into_person_id IS NULL
+                WHERE added.id=@add AND added.asset_revision_id=@revision
+                  AND added.action_kind='add'
+                  AND added.id=(SELECT MAX(id) FROM video_person_actions
+                                WHERE asset_revision_id=@revision
+                                  AND person_id=added.person_id);
+                """;
+            owned.Parameters.AddWithValue("add", add);
+            owned.Parameters.AddWithValue("revision", revision.Value);
+            tagged = await owned.ExecuteScalarAsync(token) as Guid?;
+        }
+        if (tagged is Guid person &&
+            !await IsSupportedByFaceAsync(connection, tx, add, observation, token))
+        {
+            await using NpgsqlCommand remove = connection.CreateCommand();
+            remove.Transaction = tx;
+            remove.CommandText = """
+                INSERT INTO video_person_actions
+                    (asset_revision_id, person_id, action_kind, actor, created_at_utc)
+                VALUES (@revision, @person, 'remove', @actor, @at)
+                RETURNING id;
+                """;
+            remove.Parameters.AddWithValue("revision", revision.Value);
+            remove.Parameters.AddWithValue("person", person);
+            remove.Parameters.AddWithValue("actor", actor.Trim());
+            remove.Parameters.AddWithValue("at", timeProvider.GetUtcNow());
+            removed = (long)(await remove.ExecuteScalarAsync(token)
+                ?? throw new InvalidOperationException("The tag removal was not stored."));
+        }
+        await WriteLinkAsync(connection, tx, revision, observation, linkedPerson,
+            previousReview, add, removed, "unlink", actor, token);
+        return removed.HasValue ? "untagged" : null;
+    }
+
+    /// <summary>Another face of the video currently links to this add.</summary>
+    private static async Task<bool> IsSupportedByFaceAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, long add, Guid observation,
+        CancellationToken token)
+    {
+        await using NpgsqlCommand support = connection.CreateCommand();
+        support.Transaction = tx;
+        support.CommandText = """
+            SELECT EXISTS (
+                SELECT 1 FROM video_face_presence_actions link
+                WHERE link.add_action_id=@add AND link.observation_id<>@face
+                  AND link.action_kind='link'
+                  AND link.id=(SELECT MAX(id) FROM video_face_presence_actions
+                               WHERE observation_id=link.observation_id));
+            """;
+        support.Parameters.AddWithValue("add", add);
+        support.Parameters.AddWithValue("face", observation);
+        return await support.ExecuteScalarAsync(token) is true;
+    }
+
+    /// <summary>
+    /// Only a face from a succeeded, source-attested FaceEvidence job on a
+    /// planned frame (#971/#1054) may be confirmed, because confirming tags.
+    /// </summary>
+    private static async Task LockAttestedFaceAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx,
+        AssetRevisionId revision, Guid observation, CancellationToken token)
+    {
+        await using NpgsqlCommand face = connection.CreateCommand();
+        face.Transaction = tx;
+        face.CommandText = $$"""
+            SELECT metadata.duration_seconds, f.frame_ordinal,
+                   f.timestamp_ms, job.requested_frames
+            FROM video_face_observations f
+            JOIN video_face_evidence_batches b ON b.id=f.batch_id
+            JOIN video_processing_jobs job ON job.id=b.publishing_job_id
+            JOIN asset_revisions revision ON revision.id=b.asset_revision_id
+            JOIN assets asset ON asset.id=revision.asset_id
+            JOIN sources source ON source.id=asset.source_id
+            JOIN video_revision_metadata metadata
+              ON metadata.asset_revision_id=revision.id
+            WHERE f.id=@face AND b.asset_revision_id=@revision
+              AND b.source_sha256=revision.content_sha256
+              AND b.producer_version='wi0155-native-face-evidence-v1'
+              AND b.detector_model_id=@detector
+              AND b.detector_model_hash=@detector_hash
+              AND b.sface_model_id=@embedder
+              AND b.sface_model_hash=@embedder_hash
+              AND b.alignment_protocol=@alignment
+              AND b.observation_count=(
+                 SELECT count(*) FROM video_face_observations
+                 WHERE batch_id=b.id)
+              AND job.asset_revision_id=revision.id
+              AND job.status='succeeded' AND job.derivative_kind=@kind
+              AND job.policy_version=@policy AND job.preset_version=@preset
+              AND job.source_bytes=revision.size_bytes
+              AND metadata.duration_seconds BETWEEN 0.2 AND 3600
+              AND revision.size_bytes BETWEEN 1 AND 268435456
+              AND f.frame_ordinal < job.requested_frames
+              AND {{VideoColourSignal.AdmittedSql("metadata")}}
+            FOR UPDATE OF f;
+            """;
+        face.Parameters.AddWithValue("face", observation);
+        face.Parameters.AddWithValue("revision", revision.Value);
+        face.Parameters.AddWithValue("detector", VideoFaceEvidenceLeaseIdentity.DetectorModelId);
+        face.Parameters.AddWithValue("detector_hash", VideoFaceEvidenceLeaseIdentity.DetectorSha256);
+        face.Parameters.AddWithValue("embedder", VideoFaceEvidenceLeaseIdentity.EmbedderModelId);
+        face.Parameters.AddWithValue("embedder_hash", VideoFaceEvidenceLeaseIdentity.EmbedderSha256);
+        face.Parameters.AddWithValue("alignment", VideoFaceEvidenceLeaseIdentity.AlignmentProtocol);
+        face.Parameters.AddWithValue("kind", VideoFaceEvidenceLeaseIdentity.Kind);
+        face.Parameters.AddWithValue("policy", VideoFaceEvidenceLeaseIdentity.PolicyVersion);
+        face.Parameters.AddWithValue("preset", VideoFaceEvidenceLeaseIdentity.PresetVersion);
+        await using NpgsqlDataReader reader = await face.ExecuteReaderAsync(token);
+        if (!await reader.ReadAsync(token) ||
+            !VideoFaceEvidenceLeaseIdentity.IsPlannedFrame(
+                reader.GetDecimal(0), reader.GetInt32(3),
+                reader.GetInt32(1), reader.GetInt64(2), out _))
+            throw new KeyNotFoundException(
+                "Only current, attested face evidence can be confirmed.");
+    }
+
+    private static async Task<(string? Kind, Guid? Person, long? Added)> ReadLatestLinkAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid observation, CancellationToken token)
+    {
+        await using NpgsqlCommand cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT action_kind, person_id, add_action_id
+            FROM video_face_presence_actions WHERE observation_id=@face
+            ORDER BY id DESC LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("face", observation);
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(token);
+        return await reader.ReadAsync(token)
+            ? (reader.GetString(0), reader.GetGuid(1), reader.GetInt64(2))
+            : (null, null, null);
+    }
+
+    private async Task WriteLinkAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx,
+        AssetRevisionId revision, Guid observation, Guid person,
+        long reviewAction, long addAction, long? removeAction,
+        string kind, string actor, CancellationToken token)
+    {
+        await using NpgsqlCommand write = connection.CreateCommand();
+        write.Transaction = tx;
+        write.CommandText = """
+            INSERT INTO video_face_presence_actions (
+                asset_revision_id, observation_id, person_id, review_action_id,
+                add_action_id, remove_action_id, action_kind, actor, created_at_utc)
+            VALUES (@revision, @face, @person, @review,
+                    @add, @remove, @kind, @actor, @at);
+            """;
+        write.Parameters.AddWithValue("revision", revision.Value);
+        write.Parameters.AddWithValue("face", observation);
+        write.Parameters.AddWithValue("person", person);
+        write.Parameters.AddWithValue("review", reviewAction);
+        write.Parameters.AddWithValue("add", addAction);
+        write.Parameters.Add(new NpgsqlParameter("remove", NpgsqlTypes.NpgsqlDbType.Bigint)
+        { Value = removeAction.HasValue ? removeAction.Value : DBNull.Value });
+        write.Parameters.AddWithValue("kind", kind);
+        write.Parameters.AddWithValue("actor", actor.Trim());
+        write.Parameters.AddWithValue("at", timeProvider.GetUtcNow());
+        await write.ExecuteNonQueryAsync(token);
     }
 
     private static bool BoundedActor(string? actor) =>

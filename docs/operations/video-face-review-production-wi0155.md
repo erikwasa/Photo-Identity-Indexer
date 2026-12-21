@@ -2,6 +2,8 @@
 
 **Current state (#971):** Faces now run in the Archive run for local videos, and the review page is on whenever `VideoLibraryEnabled` is. `VideoFaceReviewEnabled` and `--max-frames` no longer exist: mentions of them below are historical. See the [handover](video-face-wi0155-handover.md#current-state-971).
 
+**Current state (#1055):** Confirming a person for a video face tags that person on the video in the same transaction. There is no separate approval step, setting, checkbox or presence route. If the person is already tagged (by hand or by another face), no duplicate is created. Changing the decision (another person, Unknown face, Not a face, Cannot tell, Clear decision) removes the tag only when this face added it, no other confirmed face of the video still supports it, and nobody has edited the tag since. A hand-added tag is never removed. Only faces from a succeeded, source-attested FaceEvidence job on a planned frame can be confirmed; a stale revision or an excluded video is refused with nothing written. The v46 sections below describe the earlier two-step flow and are historical.
+
 **Checkpoint (2026-11-22):** Read the [single WI-0155 handover](video-face-wi0155-handover.md) first. PRs through #862 have merged: the v46, explicitly selected native FaceEvidence producer and source-fenced persisted review/presence flows exist, **default-off**. The first authorized real video has failed two selected attempts without publishing a batch; production readiness and automatic assignment are **not** accepted.
 
 **Historical v42 design introduction (2026-11-19):** The architecture sketch and early "next" tasks below are retained as an implementation record. Later dated sections describe what was actually delivered. The historical V06 package/CSV remains private experimental review, never an authoritative production batch.
@@ -676,15 +678,15 @@ The corresponding undo is **Undo this face-based presence**.
 
 ### Behavior and authority
 
-- **Four default-off gates:** the existing
+- **Default-off gates (historical):** the existing
   `PhotoIdentity:VideoLibraryEnabled=true` and
-  `PhotoIdentity:VideoFaceReviewEnabled=true` remain required. Only
-  explicit presence mutations additionally require
-  `PhotoIdentity:VideoFacePresencePromotionEnabled=true`. The
+  `PhotoIdentity:VideoFaceReviewEnabled=true` remained required, and
+  explicit presence mutations had a separate setting of their own
+  (removed in #1055, together with the routes below). The
   `VideoFaceNativeCropEnabled` setting independently gates the original
   source-backed image; it is not a prerequisite for operating the
   already-persisted human review. Do not enable any of these on a public host.
-- The write routes are `POST /api/videos/{revisionId}/face-review/{observationId}/presence`
+- The write routes were (until #1055) `POST /api/videos/{revisionId}/face-review/{observationId}/presence`
   with `{"personId":"<canonical-person-uuid>","explicitlyApproved":true}`, and `DELETE` of that same
   route for undo. 404 when disabled or no longer current; 409 on conflicts
   and changed review/person state. JSON responses contain only fixed
