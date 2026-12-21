@@ -200,6 +200,15 @@ public sealed class VideoFaceCloseupTests : IAsyncDisposable
             Service(15_000, 1).RenderAsync(revision, video.Face, CancellationToken.None));
         AssertScratchEmpty();
 
+        // Running out of time while another closeup has the turn is the same timeout,
+        // and does not give away the turn that closeup still holds.
+        VideoFaceCloseupService queued = Service(15_000, 100);
+        await queued.Turn.WaitAsync();
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            queued.RenderAsync(revision, video.Face, CancellationToken.None));
+        Assert.Equal(0, queued.Turn.CurrentCount);
+        AssertScratchEmpty();
+
         // The next request still gets its turn after each failure.
         VideoFaceCloseupService service = Service(15_000, 30_000);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>

@@ -18,7 +18,7 @@ public sealed class VideoFaceCloseupService(
 
     // The page asks for many closeups at once. They take turns here, before the source-row
     // lock, so a decision or playback waits for at most one closeup.
-    private readonly SemaphoreSlim _turn = new(1, 1);
+    internal SemaphoreSlim Turn { get; } = new(1, 1);
 
     internal TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(30);
     internal TimeSpan ToolTimeout { get; init; } = TimeSpan.FromSeconds(15);
@@ -35,9 +35,11 @@ public sealed class VideoFaceCloseupService(
 
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(RequestTimeout);
-        await _turn.WaitAsync(deadline.Token);
+        bool hasTurn = false;
         try
         {
+            await Turn.WaitAsync(deadline.Token);
+            hasTurn = true;
             await using VideoPlaybackLease? lease = await playback.OpenCurrentAsync(
                 revision, VideoProcessingPaths.CacheRoot(configuration), deadline.Token);
             if (lease is null ||
@@ -70,7 +72,7 @@ public sealed class VideoFaceCloseupService(
         }
         finally
         {
-            _turn.Release();
+            if (hasTurn) Turn.Release();
         }
     }
 }
