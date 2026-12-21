@@ -487,10 +487,19 @@ and explicitly distinguishes a zero-detection sample from video-wide
 absence. Conflicts, stale revisions, exclusions and disabled routes withdraw
 all actionable observations pending a fresh GET.
 
+*Update (#1060):* the person search list comes from
+`GET /api/review/people/names` (IDs and names only, also used by the Video
+Details person picker) and is loaded once per page visit. After a saved
+decision the page reloads the face batch only, replaces just the decided
+face, and opens the next unreviewed face automatically; its visual
+confirmation still starts unticked. If the batch changed underneath the page,
+the review closes and asks for a refresh, as for a refused decision.
+
 **Visual evidence limitation:** This slice uses the already registered,
 local, revision-gated **playable proxy**, not a retained source-original
 frame or private full-resolution face crop. The proxy opens only when the
-operator clicks a sampled observation, and the browser seeks near its
+operator clicks a sampled observation (or, since #1060, when a saved decision
+moves on to the next unreviewed one), and the browser seeks near its
 timestamp without autoplay. A reviewer must acknowledge actually inspecting
 the visual context before a decision button is enabled. Playback errors
 disable decisions. Proxy timestamps and rotation/resolution may differ from

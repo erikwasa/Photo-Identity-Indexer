@@ -54,6 +54,17 @@ public sealed class FavoritePeopleApplicationTests
             Assert.Equal(["Bob", "Grace", "Ada", "Zelda"], maintenancePeople.Select(person => person.DisplayName));
             Assert.Equal([true, true, false, false], maintenancePeople.Select(person => person.IsFavorite));
 
+            // The light picker source (#1060): IDs and names only, by name.
+            using HttpResponseMessage names = await client.GetAsync("/api/review/people/names");
+            names.EnsureSuccessStatusCode();
+            string namesJson = await names.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("isFavorite", namesJson, StringComparison.OrdinalIgnoreCase);
+            VideoDetailsPersonPickerEntry[] pickerPeople =
+                System.Text.Json.JsonSerializer.Deserialize<VideoDetailsPersonPickerEntry[]>(
+                    namesJson, System.Text.Json.JsonSerializerOptions.Web) ?? [];
+            Assert.Equal(["Ada", "Bob", "Grace", "Zelda"], pickerPeople.Select(person => person.DisplayName));
+            Assert.Equal(ada.Id.ToString(), pickerPeople[0].Id);
+
             using HttpResponseMessage rename = await client.PostAsJsonAsync(
                 $"/api/review/people/{grace.Id}/rename",
                 new RenamePersonRequest("Aaron", "local-reviewer"));

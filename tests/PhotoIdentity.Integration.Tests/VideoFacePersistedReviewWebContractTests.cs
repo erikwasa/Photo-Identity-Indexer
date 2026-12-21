@@ -71,8 +71,10 @@ public sealed class VideoFacePersistedReviewWebContractTests
 
         Assert.Contains("@page \"/videos/{RevisionId}/faces\"", page);
         Assert.Contains("/face-review", page);
-        Assert.Contains("/decision", page);
-        Assert.Contains("/api/review/people/maintenance", page);
+        Assert.Contains("VideoFaceReviewSession", page);
+        Assert.DoesNotContain("/api/review/people/maintenance", page);
+        Assert.Contains("VideoFaceReviewSession.PeopleAddress", details);
+        Assert.DoesNotContain("/api/review/people/maintenance", details);
         Assert.Contains("VisualConfirmed", page);
         Assert.Contains("FrameReady", page);
         Assert.Contains("ShowReviewed = false", page);

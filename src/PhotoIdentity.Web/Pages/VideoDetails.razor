@@ -252,7 +252,7 @@ else
             try
             {
                 People = await Http.GetFromJsonAsync<VideoDetailsPersonPickerEntry[]>(
-                    "/api/review/people/maintenance") ?? [];
+                    VideoFaceReviewSession.PeopleAddress) ?? [];
             }
             catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
             {

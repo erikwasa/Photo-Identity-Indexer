@@ -222,6 +222,7 @@ else
 @code {
     [Parameter] public string RevisionId { get; set; } = string.Empty;
 
+    private VideoFaceReviewSession? Session;
     private PersistedVideoFaceBatch? Batch;
     private IReadOnlyList<VideoDetailsPersonPickerEntry> People = [];
     private PersistedVideoFaceObservation? SelectedFace;
@@ -266,7 +267,12 @@ else
                                person.DisplayName.Contains(PersonSearch.Trim(), StringComparison.OrdinalIgnoreCase))
               .Take(12);
 
-    protected override async Task OnParametersSetAsync() => await RefreshAsync();
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Session?.RevisionId != RevisionId)
+            Session = new VideoFaceReviewSession(Http, RevisionId);
+        await RefreshAsync();
+    }
 
     private async Task RefreshAsync()
     {
@@ -274,28 +280,17 @@ else
         Notice = null;
         Error = null;
         Batch = null;
-        People = [];
         ResetPreview();
         try
         {
-            using HttpResponseMessage response = await Http.GetAsync(ApiUrl);
-            if (response.StatusCode == HttpStatusCode.NotFound) return;
-            response.EnsureSuccessStatusCode();
-            PersistedVideoFaceBatch? current =
-                await response.Content.ReadFromJsonAsync<PersistedVideoFaceBatch>();
-            if (current is null ||
-                !string.Equals(current.RevisionId, RevisionId, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Video-face review returned a different revision.");
-            Batch = current;
-            try
-            {
-                People = await Http.GetFromJsonAsync<VideoDetailsPersonPickerEntry[]>(
-                    "/api/review/people/maintenance") ?? [];
-            }
-            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
-            {
+            if (!await Session!.LoadBatchAsync()) return;
+            Batch = Session.Batch;
+            // The people list is loaded once per page visit, not per decision.
+            if (!Session.PeopleLoaded && !await Session.LoadPeopleAsync())
                 PeopleError = "The current people list is unavailable; known-person search is disabled.";
-            }
+            else
+                PeopleError = null;
+            People = Session.People;
         }
         catch (Exception e) when (e is HttpRequestException or InvalidDataException or
                                      System.Text.Json.JsonException)
@@ -313,7 +308,6 @@ else
         PreviewOpen = false;
         VisualGate.Reset();
         PersonSearch = "";
-        PeopleError = null;
     }
 
     private void Inspect(PersistedVideoFaceObservation face)
@@ -382,35 +376,32 @@ else
         Error = null;
         try
         {
-            string address = ApiUrl + "/" + Uri.EscapeDataString(face.Id) + "/decision";
-            using HttpResponseMessage response = await Http.PostAsJsonAsync(
-                address, new PersistedVideoFaceDecisionRequest(decision, personId));
-            if (!response.IsSuccessStatusCode)
-            {
-                // Any stale revision, exclusion, merge or lost gate closes the
-                // review until an explicit reload. Never keep actionable IDs.
-                Batch = null;
-                ResetPreview();
-                Error = $"Review was not saved (HTTP {(int)response.StatusCode}). Refresh the current revision.";
-                return;
-            }
-            PersistedVideoFaceDecisionOutcome? outcome =
-                await response.Content.ReadFromJsonAsync<PersistedVideoFaceDecisionOutcome>();
             string name = (personId is null ? null :
                 face.Suggestions.FirstOrDefault(s => s.PersonId == personId)?.DisplayName ??
                 People.FirstOrDefault(p => p.Id == personId)?.DisplayName) ?? "The person";
-            await RefreshAsync();
+            VideoFaceDecisionResult result = await Session!.DecideAsync(face.Id, decision, personId);
+            Batch = Session.Batch;
+            if (!result.Saved)
+            {
+                ResetPreview();
+                Error = result.RefusedStatus is int status
+                    ? $"Review was not saved (HTTP {status}). Refresh the current revision."
+                    : "The review was saved but the current evidence changed. Refresh before reviewing another face.";
+                return;
+            }
             ShowReviewed = false; // Completed crops disappear by default.
-            if (Batch is not null)
-                Notice = outcome?.Tag switch
-                {
-                    "tagged" => $"Saved. {name} is now tagged on this video.",
-                    "already-tagged" => $"Saved. {name} was already tagged on this video.",
-                    "untagged" => decision == "clear"
-                        ? "Review decision cleared. The tag from this face was removed from the video."
-                        : "Review saved. The tag from this face was removed from the video.",
-                    _ => decision == "clear" ? "Review decision cleared." : "Review saved."
-                };
+            // Open the next unreviewed face; its visual confirmation starts unticked.
+            if (result.NextFace is not null) Inspect(result.NextFace);
+            else ResetPreview();
+            Notice = result.Outcome?.Tag switch
+            {
+                "tagged" => $"Saved. {name} is now tagged on this video.",
+                "already-tagged" => $"Saved. {name} was already tagged on this video.",
+                "untagged" => decision == "clear"
+                    ? "Review decision cleared. The tag from this face was removed from the video."
+                    : "Review saved. The tag from this face was removed from the video.",
+                _ => decision == "clear" ? "Review decision cleared." : "Review saved."
+            };
         }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or
                                      InvalidDataException)
