@@ -498,7 +498,8 @@ the review closes and asks for a refresh, as for a refused decision.
 **Visual evidence limitation:** This slice uses the already registered,
 local, revision-gated **playable proxy**, not a retained source-original
 frame or private full-resolution face crop. The proxy opens only when the
-operator clicks a sampled observation, and the browser seeks near its
+operator clicks a sampled observation (or, since #1060, when a saved decision
+moves on to the next unreviewed one), and the browser seeks near its
 timestamp without autoplay. A reviewer must acknowledge actually inspecting
 the visual context before a decision button is enabled. Playback errors
 disable decisions. Proxy timestamps and rotation/resolution may differ from
