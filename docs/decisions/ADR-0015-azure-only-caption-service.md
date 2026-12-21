@@ -9,6 +9,8 @@ superseded_by: []
 
 # ADR-0015: Captioning runs only on our Azure caption Container App, called directly over HTTPS
 
+> **Amended for video captions by [ADR-0016](ADR-0016-video-story-captions.md) (2026-12-21):** a video now sends up to 24 stills and one text-only combine request; the "up to four stills" item below no longer applies.
+
 ## Context
 
 [ADR-0011](ADR-0011-operator-authorized-caption-burst-bridge.md) kept Photo Identity loopback-only and let the operator run a localhost bridge that forwarded caption requests to our Azure Container App running Ollama. Since then, the bridge has become the permanent setup: there is no local Ollama and there is no scenario where captioning runs on this PC. Because of the loopback rule, docs and Settings said "local Ollama" while thumbnails and video frames in fact left the PC. Because every failure was a generic transport error at a loopback address, an outage of the bridge or the app looked like a per-item failure, and video captions used up their attempts while the service was down (#1051).
