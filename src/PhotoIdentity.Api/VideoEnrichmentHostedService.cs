@@ -190,7 +190,15 @@ public sealed class VideoEnrichmentHostedService(
         {
             VideoCaptionOutcome outcome = await captions.RunAsync(video, token);
             if (outcome == VideoCaptionOutcome.Failed)
-                logger.LogWarning("Video captions failed; see the video's caption job.");
+            {
+                VideoWorkerCycleResult? attempt = captions.LastAttempt;
+                // Fixed labels only: never paths, names or tool output.
+                VideoAttemptFailureDiagnostic? failure = attempt?.Failure is { } reported
+                    ? VideoAttemptFailureDiagnostics.Sanitize(reported) : null;
+                logger.LogWarning(
+                    "Video captions failed ({Reason}; stage {Stage}; {FailureClass}); see the video's caption job.",
+                    attempt?.ReasonCode, failure?.Stage, failure?.FailureClass);
+            }
             else if (outcome == VideoCaptionOutcome.Skipped)
                 logger.LogInformation("Video captions skipped for one video; retried in an hour.");
             return outcome;

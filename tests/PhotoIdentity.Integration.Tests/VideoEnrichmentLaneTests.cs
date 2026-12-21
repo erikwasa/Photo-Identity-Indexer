@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using PhotoIdentity.Api;
 using PhotoIdentity.Catalog;
@@ -29,6 +29,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     private readonly PostgresTestDatabaseLease _lease = PostgresTestDatabaseLease.Create();
     private PostgresCatalogueDatabase? _database;
     private VideoCaptionStep? _captionStep;
+    private readonly CapturingLogger _log = new();
 
     private string MissingSourceRoot => Path.Combine(_work, "source-never-created");
     private string Cache => Path.Combine(_work, "cache");
@@ -193,9 +194,70 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         Assert.Equal(jobStatus, await FrameJobStatusAsync(database, revision));
         Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
         Assert.NotEqual("captions-not-ready", state.Current.Reason);
+        // #1066: the warning names the reason, stage and class, never the exception's text.
+        Assert.Equal(mode == SyntheticFrames.Mode.Timeout
+            ? "Video captions failed (retry-pending; stage tool-execution; timeout); see the video's caption job."
+            : "Video captions failed (failed; stage output-validation; invalid-media-evidence); see the video's caption job.",
+            Assert.Single(CaptionWarnings()));
         // A retryable attempt waits for its retry time; a failed one waits for Retry.
         await lane.RunOnceAsync(CancellationToken.None);
         Assert.Equal(1, producer.Calls);
+    }
+
+    [Fact]
+    public async Task Saving_settings_with_processing_on_lets_the_running_caption_job_publish()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        // 12 s asks for three stills; the producer keeps one, as when near-duplicates are dropped.
+        Guid revision = await SeedVideoAsync(database, "a.mp4", proxy: null, duration: 12);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var control = new PostgresVideoProcessingControlRepository(database);
+        long before = (await control.GetAsync()).Generation;
+        var producer = new SyntheticFrames(SyntheticFrames.Mode.Complete)
+        {
+            During = () => control.EnableAsync(), // what Save video settings calls
+        };
+        (VideoEnrichmentHostedService lane, _) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), wrongToolDigest: true, captions: producer);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(before, (await control.GetAsync()).Generation);
+        Assert.Equal(1, producer.Calls);
+        Assert.Equal("succeeded", await FrameJobStatusAsync(database, revision));
+        Assert.Single(await FramesAsync(database, revision));
+        Assert.Empty(CaptionWarnings());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Turning_processing_off_or_pausing_it_still_revokes_the_running_caption_job(bool pause)
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var control = new PostgresVideoProcessingControlRepository(database);
+        long before = (await control.GetAsync()).Generation;
+        var producer = new SyntheticFrames(SyntheticFrames.Mode.Complete)
+        {
+            // Turned back on before the job ends: the old lease must stay revoked.
+            During = async () =>
+            {
+                _ = pause ? await control.PauseAsync() : await control.DisableKeepQueuedAsync();
+                await control.EnableAsync();
+            },
+        };
+        (VideoEnrichmentHostedService lane, _) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), wrongToolDigest: true, captions: producer);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        VideoProcessingControlState state = await control.GetAsync();
+        Assert.Equal((true, false, before + 2), (state.Enabled, state.Paused, state.Generation));
+        Assert.Equal(0L, await CountAsync(database, "video_frame_evidence_batches", revision));
+        Assert.Equal("running", await FrameJobStatusAsync(database, revision));
+        Assert.Contains("(lease-revoked; stage lease-safety;", Assert.Single(CaptionWarnings()));
     }
 
     [Fact]
@@ -450,6 +512,9 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
             .GetOverviewAsync()).ExpiredLeases);
     }
 
+    private string[] CaptionWarnings() => _log.Warnings
+        .Where(message => message.StartsWith("Video captions", StringComparison.Ordinal)).ToArray();
+
     private (VideoEnrichmentHostedService, VideoEnrichmentState) Lane(
         PostgresCatalogueDatabase database, IReverseGeocoder geocoder,
         bool enabled = true, bool tools = false, bool wrongToolDigest = false,
@@ -508,7 +573,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         var state = new VideoEnrichmentState();
         var time = new FixedTime(Now);
         return (new VideoEnrichmentHostedService(database, preferences, places, captionStep,
-            configuration, state, time, NullLogger<VideoEnrichmentHostedService>.Instance), state);
+            configuration, state, time, _log), state);
     }
 
     private async Task<PostgresCatalogueDatabase> DatabaseAsync()
@@ -894,6 +959,8 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         public const string Description = "A synthetic clip shows one still scene.";
 
         public int Calls { get; private set; }
+        /// <summary>Runs while the job is leased, before its stills are returned.</summary>
+        public Func<Task>? During { get; init; }
         public VideoRegisteredProxyFrameProducerOptions? Options { get; private set; }
 
         public IVideoFrameEvidenceProducer Create(VideoRegisteredProxyFrameProducerOptions options)
@@ -902,10 +969,11 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
             return this;
         }
 
-        public Task<VideoFrameEvidenceProduction> ProduceAsync(
+        public async Task<VideoFrameEvidenceProduction> ProduceAsync(
             VideoProcessingJobLease lease, CancellationToken token)
         {
             Calls++;
+            if (During is not null) await During();
             if (mode == Mode.Timeout) throw new TimeoutException("synthetic");
             VideoFrameSamplingPlan plan = VideoFrameStorySelector.Select(
                 2_000, [], [], lease.RequestedFrames);
@@ -923,8 +991,20 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
                 .Select((frame, i) => new VideoFrameEvidenceItem(frame.TimestampMilliseconds,
                     frame.SceneIndex, "Synthetic frame " + i + ".", [0.1f, 0.4f, -0.6f]))
                 .ToArray();
-            return Task.FromResult(new VideoFrameEvidenceProduction(plan,
-                new(provenance, items, Description)));
+            return new VideoFrameEvidenceProduction(plan, new(provenance, items, Description));
+        }
+    }
+
+    private sealed class CapturingLogger : ILogger<VideoEnrichmentHostedService>
+    {
+        public List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning) Warnings.Add(formatter(state, exception));
         }
     }
 

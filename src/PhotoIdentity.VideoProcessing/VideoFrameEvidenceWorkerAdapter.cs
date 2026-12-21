@@ -78,7 +78,7 @@ public sealed class VideoFrameEvidenceWorkerAdapter(
                 result.Batch.Provenance is null ||
                 result.Plan.PolicyVersion != lease.PolicyVersion ||
                 result.Batch.Provenance.RevisionId != lease.RevisionId ||
-                !PostgresVideoFrameEvidenceRepository.FrameCountMatches(lease, result.Plan))
+                !PostgresVideoFrameEvidenceRepository.FrameCountMatches(lease, result.Plan.Samples.Count))
                 return new(false, false,
                     new("output-validation", "invalid-media-evidence"));
 

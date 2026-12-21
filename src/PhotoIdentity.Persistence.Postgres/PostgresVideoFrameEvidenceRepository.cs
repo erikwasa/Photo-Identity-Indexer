@@ -22,7 +22,7 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
         if (lease.DerivativeKind != "FrameEvidence" ||
             lease.Id == Guid.Empty || lease.LeaseToken == Guid.Empty ||
             lease.RevisionId.IsEmpty ||
-            !FrameCountMatches(lease, plan) ||
+            !FrameCountMatches(lease, plan.Samples.Count) ||
             lease.PolicyVersion != plan.PolicyVersion ||
             lease.PresetVersion != batch.Provenance.ExtractionProfileVersion ||
             batch.Provenance.RevisionId != lease.RevisionId ||
@@ -320,10 +320,10 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
 
     /// <summary>A #1052 story batch drops near-duplicate stills after extraction, so it may
     /// hold fewer frames than leased; every other batch holds exactly the leased count.</summary>
-    public static bool FrameCountMatches(VideoProcessingJobLease lease, VideoFrameSamplingPlan plan) =>
+    public static bool FrameCountMatches(VideoProcessingJobLease lease, int frames) =>
         VideoFrameStorySelector.IsPolicy(lease.PolicyVersion, lease.RequestedFrames)
-            ? plan.Samples.Count >= 1 && plan.Samples.Count <= lease.RequestedFrames
-            : plan.Samples.Count == lease.RequestedFrames;
+            ? frames >= 1 && frames <= lease.RequestedFrames
+            : frames == lease.RequestedFrames;
 
     public static byte[] EncodeVector(IReadOnlyList<float> vector)
     {

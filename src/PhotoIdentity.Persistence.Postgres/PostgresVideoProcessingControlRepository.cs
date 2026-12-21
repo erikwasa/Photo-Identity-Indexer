@@ -37,7 +37,8 @@ public sealed class PostgresVideoProcessingControlRepository(PostgresCatalogueDa
 
     /// <summary>Enable just the video lane. Photos remain independently controlled.
     /// The single-video worker still requires a running archive advancement
-    /// request and a live photo-idle check before any tool launch.</summary>
+    /// request and a live photo-idle check before any tool launch.
+    /// Already on for every job: the generation stays, so a running lease goes on (#1066).</summary>
     public Task<VideoProcessingControlState> EnableAsync(CancellationToken token = default) =>
         SetEnabledAsync(true, token);
 
@@ -60,7 +61,10 @@ public sealed class PostgresVideoProcessingControlRepository(PostgresCatalogueDa
             UPDATE video_processing_control
             SET enabled=@enabled, paused=NOT @enabled,
                 selected_job_id=NULL, authorization_expires_at_utc=NULL,
-                generation=generation+1, last_action=@action, updated_at_utc=now()
+                generation=generation + CASE
+                    WHEN @enabled AND enabled AND NOT paused AND selected_job_id IS NULL
+                    THEN 0 ELSE 1 END,
+                last_action=@action, updated_at_utc=now()
             WHERE singleton_id=1
             RETURNING enabled, paused, generation, last_action,
                       selected_job_id, authorization_expires_at_utc;
