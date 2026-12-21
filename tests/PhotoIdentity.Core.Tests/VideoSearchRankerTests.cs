@@ -86,4 +86,32 @@ public sealed class VideoSearchRankerTests
             [Clip(Second, Frame(200, "dog", 1, 0),
                 Frame(200, "dog", 1, 0))], "dog", "caption", 10));
     }
+
+    [Fact]
+    public void The_video_description_is_searched_where_frame_captions_are()
+    {
+        VideoSearchCandidate described = Clip(First,
+            Frame(1000, "A child stands on a beach", 1, 0),
+            Frame(5000, "A dog runs into the water", 1, 0)) with
+        {
+            Description = "A child stands on a beach, then a dog runs into the water and the child follows it.",
+        };
+        VideoSearchCandidate plain = Clip(Second, Frame(0, "A child in a kitchen", 0, 1));
+
+        // Only the description holds both words: it wins and is shown, at the best still.
+        VideoSearchHit hit = VideoSearchRanker.Rank([described, plain], "child follows", "caption", 10)[0];
+        Assert.Equal(First, hit.RevisionId);
+        Assert.Equal(described.Description, hit.Caption);
+        Assert.Equal(1000L, hit.TimestampMilliseconds);
+
+        // Only the description matches: the hit opens at the first still.
+        VideoSearchHit only = Assert.Single(VideoSearchRanker.Rank([described], "follows", "caption", 10));
+        Assert.Equal(described.Description, only.Caption);
+        Assert.Equal(1000L, only.TimestampMilliseconds);
+
+        // A frame caption that matches as well as the description keeps its own text.
+        VideoSearchHit frame = Assert.Single(VideoSearchRanker.Rank([described], "dog", "caption", 10));
+        Assert.Equal("A dog runs into the water", frame.Caption);
+        Assert.Equal(5000L, frame.TimestampMilliseconds);
+    }
 }

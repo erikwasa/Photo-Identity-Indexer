@@ -9,7 +9,8 @@ public sealed record VideoSearchCandidate(
     Guid RevisionId, string SamplingPolicyVersion, string ClipModelId,
     string ClipModelSha256, string ClipPreprocessingVersion,
     string CaptionModelId, string CaptionPromptVersion,
-    IReadOnlyList<VideoSearchFrame> Frames);
+    IReadOnlyList<VideoSearchFrame> Frames,
+    string? Description = null);
 
 public sealed record VideoSearchHit(
     Guid RevisionId, long TimestampMilliseconds, string Caption,
@@ -49,6 +50,15 @@ public static class VideoSearchRanker
             && !string.IsNullOrEmpty(clipPreprocessingVersion);
         List<Match> matches = [];
         HashSet<Guid> seen = [];
+        double? TextScore(string text)
+        {
+            string[] words = Tokens(text);
+            int matched = terms.Count(t => words.Contains(t, StringComparer.Ordinal));
+            if (matched == 0) return null;
+            double score = (double)matched / terms.Length;
+            return text.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) ? score + 1d : score;
+        }
+
         foreach (VideoSearchCandidate video in videos)
         {
             if (video.RevisionId == Guid.Empty || !seen.Add(video.RevisionId) ||
@@ -69,21 +79,12 @@ public static class VideoSearchRanker
                     throw new ArgumentException("Video frame order or caption is invalid.");
                 previous = frame.TimestampMilliseconds;
 
-                if (selectedMode != PhotoSearchModes.Semantic)
+                if (selectedMode != PhotoSearchModes.Semantic &&
+                    TextScore(frame.Caption) is { } text &&
+                    (!caption.HasValue || text > caption.Value))
                 {
-                    string[] words = Tokens(frame.Caption);
-                    int matched = terms.Count(t => words.Contains(t, StringComparer.Ordinal));
-                    if (matched > 0)
-                    {
-                        double score = (double)matched / terms.Length;
-                        if (frame.Caption.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase))
-                            score += 1d;
-                        if (!caption.HasValue || score > caption.Value)
-                        {
-                            caption = score;
-                            captionFrame = frame;
-                        }
-                    }
+                    caption = text;
+                    captionFrame = frame;
                 }
 
                 if (compatible)
@@ -108,9 +109,21 @@ public static class VideoSearchRanker
                     }
                 }
             }
+            // #1052: the video's description counts as caption text too. When it matches best,
+            // the hit shows it and opens at the best-matching still, else the first one.
+            string? captionText = captionFrame?.Caption;
+            if (selectedMode != PhotoSearchModes.Semantic &&
+                !string.IsNullOrWhiteSpace(video.Description) &&
+                TextScore(video.Description) is { } described &&
+                (!caption.HasValue || described > caption.Value))
+            {
+                caption = described;
+                captionText = video.Description;
+                captionFrame ??= video.Frames[0];
+            }
             if (semantic.HasValue || caption.HasValue)
                 matches.Add(new Match(video, semanticFrame, semantic,
-                    captionFrame, caption));
+                    captionFrame, caption, captionText));
         }
 
         var fusion = matches.ToDictionary(x => x.Video.RevisionId,
@@ -142,7 +155,7 @@ public static class VideoSearchRanker
                     ? match.CaptionFrame! : match.SemanticFrame!;
                 return new VideoSearchHit(
                     match.Video.RevisionId, frame.TimestampMilliseconds,
-                    frame.Caption, x.Fused, x.SemanticRank > 0 ? match.Semantic : null,
+                    x.CaptionRank > 0 ? match.CaptionText! : frame.Caption, x.Fused, x.SemanticRank > 0 ? match.Semantic : null,
                     x.CaptionRank > 0 ? match.Caption : null,
                     (x.SemanticRank > 0, x.CaptionRank > 0) switch
                     {
@@ -162,7 +175,7 @@ public static class VideoSearchRanker
 
     private sealed record Match(
         VideoSearchCandidate Video, VideoSearchFrame? SemanticFrame, double? Semantic,
-        VideoSearchFrame? CaptionFrame, double? Caption);
+        VideoSearchFrame? CaptionFrame, double? Caption, string? CaptionText);
     private sealed class Score(Match match)
     {
         public Match Match { get; } = match;

@@ -191,4 +191,27 @@ public sealed class PostgresVideoFrameProxyPilotSource(PostgresCatalogueDatabase
                 .GetCurrentAsync(jobId, token);
         return receipt?.RevisionId == revisionId;
     }
+
+    /// <summary>
+    /// #1052 hint only: the times (ms) of frames where Analysis found faces on this revision.
+    /// Times only, never boxes, crops or embeddings. Empty when the video has no face data.
+    /// </summary>
+    public async Task<IReadOnlyList<long>> ReadFaceTimestampsAsync(Guid revisionId,
+        CancellationToken token = default)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = """
+            SELECT DISTINCT observation.timestamp_ms
+            FROM video_face_observations observation
+            JOIN video_face_evidence_batches batch ON batch.id = observation.batch_id
+            WHERE batch.asset_revision_id = @revision
+            ORDER BY 1 LIMIT 512;
+            """;
+        query.Parameters.AddWithValue("revision", revisionId);
+        List<long> times = [];
+        await using NpgsqlDataReader reader = await query.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token)) times.Add(reader.GetInt64(0));
+        return times;
+    }
 }

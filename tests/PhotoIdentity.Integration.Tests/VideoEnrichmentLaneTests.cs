@@ -199,6 +199,127 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Older_four_still_captions_are_captioned_again_and_the_description_is_shown_and_searched()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        await SeedOldFrameCaptionsAsync(database, revision);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var producer = new SyntheticFrames(SyntheticFrames.Mode.Complete);
+        (VideoEnrichmentHostedService lane, _) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), wrongToolDigest: true, captions: producer);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(1, producer.Calls); // captioned again once, then done
+        Assert.Equal(2L, await CountAsync(database, "video_frame_evidence_batches", revision)); // old rows kept
+        VideoDetailsRecord details = (await new PostgresVideoDetailsRepository(database, TimeProvider.System)
+            .GetAsync(AssetRevisionId.From(revision)))!;
+        Assert.Equal(SyntheticFrames.Description, details.Description);
+        Assert.Equal(1, details.DescriptionFrameCount);
+        VideoSearchCandidate candidate = Assert.Single(
+            await new PostgresVideoSearchRepository(database).ReadCurrentAsync(),
+            video => video.RevisionId == revision);
+        Assert.Equal(SyntheticFrames.Description, candidate.Description);
+        VideoSearchHit hit = Assert.Single(VideoSearchRanker.Rank([candidate], "still scene", "caption", 10));
+        Assert.Equal(SyntheticFrames.Description, hit.Caption);
+    }
+
+    [Fact]
+    public async Task Multi_scene_clip_gets_a_still_from_each_scene_and_one_description()
+    {
+        if (!FfmpegAvailable()) return;
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", await GenerateScenesAsync(), duration: 12);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var service = new StoryCaptionService();
+        (VideoEnrichmentHostedService lane, _) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), tools: true, producer: Real(database, service));
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        // Scenes: red 0–2 s, blue 2–9 s, a moving pattern 9–12 s.
+        (long Time, int? Scene, string Caption)[] frames = await FramesAsync(database, revision);
+        Assert.Equal(3, frames.Length);
+        Assert.InRange(frames[0].Time, 0, 1_999);
+        Assert.InRange(frames[1].Time, 2_100, 8_900);
+        Assert.InRange(frames[2].Time, 9_100, 11_999);
+        Assert.Equal([0, 1, 2], frames.Select(f => f.Scene!.Value));
+        Assert.Equal(StoryCaptionService.Combined, await DescriptionAsync(database, revision));
+        // Three stills with images, then one text-only request listing their captions in order.
+        Assert.Equal(3, service.Chats.Count(body => body.Contains("\"images\"", StringComparison.Ordinal)));
+        string combine = Assert.Single(service.Chats, body => !body.Contains("\"images\"", StringComparison.Ordinal));
+        Assert.True(combine.IndexOf("Still 1", StringComparison.Ordinal) <
+                    combine.IndexOf("Still 3", StringComparison.Ordinal));
+        AssertScratchEmptyAndSourceUntouched();
+    }
+
+    [Fact]
+    public async Task Single_shot_clip_uses_even_sampling_only()
+    {
+        if (!FfmpegAvailable()) return;
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", await GenerateProxyAsync(seconds: 12), duration: 12);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var service = new StoryCaptionService();
+        (VideoEnrichmentHostedService lane, _) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), tools: true, producer: Real(database, service));
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        // No scene change: only the even positions, and near-duplicate stills are not captioned.
+        (long Time, int? Scene, string Caption)[] frames = await FramesAsync(database, revision);
+        Assert.NotEmpty(frames);
+        Assert.All(frames, f => Assert.Contains(f.Time, new long[] { 2_000, 6_000, 10_000 }));
+        Assert.All(frames, f => Assert.Equal(0, f.Scene));
+        Assert.Equal(frames.Length, service.Chats.Count(body => body.Contains("\"images\"", StringComparison.Ordinal)));
+        Assert.Equal(StoryCaptionService.Combined, await DescriptionAsync(database, revision));
+        AssertScratchEmptyAndSourceUntouched();
+    }
+
+    [Fact]
+    public async Task A_playable_copy_that_no_longer_matches_its_digest_sends_and_publishes_nothing()
+    {
+        if (!FfmpegAvailable()) return;
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", await GenerateScenesAsync(),
+            corruptDigest: true, duration: 12);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var service = new StoryCaptionService();
+        (VideoEnrichmentHostedService lane, _) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), tools: true, producer: Real(database, service));
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Empty(service.Chats); // no still was cut or sent
+        Assert.Equal(0L, await CountAsync(database, "video_frame_evidence_batches", revision));
+        AssertScratchEmptyAndSourceUntouched();
+    }
+
+    [Theory]
+    [InlineData(2, null)]          // the second still's caption fails
+    [InlineData(-1, "error")]      // the combine request fails
+    [InlineData(-1, "timeout")]    // the combine request times out
+    public async Task A_failed_caption_or_combine_step_publishes_nothing_and_cleans_scratch(
+        int failImage, string? failCombine)
+    {
+        if (!FfmpegAvailable()) return;
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", await GenerateScenesAsync(), duration: 12);
+        await SetVideoProcessingAsync(database, enabled: true);
+        var service = new StoryCaptionService { FailImage = failImage, FailCombine = failCombine };
+        (VideoEnrichmentHostedService lane, _) = Lane(database,
+            new FakeGeocoder(ReverseGeocodeStatus.Success), tools: true, producer: Real(database, service));
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.NotEmpty(service.Chats);
+        Assert.Equal(0L, await CountAsync(database, "video_frame_evidence_batches", revision));
+        Assert.NotEqual("succeeded", await FrameJobStatusAsync(database, revision));
+        AssertScratchEmptyAndSourceUntouched();
+    }
+    [Fact]
     public async Task A_video_whose_caption_job_is_refused_does_not_hold_up_the_next_one()
     {
         PostgresCatalogueDatabase database = await DatabaseAsync();
@@ -332,7 +453,8 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     private (VideoEnrichmentHostedService, VideoEnrichmentState) Lane(
         PostgresCatalogueDatabase database, IReverseGeocoder geocoder,
         bool enabled = true, bool tools = false, bool wrongToolDigest = false,
-        SyntheticFrames? captions = null, FakeCaptionService? service = null)
+        SyntheticFrames? captions = null, FakeCaptionService? service = null,
+        Func<VideoRegisteredProxyFrameProducerOptions, IVideoFrameEvidenceProducer>? producer = null)
     {
         Dictionary<string, string?> settings = new()
         {
@@ -376,13 +498,13 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
             CaptionServiceTests.Configuration(FakeCaptionService.Endpoint(null), new string('b', 64));
         var captionStep = _captionStep = new VideoCaptionStep(database, configuration,
             new PhotoSemanticSearchConfiguration(clipDirectory,
-                captions is null ? null : new string('a', 64)),
+                captions is null && producer is null ? null : new string('a', 64)),
             captionService,
             new CaptionServiceMonitor(
                 new LocalPhotoCaptionGenerator(service, new PhotoIdentity.Imaging.OpenCv.OpenCvThumbnailRenderer(),
                     captionService),
                 captionService, TimeProvider.System),
-            captions is null ? null : captions.Create);
+            producer ?? (captions is null ? null : captions.Create));
         var state = new VideoEnrichmentState();
         var time = new FixedTime(Now);
         return (new VideoEnrichmentHostedService(database, preferences, places, captionStep,
@@ -403,7 +525,8 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     /// <summary>One analysed video with stored GPS whose original is online-only and absent.
     /// With a clip, it is registered as the published playable copy.</summary>
     private async Task<Guid> SeedVideoAsync(
-        PostgresCatalogueDatabase database, string key, string? proxy, bool corruptDigest = false)
+        PostgresCatalogueDatabase database, string key, string? proxy, bool corruptDigest = false,
+        decimal duration = 2)
     {
         Guid source = Guid.NewGuid(), asset = Guid.NewGuid(), revision = Guid.NewGuid(),
             job = Guid.NewGuid(), token = Guid.NewGuid();
@@ -431,7 +554,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
             INSERT INTO video_revision_metadata(asset_revision_id, inspection_status,
                 color_transfer, pixel_format, gps_latitude, gps_longitude, duration_seconds,
                 inspected_at_utc, tool_sha256, inspection_profile_id)
-            VALUES (@revision, 'supported', 'bt709', 'yuv420p', 59.3, 18.1, 2, @now, repeat('e', 64), 'synthetic');
+            VALUES (@revision, 'supported', 'bt709', 'yuv420p', 59.3, 18.1, @duration, @now, repeat('e', 64), 'synthetic');
             INSERT INTO archive_asset_availability(asset_id, availability, checked_at_utc)
             VALUES (@asset, 'online-only', @now);
             INSERT INTO video_processing_jobs(id, asset_revision_id, idempotency_key,
@@ -459,17 +582,18 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         seed.Parameters.AddWithValue("digest", digest);
         seed.Parameters.AddWithValue("bytes", bytes);
         seed.Parameters.AddWithValue("now", Now);
+        seed.Parameters.AddWithValue("duration", duration);
         await seed.ExecuteNonQueryAsync();
         return revision;
     }
 
-    private async Task<string> GenerateProxyAsync()
+    private async Task<string> GenerateProxyAsync(int seconds = 2)
     {
         string clip = Path.Combine(_work, "proxy.mp4");
         using Process process = Process.Start(new ProcessStartInfo(Ffmpeg!,
         [
             "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
-            "-i", "testsrc2=size=320x240:rate=25:duration=2",
+            "-i", $"testsrc2=size=320x240:rate=25:duration={seconds}",
             "-vf", "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y", clip,
         ])
@@ -477,6 +601,168 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         await process.WaitForExitAsync();
         Assert.Equal(0, process.ExitCode);
         return clip;
+    }
+
+    /// <summary>Three scenes: red 2 s, blue 7 s, a moving test pattern 3 s.</summary>
+    private async Task<string> GenerateScenesAsync()
+    {
+        string clip = Path.Combine(_work, "scenes.mp4");
+        using Process process = Process.Start(new ProcessStartInfo(Ffmpeg!,
+        [
+            "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=c=red:s=320x240:r=25:d=2",
+            "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=25:d=7",
+            "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=3",
+            "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0," +
+                "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[v]",
+            "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y", clip,
+        ])
+        { UseShellExecute = false, CreateNoWindow = true })!;
+        await process.WaitForExitAsync();
+        Assert.Equal(0, process.ExitCode);
+        return clip;
+    }
+
+    /// <summary>The real producer (FFmpeg on the playable copy, scene detection, selection),
+    /// with a mean-colour stand-in for CLIP and a fake HTTPS caption service.</summary>
+    private static Func<VideoRegisteredProxyFrameProducerOptions, IVideoFrameEvidenceProducer> Real(
+        PostgresCatalogueDatabase database, StoryCaptionService service) =>
+        options => new VideoRegisteredProxyFrameEvidenceProducer(database, options,
+            new VideoFrameProducerTestSeams(MeanColour, service));
+
+    private static float[] MeanColour(PhotoIdentity.Core.Imaging.ImageFrame image, CancellationToken token)
+    {
+        double b = 0, g = 0, r = 0;
+        ReadOnlySpan<byte> data = image.Data;
+        for (int y = 0; y < image.Size.Height; y++)
+        {
+            ReadOnlySpan<byte> row = data.Slice(y * image.Stride, image.Size.Width * 3);
+            for (int x = 0; x < row.Length; x += 3)
+            {
+                b += row[x];
+                g += row[x + 1];
+                r += row[x + 2];
+            }
+        }
+        double pixels = (double)image.Size.Width * image.Size.Height;
+        return [(float)(b / pixels) + 1, (float)(g / pixels) + 1, (float)(r / pixels) + 1];
+    }
+
+    private void AssertScratchEmptyAndSourceUntouched()
+    {
+        string scratch = Path.Combine(Path.GetTempPath(), VideoCaptionStep.ScratchName);
+        Assert.All(Directory.EnumerateFileSystemEntries(scratch),
+            entry => Assert.Equal(VideoFrameEvidenceScratchGuard.MarkerName, Path.GetFileName(entry)));
+        Assert.False(Directory.Exists(MissingSourceRoot)); // never resolved, created or hydrated
+    }
+
+    private static async Task<(long Time, int? Scene, string Caption)[]> FramesAsync(
+        PostgresCatalogueDatabase database, Guid revision)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = """
+            SELECT frame.timestamp_ms, frame.scene_index, frame.caption
+            FROM video_frame_evidence_frames frame
+            JOIN video_frame_evidence_batches batch ON batch.job_id = frame.job_id
+            WHERE batch.asset_revision_id = @revision ORDER BY frame.ordinal;
+            """;
+        query.Parameters.AddWithValue("revision", revision);
+        List<(long, int?, string)> frames = [];
+        await using NpgsqlDataReader reader = await query.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            frames.Add((reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetInt32(1), reader.GetString(2)));
+        return frames.ToArray();
+    }
+
+    private static async Task<string?> DescriptionAsync(PostgresCatalogueDatabase database, Guid revision)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = """
+            SELECT description FROM video_frame_evidence_batches
+            WHERE asset_revision_id = @revision AND combine_prompt_version = 'video-story-combine-v1';
+            """;
+        query.Parameters.AddWithValue("revision", revision);
+        return await query.ExecuteScalarAsync() as string;
+    }
+
+    /// <summary>A #1050 batch: four-still style frame captions without a description.</summary>
+    private static async Task SeedOldFrameCaptionsAsync(PostgresCatalogueDatabase database, Guid revision)
+    {
+        Guid job = Guid.NewGuid();
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand seed = connection.CreateCommand();
+        seed.CommandText = """
+            INSERT INTO video_processing_jobs(id, asset_revision_id, idempotency_key,
+                derivative_kind, policy_version, preset_version, tool_sha256, source_bytes,
+                reserved_temporary_bytes, requested_frames, status, attempt_count, completed_at_utc)
+            VALUES (@job, @revision, md5(@job::text) || md5(@job::text), 'FrameEvidence',
+                    'video-frame-sampling-interval-v2-n1', 'wi0190-sdr-frame-jpeg-v1', repeat('f', 64),
+                    100, 100, 1, 'succeeded', 1, @old);
+            INSERT INTO video_frame_evidence_batches(job_id, asset_revision_id, sampling_policy_version,
+                extraction_profile_version, clip_model_id, clip_model_sha256, clip_preprocessing_version,
+                caption_model_id, caption_model_sha256, caption_prompt_version, frame_count,
+                embedding_dimensions, published_at_utc)
+            VALUES (@job, @revision, 'video-frame-sampling-interval-v2-n1', 'wi0190-sdr-frame-jpeg-v1',
+                    'openai/clip-vit-base-patch32', repeat('a', 64), 'clip-image-preprocessing-v1',
+                    'qwen2.5vl:3b', repeat('b', 64), 'wi0190-visible-video-frame-v1', 1, 3, @old);
+            INSERT INTO video_frame_evidence_frames(job_id, ordinal, timestamp_ms, scene_index,
+                caption, embedding_le_f32)
+            VALUES (@job, 0, 1000, NULL, 'An older still caption.', decode('000000000000000000000000', 'hex'));
+            """;
+        seed.Parameters.AddWithValue("job", job);
+        seed.Parameters.AddWithValue("revision", revision);
+        seed.Parameters.AddWithValue("old", Now.AddDays(-1));
+        await seed.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Fake HTTPS caption service: one caption per still, one combined description.
+    /// Can fail the n-th still or the combine request.</summary>
+    public sealed class StoryCaptionService : HttpMessageHandler
+    {
+        public const string Combined = "A red scene, then a blue scene, then a moving pattern.";
+        public int FailImage { get; init; } = -1;
+        public string? FailCombine { get; init; }
+        public List<string> Chats { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("https://caption.test", request.RequestUri!.GetLeftPart(UriPartial.Authority));
+            if (request.RequestUri.AbsolutePath == "/api/tags")
+                return Json($$"""{"models":[{"name":"qwen2.5vl:3b","model":"qwen2.5vl:3b","size":1,"digest":"{{new string('b', 64)}}"}]}""");
+            string body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            lock (Chats) Chats.Add(body);
+            if (body.Contains("\"images\"", StringComparison.Ordinal))
+            {
+                int still = Chats.Count(chat => chat.Contains("\"images\"", StringComparison.Ordinal));
+                return still == FailImage
+                    ? new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError)
+                    : Chat($"Still {still} shows a coloured scene.");
+            }
+            return FailCombine switch
+            {
+                "timeout" => throw new TaskCanceledException("synthetic timeout", new TimeoutException()),
+                "error" => new HttpResponseMessage(System.Net.HttpStatusCode.BadGateway),
+                _ => Chat(Combined),
+            };
+        }
+
+        private static HttpResponseMessage Chat(string content) => Json(
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                message = new { role = "assistant", content },
+                done = true,
+                total_duration = 1,
+                prompt_eval_count = 1,
+                eval_count = 1,
+            }));
+
+        private static HttpResponseMessage Json(string json) => new(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        };
     }
 
     private static bool FfmpegAvailable() =>
@@ -605,6 +891,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     public sealed class SyntheticFrames(SyntheticFrames.Mode mode) : IVideoFrameEvidenceProducer
     {
         public enum Mode { Complete, Partial, Timeout }
+        public const string Description = "A synthetic clip shows one still scene.";
 
         public int Calls { get; private set; }
         public VideoRegisteredProxyFrameProducerOptions? Options { get; private set; }
@@ -620,22 +907,24 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         {
             Calls++;
             if (mode == Mode.Timeout) throw new TimeoutException("synthetic");
-            VideoFrameSamplingPlan plan = VideoFrameSceneSamplingIdentity.BuildPlan(
-                2m, lease.RequestedFrames, lease.PolicyVersion);
+            VideoFrameSamplingPlan plan = VideoFrameStorySelector.Select(
+                2_000, [], [], lease.RequestedFrames);
             var provenance = new VideoFrameEvidenceProvenance(
                 lease.RevisionId, plan.PolicyVersion, VideoFrameExtractionProfile.Version,
                 "openai/clip-vit-base-patch32", new string('a', 64), "clip-image-preprocessing-v1")
             {
                 CaptionModelId = "qwen2.5vl:3b",
                 CaptionModelSha256 = new string('b', 64),
-                CaptionPromptVersion = "ollama-caption-v1",
+                CaptionPromptVersion = OllamaVisionCaptionClient.VideoFramePromptVersion,
+                CombinePromptVersion = OllamaVisionCaptionClient.VideoCombinePromptVersion,
             };
             VideoFrameEvidenceItem[] items = plan.Samples
                 .Take(mode == Mode.Partial ? plan.Samples.Count - 1 : plan.Samples.Count)
                 .Select((frame, i) => new VideoFrameEvidenceItem(frame.TimestampMilliseconds,
                     frame.SceneIndex, "Synthetic frame " + i + ".", [0.1f, 0.4f, -0.6f]))
                 .ToArray();
-            return Task.FromResult(new VideoFrameEvidenceProduction(plan, new(provenance, items)));
+            return Task.FromResult(new VideoFrameEvidenceProduction(plan,
+                new(provenance, items, Description)));
         }
     }
 

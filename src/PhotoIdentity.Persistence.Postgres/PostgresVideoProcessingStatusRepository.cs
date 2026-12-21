@@ -40,7 +40,8 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
                    faces.created_at_utc, faces.observation_count,
                    (SELECT max(frames.published_at_utc)
                     FROM video_frame_evidence_batches frames
-                    WHERE frames.asset_revision_id = revision.id),
+                    WHERE frames.asset_revision_id = revision.id
+                      AND frames.description IS NOT NULL),
                    (m.gps_latitude IS NOT NULL),
                    CASE WHEN place.action_kind = 'set' THEN place.created_at_utc END,
                    CASE WHEN place.action_kind = 'set' THEN place.source_kind END,

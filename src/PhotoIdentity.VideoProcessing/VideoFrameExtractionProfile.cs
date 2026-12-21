@@ -54,6 +54,30 @@ public static class VideoFrameExtractionProfile
         ];
     }
 
+    public const string SceneOutputName = "scenes.txt";
+
+    /// <summary>
+    /// #1052 scene detection on the staged playable copy: FFmpeg's <c>scene</c> score on a small
+    /// downscale, one <c>metadata=print</c> line per scene change into the tool's own workspace
+    /// (its working directory). No image is written.
+    /// </summary>
+    public static IReadOnlyList<string> BuildSceneArguments(string stagedLocalFile)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stagedLocalFile);
+        if (!Path.IsPathFullyQualified(stagedLocalFile) ||
+            (OperatingSystem.IsWindows() && stagedLocalFile.StartsWith(@"\\", StringComparison.Ordinal)))
+            throw new ArgumentException("Scene detection requires a local staged input.");
+        return [
+            "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-protocol_whitelist", "file", "-threads", "1", "-filter_threads", "1",
+            "-i", stagedLocalFile,
+            "-map", "0:v:0", "-an", "-sn", "-dn",
+            "-vf", $"scale=160:-2,select='gt(scene,{VideoFrameStorySelector.SceneThreshold})'," +
+                   $"metadata=print:file={SceneOutputName}",
+            "-f", "null", "-"
+        ];
+    }
+
     /// <summary>
     /// Reuses the SAME still-photo JPEG -> BGR24 decoding path as other photo
     /// analysis. This is compatibility at the decoded image boundary, not

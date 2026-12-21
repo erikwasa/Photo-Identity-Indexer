@@ -98,4 +98,17 @@ public sealed partial class PostgresCatalogueDatabase
             EXECUTE FUNCTION photo_identity_purge_video_frame_evidence_exclusion();
 
         """;
+
+    // #1052: one description per video, combined from its frame captions in a text-only step.
+    // Additive and nullable: older batches keep their frame captions and have no description.
+    private const string VideoFrameDescriptionSchemaMigration = """
+        ALTER TABLE video_frame_evidence_batches
+            ADD COLUMN description text NULL
+                CHECK (description IS NULL OR
+                       (char_length(description) BETWEEN 1 AND 1200 AND btrim(description) = description)),
+            ADD COLUMN combine_prompt_version text NULL
+                CHECK (combine_prompt_version IS NULL OR combine_prompt_version ~ '^[a-z0-9_./-]{1,100}$'),
+            ADD CONSTRAINT ck_video_frame_evidence_description_prompt
+                CHECK ((description IS NULL) = (combine_prompt_version IS NULL));
+        """;
 }

@@ -73,10 +73,10 @@ public sealed class PostgresVideoProcessingStatusRepositoryTests
                     sampling_policy_version, extraction_profile_version, clip_model_id,
                     clip_model_sha256, clip_preprocessing_version, caption_model_id,
                     caption_model_sha256, caption_prompt_version, frame_count,
-                    embedding_dimensions, published_at_utc)
+                    embedding_dimensions, published_at_utc, description, combine_prompt_version)
                 VALUES (@frame_job, @r0, 'synthetic', 'synthetic', 'synthetic', repeat('5',64),
                         'synthetic', 'synthetic', repeat('6',64), 'synthetic', 1, 4,
-                        @now + interval '4 hours');
+                        @now + interval '4 hours', 'A synthetic description.', 'synthetic');
                 INSERT INTO photo_tags(id, normalized_name, display_name, created_by, created_at_utc)
                 VALUES (900001, 'synthetic place', 'Synthetic place', 'test', @now);
                 INSERT INTO video_place_actions(asset_revision_id, tag_id, action_kind,

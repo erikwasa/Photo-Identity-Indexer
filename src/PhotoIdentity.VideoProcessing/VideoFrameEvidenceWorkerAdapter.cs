@@ -36,10 +36,8 @@ public sealed class VideoFrameEvidenceWorkerAdapter(
     {
         ArgumentNullException.ThrowIfNull(lease);
         if (lease.DerivativeKind != "FrameEvidence" ||
-            !VideoFrameSceneSamplingIdentity.Permits(
-                lease.PolicyVersion, lease.RequestedFrames) ||
-            lease.PresetVersion != VideoFrameExtractionProfile.Version ||
-            lease.RequestedFrames is < 1 or > 4)
+            !VideoRegisteredProxyFrameEvidenceProducer.PermitsPolicy(lease) ||
+            lease.PresetVersion != VideoFrameExtractionProfile.Version)
             return new(false, false,
                 new("adapter-report", "not-published"));
 
@@ -80,7 +78,7 @@ public sealed class VideoFrameEvidenceWorkerAdapter(
                 result.Batch.Provenance is null ||
                 result.Plan.PolicyVersion != lease.PolicyVersion ||
                 result.Batch.Provenance.RevisionId != lease.RevisionId ||
-                result.Plan.Samples.Count != lease.RequestedFrames)
+                !PostgresVideoFrameEvidenceRepository.FrameCountMatches(lease, result.Plan))
                 return new(false, false,
                     new("output-validation", "invalid-media-evidence"));
 

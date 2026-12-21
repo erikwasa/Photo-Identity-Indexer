@@ -22,7 +22,7 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
         if (lease.DerivativeKind != "FrameEvidence" ||
             lease.Id == Guid.Empty || lease.LeaseToken == Guid.Empty ||
             lease.RevisionId.IsEmpty ||
-            lease.RequestedFrames != plan.Samples.Count ||
+            !FrameCountMatches(lease, plan) ||
             lease.PolicyVersion != plan.PolicyVersion ||
             lease.PresetVersion != batch.Provenance.ExtractionProfileVersion ||
             batch.Provenance.RevisionId != lease.RevisionId ||
@@ -165,10 +165,11 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
                     extraction_profile_version, clip_model_id,
                     clip_model_sha256, clip_preprocessing_version,
                     caption_model_id, caption_model_sha256,
-                    caption_prompt_version, frame_count, embedding_dimensions)
+                    caption_prompt_version, frame_count, embedding_dimensions,
+                    description, combine_prompt_version)
                 VALUES (@job,@revision,@sampling,@extraction,@clip_model,
                     @clip_sha,@preprocessing,@caption_model,@caption_sha,
-                    @prompt,@count,@dimensions);
+                    @prompt,@count,@dimensions,@description,@combine_prompt);
                 """;
             header.Parameters.AddWithValue("job", lease.Id);
             header.Parameters.AddWithValue("revision", p.RevisionId.Value);
@@ -182,6 +183,9 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
             header.Parameters.AddWithValue("prompt", p.CaptionPromptVersion!);
             header.Parameters.AddWithValue("count", batch.Items.Count);
             header.Parameters.AddWithValue("dimensions", dimensions);
+            header.Parameters.AddWithValue("description", (object?)batch.Description ?? DBNull.Value);
+            header.Parameters.AddWithValue("combine_prompt",
+                (object?)p.CombinePromptVersion ?? DBNull.Value);
             await header.ExecuteNonQueryAsync(token);
         }
 
@@ -228,7 +232,8 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
                 b.extraction_profile_version, b.clip_model_id,
                 b.clip_model_sha256, b.clip_preprocessing_version,
                 b.caption_model_id, b.caption_model_sha256,
-                b.caption_prompt_version, b.frame_count, b.embedding_dimensions
+                b.caption_prompt_version, b.frame_count, b.embedding_dimensions,
+                b.description, b.combine_prompt_version
             FROM video_frame_evidence_batches b
             JOIN video_processing_jobs job ON job.id=b.job_id
             JOIN asset_revisions revision ON revision.id=b.asset_revision_id
@@ -262,6 +267,7 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
         command.Parameters.AddWithValue("job", jobId);
         VideoFrameEvidenceProvenance? provenance = null;
         int expectedCount = 0, dimensions = 0;
+        string? description = null;
         await using (NpgsqlDataReader reader = await command.ExecuteReaderAsync(token))
         {
             if (await reader.ReadAsync(token))
@@ -273,10 +279,12 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
                 {
                     CaptionModelId = reader.GetString(6),
                     CaptionModelSha256 = reader.GetString(7),
-                    CaptionPromptVersion = reader.GetString(8)
+                    CaptionPromptVersion = reader.GetString(8),
+                    CombinePromptVersion = reader.IsDBNull(12) ? null : reader.GetString(12)
                 };
                 expectedCount = reader.GetInt32(9);
                 dimensions = reader.GetInt32(10);
+                description = reader.IsDBNull(11) ? null : reader.GetString(11);
             }
         }
         if (provenance is null) return null;
@@ -307,8 +315,15 @@ public sealed class PostgresVideoFrameEvidenceRepository(PostgresCatalogueDataba
         }
         if (items.Count != expectedCount) return null;
         await transaction.CommitAsync(token);
-        return new VideoFrameEvidenceBatch(provenance, items);
+        return new VideoFrameEvidenceBatch(provenance, items, description);
     }
+
+    /// <summary>A #1052 story batch drops near-duplicate stills after extraction, so it may
+    /// hold fewer frames than leased; every other batch holds exactly the leased count.</summary>
+    public static bool FrameCountMatches(VideoProcessingJobLease lease, VideoFrameSamplingPlan plan) =>
+        VideoFrameStorySelector.IsPolicy(lease.PolicyVersion, lease.RequestedFrames)
+            ? plan.Samples.Count >= 1 && plan.Samples.Count <= lease.RequestedFrames
+            : plan.Samples.Count == lease.RequestedFrames;
 
     public static byte[] EncodeVector(IReadOnlyList<float> vector)
     {
