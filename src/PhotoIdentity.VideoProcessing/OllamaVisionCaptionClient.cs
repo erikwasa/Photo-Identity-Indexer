@@ -74,15 +74,36 @@ public static class CaptionServiceStatusCodes
 public sealed class OllamaVisionCaptionClient
 {
     public const string PromptVersion = "wi-0128-neutral-visible-caption-v1";
-    // Explicit frame-only prompt for video. A single image must never imply
-    // temporal motion, audio, or an event outside the sampled moment.
-    public const string VideoFramePromptVersion = "wi0190-visible-video-frame-v1";
+
+    // #1052: one still of a video. Factual and visible only: what came before or after the
+    // frame is never guessed; the combine step below puts the stills in order.
+    public const string VideoFramePromptVersion = "video-frame-visible-v2";
     internal const string VideoFrameCaptionPrompt =
-        "Describe only what is directly visible in this single sampled frame from a private video. " +
-        "Write one short neutral sentence of at most 20 words about visible people, objects and setting. " +
-        "Do not identify any person or infer age, emotion, relationship, occasion, date or exact location. " +
-        "Do not claim motion over time, speech, sounds, actions before or after the frame, or what happens next. " +
-        "If an appearance is uncertain, omit it. Return only the sentence.";
+        "Describe what is directly visible in this single frame from a private video. " +
+        "Write one short factual sentence of at most 20 words about the visible people, what they are doing, " +
+        "the objects and the setting. " +
+        "Do not identify any person or guess names, age, emotion, relationship, occasion, date or exact location. " +
+        "Do not guess what happened before or after this frame, and do not mention sound or speech. " +
+        "If something is uncertain, omit it. Return only the sentence.";
+
+    // #1052: text only, no images. Combines the frame captions, in time order, into one description.
+    public const string VideoCombinePromptVersion = "video-story-combine-v1";
+    public const string VideoCombinePrompt =
+        "Below are captions of stills from one private video, in time order, each with its time in the video. " +
+        "Write one short paragraph of at most 120 words that describes what happens in the video, in the order it happens. " +
+        "Merge captions that repeat the same scene. " +
+        "Mention only people, actions, objects and settings that appear in the captions. " +
+        "Do not add events, names, relationships, emotions, sounds or occasions that are not in them. " +
+        "Do not mention captions, stills or times. Return only the paragraph.";
+
+    // Video token limits, separate from photo captions (ADR-0013). A frame caption is at most
+    // VideoFrameOutputTokens, so the combine request for the cap's worth of captions
+    // (24 × (80 + time) ≈ 2.1k tokens) plus prompt and output fits VideoCombineContextTokens.
+    public const int VideoFrameContextTokens = 2048;
+    public const int VideoFrameOutputTokens = 80;
+    public const int VideoCombineContextTokens = 3072;
+    public const int VideoCombineOutputTokens = 220;
+    public const int MaximumCombinedFrames = 24;
 
     public const string DefaultModel = "qwen2.5vl:3b";
     /// <summary>One health probe; a cold start is retried by the caller within its own bound.</summary>
@@ -229,44 +250,84 @@ public sealed class OllamaVisionCaptionClient
     public Task<LocalVisionCaptionResult> CaptionAsync(
         ReadOnlyMemory<byte> imageBytes,
         CancellationToken cancellationToken, bool sampledVideoFrame = false) =>
-        CaptionAsync(imageBytes, sampledVideoFrame ? VideoFrameCaptionPrompt : CaptionPrompt,
-            keepAlive: null, cancellationToken);
+        sampledVideoFrame
+            ? ChatAsync(VideoFrameCaptionPrompt, imageBytes, null,
+                VideoFrameContextTokens, VideoFrameOutputTokens, 500, cancellationToken)
+            : CaptionAsync(imageBytes, CaptionPrompt, keepAlive: null, cancellationToken);
 
     /// <summary>Sends one image and the prompt. Nothing else leaves the machine.</summary>
-    public async Task<LocalVisionCaptionResult> CaptionAsync(
+    public Task<LocalVisionCaptionResult> CaptionAsync(
         ReadOnlyMemory<byte> imageBytes,
         string prompt,
         string? keepAlive,
         CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         if (imageBytes.IsEmpty)
         {
             throw new ArgumentException(
                 "Caption input image bytes cannot be empty.",
                 nameof(imageBytes));
         }
+        return ChatAsync(prompt, imageBytes, keepAlive, _contextTokens, 80, 500, cancellationToken);
+    }
 
+    /// <summary>
+    /// #1052 text-only request: the frame captions of one video, in time order with their times,
+    /// combined into one short description. No image is sent.
+    /// </summary>
+    public async Task<LocalVisionCaptionResult> CombineVideoCaptionsAsync(
+        IReadOnlyList<(long TimestampMilliseconds, string Caption)> frames,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        if (frames.Count is < 1 or > MaximumCombinedFrames)
+            throw new ArgumentException("Combine needs 1 to 24 frame captions.", nameof(frames));
+        var text = new System.Text.StringBuilder(VideoCombinePrompt).Append("\n\nCaptions:");
+        long previous = -1;
+        foreach ((long time, string caption) in frames)
+        {
+            if (time <= previous || string.IsNullOrWhiteSpace(caption))
+                throw new ArgumentException("Frame captions must be in time order.", nameof(frames));
+            previous = time;
+            text.Append('\n').Append(FormatTime(time)).Append(' ').Append(caption.Trim());
+        }
+        LocalVisionCaptionResult result = await ChatAsync(text.ToString(), ReadOnlyMemory<byte>.Empty,
+            null, VideoCombineContextTokens, VideoCombineOutputTokens, 1200, cancellationToken);
+        // One paragraph: line breaks and repeated spaces become single spaces.
+        return result with
+        {
+            Content = string.Join(' ', result.Content.Split(
+            (char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        };
+    }
+
+    internal static string FormatTime(long milliseconds)
+    {
+        long seconds = milliseconds / 1000;
+        return $"[{seconds / 60}:{seconds % 60:00}]";
+    }
+
+    private async Task<LocalVisionCaptionResult> ChatAsync(
+        string prompt, ReadOnlyMemory<byte> image, string? keepAlive,
+        int contextTokens, int outputTokens, int maximumCharacters,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        object message = image.IsEmpty
+            ? new { role = "user", content = prompt }
+            : new { role = "user", content = prompt, images = new[] { Convert.ToBase64String(image.Span) } };
         object request = new
         {
             model = _model,
-            messages = new[]
-            {
-                new
-                {
-                    role = "user",
-                    content = prompt,
-                    images = new[] { Convert.ToBase64String(imageBytes.Span) },
-                },
-            },
+            messages = new[] { message },
             stream = false,
             keep_alive = keepAlive,
             options = new
             {
                 temperature = 0,
                 seed = 0,
-                num_predict = 80,
-                num_ctx = _contextTokens,
+                num_predict = outputTokens,
+                num_ctx = contextTokens,
             },
         };
 
@@ -299,10 +360,10 @@ public sealed class OllamaVisionCaptionClient
             throw new InvalidDataException(
                 "Caption service response contained an empty caption.");
         }
-        if (content.Length > 500)
+        if (content.Length > maximumCharacters)
         {
             throw new InvalidDataException(
-                "Caption service exceeded the bounded 500-character experiment limit.");
+                "Caption service answer exceeded its character limit.");
         }
 
         return new(

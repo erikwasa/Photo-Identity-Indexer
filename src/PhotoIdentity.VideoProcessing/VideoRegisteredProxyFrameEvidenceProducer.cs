@@ -53,14 +53,26 @@ public sealed record VideoRegisteredProxyFrameProducerOptions(
 
 
 /// <summary>
-/// Checkpoint 6, opt-in-unregistered concrete producer for an *already claimed*
-/// FrameEvidence lease. Uses a current, SHA-verified, locally published
-/// playable proxy only; never resolves/opens the source original or hydrates
+/// Test seam only: stand-ins for the local CLIP encoder and the HTTPS transport to the caption
+/// service. Production passes none, so the pinned CLIP model and a real HTTPS client are used.
+/// </summary>
+public sealed record VideoFrameProducerTestSeams(
+    Func<ImageFrame, CancellationToken, float[]> Embed,
+    HttpMessageHandler CaptionTransport);
+
+/// <summary>
+/// Producer for an *already claimed* FrameEvidence lease. Uses a current, SHA-verified, locally
+/// published playable proxy only; never resolves/opens the source original or hydrates
 /// online-only media. The adapter owns lease heartbeats and atomic publication.
+/// A #1052 story lease picks stills from the video itself (scene cuts + even fill, face times
+/// as a hint), drops near-duplicates, captions each kept still and combines the captions in one
+/// text-only request into the video's description. Older interval/scene leases caption their
+/// fixed stills only.
 /// </summary>
 public sealed class VideoRegisteredProxyFrameEvidenceProducer(
     PostgresCatalogueDatabase database,
-    VideoRegisteredProxyFrameProducerOptions options) : IVideoFrameEvidenceProducer
+    VideoRegisteredProxyFrameProducerOptions options,
+    VideoFrameProducerTestSeams? seams = null) : IVideoFrameEvidenceProducer
 {
     private static VideoToolExecutionBudget FrameBudget => new(
         MaximumWallTime: TimeSpan.FromSeconds(60),
@@ -70,6 +82,20 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
         WindowsJobLimits: new WindowsVideoJobLimits(
             MaximumJobMemoryMiB: 768, MaximumProcesses: 1,
             MaximumCpuPercent: 15));
+
+    /// <summary>Scene detection decodes the whole playable copy: 30 s plus half the clip, at most 8 min.</summary>
+    private static VideoToolExecutionBudget SceneBudget(long durationMs) => FrameBudget with
+    {
+        MaximumWallTime = TimeSpan.FromMilliseconds(Math.Min(30_000 + durationMs / 2, 8 * 60_000)),
+        MaximumTemporaryBytes = 1L * 1024 * 1024,
+    };
+
+    /// <summary>The lease identities this producer runs: a story lease of up to 24 stills, or an
+    /// older interval/scene lease of up to 4.</summary>
+    public static bool PermitsPolicy(VideoProcessingJobLease lease) =>
+        VideoFrameStorySelector.IsPolicy(lease.PolicyVersion, lease.RequestedFrames) ||
+        (lease.RequestedFrames is >= 1 and <= 4 &&
+         VideoFrameSceneSamplingIdentity.Permits(lease.PolicyVersion, lease.RequestedFrames));
 
     public async Task<VideoFrameEvidenceProduction> ProduceAsync(
         VideoProcessingJobLease lease, CancellationToken token)
@@ -82,14 +108,13 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
                 "Frame processing requires Windows Job Object containment.");
         if (options.SelectedProxyJobId == Guid.Empty ||
             lease.DerivativeKind != "FrameEvidence" ||
-            !VideoFrameSceneSamplingIdentity.Permits(
-                lease.PolicyVersion, lease.RequestedFrames) ||
+            !PermitsPolicy(lease) ||
             lease.PresetVersion != VideoFrameExtractionProfile.Version ||
             !VideoDerivativeArtifactPath.IsHash(lease.ToolSha256) ||
-            lease.ToolSha256 != options.FfmpegSha256 ||
-            lease.RequestedFrames is < 1 or > 4)
+            lease.ToolSha256 != options.FfmpegSha256)
             throw new InvalidOperationException(
                 "Frame processing lease is not an exact approved producer identity.");
+        bool story = VideoFrameStorySelector.IsPolicy(lease.PolicyVersion, lease.RequestedFrames);
 
         string root = VideoFrameEvidenceScratchGuard.Validate(options.ScratchRoot);
         string cache = await VideoDerivativeCacheGuard.ValidateAsync(
@@ -124,6 +149,14 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
             // The operator selected this exact published proxy UUID. Do
             // not silently substitute another preset of the same revision.
             Guid proxyJobId = options.SelectedProxyJobId;
+            async Task RequireCurrent(CancellationToken ct)
+            {
+                await RequirePermit(ct);
+                if (!await proxy.StillCurrentAsync(proxyJobId, lease.RevisionId.Value, ct))
+                    throw new InvalidOperationException(
+                        "The registered proxy is no longer current.");
+            }
+
             string staged = Path.Combine(workspace, "registered-proxy.mp4");
             VideoFrameProxySnapshot? snapshot = await proxy.CopyCurrentProxyAsync(
                 proxyJobId, options.CacheRoot, staged, token);
@@ -132,26 +165,49 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
                 throw new InvalidOperationException(
                     "Proxy snapshot violates revision or leased scratch budget.");
 
-            VideoFrameSamplingPlan plan = VideoFrameSceneSamplingIdentity.BuildPlan(
-                snapshot.DurationSeconds, lease.RequestedFrames,
-                lease.PolicyVersion);
-            if (plan.Samples.Count != lease.RequestedFrames)
-                throw new InvalidDataException(
-                    "The media duration cannot satisfy the leased frame count.");
+            var supervisor = new VideoToolProcessSupervisor();
+            VideoFrameSamplingPlan plan;
+            if (story)
+            {
+                long durationMs = (long)decimal.Round(snapshot.DurationSeconds * 1000m, 0,
+                    MidpointRounding.AwayFromZero);
+                await RequireCurrent(token);
+                IReadOnlyList<long> cuts = await DetectScenesAsync(
+                    supervisor, workspace, staged, durationMs, token);
+                IReadOnlyList<long> faces = await proxy.ReadFaceTimestampsAsync(
+                    lease.RevisionId.Value, token);
+                plan = VideoFrameStorySelector.Select(durationMs, cuts, faces, lease.RequestedFrames);
+            }
+            else
+            {
+                plan = VideoFrameSceneSamplingIdentity.BuildPlan(
+                    snapshot.DurationSeconds, lease.RequestedFrames, lease.PolicyVersion);
+                if (plan.Samples.Count != lease.RequestedFrames)
+                    throw new InvalidDataException(
+                        "The media duration cannot satisfy the leased frame count.");
+            }
 
             await RequirePermit(token);
-            await using FileStream model = new(options.ClipModelPath,
-                FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
-                FileOptions.Asynchronous | FileOptions.SequentialScan);
-            string clipSha = Convert.ToHexString(
-                await SHA256.HashDataAsync(model, token)).ToLowerInvariant();
-            if (clipSha != options.ExpectedClipSha256)
-                throw new InvalidOperationException(
-                    "Local CLIP model digest does not match operator authorization.");
-            using ClipEmbeddingEncoder encoder = new(
-                options.ClipModelPath, options.ClipVocabularyPath,
-                options.ClipMergesPath);
-            using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(200) };
+            string clipSha = options.ExpectedClipSha256;
+            if (seams is null)
+            {
+                await using FileStream model = new(options.ClipModelPath,
+                    FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan);
+                clipSha = Convert.ToHexString(
+                    await SHA256.HashDataAsync(model, token)).ToLowerInvariant();
+                if (clipSha != options.ExpectedClipSha256)
+                    throw new InvalidOperationException(
+                        "Local CLIP model digest does not match operator authorization.");
+            }
+            using ClipEmbeddingEncoder? encoder = seams is null
+                ? new(options.ClipModelPath, options.ClipVocabularyPath, options.ClipMergesPath)
+                : null;
+            Func<ImageFrame, CancellationToken, float[]> embed = seams?.Embed
+                ?? ((image, ct) => encoder!.EncodeImage(image, ct).Vector.ToArray());
+            using HttpClient http = seams is null
+                ? new() { Timeout = TimeSpan.FromSeconds(200) }
+                : new(seams.CaptionTransport, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(200) };
             var captions = new OllamaVisionCaptionClient(http,
                 options.CaptionService!,
                 options.OllamaModel);
@@ -170,20 +226,16 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
             {
                 CaptionModelId = descriptor.Name,
                 CaptionModelSha256 = descriptor.Digest,
-                CaptionPromptVersion = OllamaVisionCaptionClient.VideoFramePromptVersion
+                CaptionPromptVersion = OllamaVisionCaptionClient.VideoFramePromptVersion,
+                CombinePromptVersion = story ? OllamaVisionCaptionClient.VideoCombinePromptVersion : null,
             };
 
-            var supervisor = new VideoToolProcessSupervisor();
-            List<VideoFrameEvidenceItem> items = [];
+            // Cut each still and embed it locally. Frames stay in memory only for this attempt.
+            List<(VideoFrameSample Frame, byte[] Jpeg, float[] Embedding)> stills = [];
             foreach (VideoFrameSample frame in plan.Samples)
             {
                 token.ThrowIfCancellationRequested();
-                await RequirePermit(token);
-                if (!await proxy.StillCurrentAsync(
-                        proxyJobId, snapshot.RevisionId, token))
-                    throw new InvalidOperationException(
-                        "The registered proxy is no longer current.");
-
+                await RequireCurrent(token);
                 ImageFrame? image = null;
                 byte[]? jpeg = null;
                 VideoToolExecutionResult decoded = await supervisor.RunAsync(
@@ -203,33 +255,46 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
                     jpeg.Length > VideoFrameExtractionProfile.MaximumJpegBytes)
                     throw new InvalidDataException(
                         "Bounded frame extraction failed validation.");
-
-                // Frames go only to the configured Azure caption service
-                // (ADR-0015). No third-party or fallback endpoint exists.
-                await RequirePermit(token);
-                if (!await proxy.StillCurrentAsync(
-                        proxyJobId, snapshot.RevisionId, token))
-                    throw new InvalidOperationException(
-                        "The registered proxy was revoked before captioning.");
-
-                VideoFrameEvidenceItem item =
-                    await VideoFrameModelInferenceBudget.RunAsync(async inferenceToken =>
-                    {
-                        var embedding = encoder.EncodeImage(image, inferenceToken);
-                        LocalVisionCaptionResult caption = await captions.CaptionAsync(
-                            jpeg, inferenceToken, sampledVideoFrame: true);
-                        return new VideoFrameEvidenceItem(
-                            frame.TimestampMilliseconds, frame.SceneIndex,
-                            caption.Content, embedding.Vector.ToArray());
-                    }, token);
-                items.Add(item);
+                float[] vector = await VideoFrameModelInferenceBudget.RunAsync(
+                    ct => Task.FromResult(embed(image, ct)), token);
+                stills.Add((frame, jpeg, vector));
             }
 
-            await RequirePermit(token);
-            if (!await proxy.StillCurrentAsync(
-                    proxyJobId, snapshot.RevisionId, token))
-                throw new InvalidOperationException(
-                    "The registered proxy was revoked before publication.");
+            // A story drops near-duplicate stills before anything is sent.
+            int[] keep = story
+                ? VideoFrameStorySelector.KeepDistinct(stills.Select(s => (IReadOnlyList<float>)s.Embedding).ToArray())
+                : Enumerable.Range(0, stills.Count).ToArray();
+
+            // Frames go only to the configured Azure caption service
+            // (ADR-0015). No third-party or fallback endpoint exists.
+            List<VideoFrameEvidenceItem> items = [];
+            foreach (int index in keep)
+            {
+                (VideoFrameSample frame, byte[] jpeg, float[] vector) = stills[index];
+                await RequireCurrent(token);
+                LocalVisionCaptionResult caption = await VideoFrameModelInferenceBudget.RunAsync(
+                    ct => captions.CaptionAsync(jpeg, ct, sampledVideoFrame: true), token);
+                items.Add(new VideoFrameEvidenceItem(
+                    frame.TimestampMilliseconds, frame.SceneIndex, caption.Content, vector));
+            }
+
+            string? description = null;
+            if (story)
+            {
+                // Text only: the captions in time order with their times. No image is sent.
+                await RequireCurrent(token);
+                description = (await VideoFrameModelInferenceBudget.RunAsync(
+                    ct => captions.CombineVideoCaptionsAsync(
+                        items.Select(i => (i.TimestampMilliseconds, i.Caption!)).ToArray(), ct),
+                    token)).Content;
+                plan = plan with
+                {
+                    Samples = keep.Select(i => stills[i].Frame).ToArray(),
+                    ReservedDecodeMilliseconds = keep.Length * 1_000L,
+                };
+            }
+
+            await RequireCurrent(token);
             // A model replacement during a long run must not be mislabeled
             // with the initially observed Ollama digest.
             LocalVisionModelDescriptor finishedModel =
@@ -240,7 +305,7 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
                     "Caption model changed during frame evidence production.");
             // Do not publish to PostgreSQL here: the lease-monitored adapter
             // and v38 transactional repository are the ONLY commit boundary.
-            return new(plan, new VideoFrameEvidenceBatch(provenance, items));
+            return new(plan, new VideoFrameEvidenceBatch(provenance, items, description));
         }
         finally
         {
@@ -255,5 +320,31 @@ public sealed class VideoRegisteredProxyFrameEvidenceProducer(
                 Directory.Delete(workspace, recursive: true);
             }
         }
+    }
+
+    /// <summary>Scene cuts (ms) of the staged playable copy, from FFmpeg's scene score.</summary>
+    private async Task<IReadOnlyList<long>> DetectScenesAsync(VideoToolProcessSupervisor supervisor,
+        string workspace, string staged, long durationMs, CancellationToken token)
+    {
+        string? output = null;
+        VideoToolExecutionResult result = await supervisor.RunAsync(
+            options.FfmpegPath, options.FfmpegSha256, workspace,
+            _ => VideoFrameExtractionProfile.BuildSceneArguments(staged),
+            SceneBudget(durationMs), cancellationToken: token,
+            afterSuccessfulExit: async (ffWorkspace, ct) =>
+            {
+                FileInfo file = new(Path.Combine(ffWorkspace, VideoFrameExtractionProfile.SceneOutputName));
+                if (!file.Exists)
+                {
+                    output = "";
+                    return;
+                }
+                if (file.Attributes.HasFlag(FileAttributes.ReparsePoint) || file.Length > 1024 * 1024)
+                    throw new InvalidDataException("Scene detection output is linked or oversized.");
+                output = await File.ReadAllTextAsync(file.FullName, ct);
+            });
+        if (result.ExitCode != 0 || output is null)
+            throw new InvalidDataException("Scene detection failed.");
+        return VideoFrameStorySelector.ParseSceneCuts(output, durationMs);
     }
 }

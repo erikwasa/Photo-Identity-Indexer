@@ -50,10 +50,13 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
         """;
 
     // Caption stills fit only the frame-evidence limits (original size is the job's
-    // identity, never read). Outside them there is nothing to do.
+    // identity, never read). Outside them there is nothing to do. Captions are done once the
+    // video has its combined description (#1052): an older batch of separate frame captions
+    // is captioned again, and its rows stay in place.
     private static readonly string CaptionsDoneSql = $$"""
         EXISTS (SELECT 1 FROM video_frame_evidence_batches frames
-                WHERE frames.asset_revision_id = revision.id)
+                WHERE frames.asset_revision_id = revision.id
+                  AND frames.description IS NOT NULL)
         OR m.duration_seconds IS NULL OR m.duration_seconds NOT BETWEEN 0.2 AND 3600
         OR revision.size_bytes NOT BETWEEN 1 AND {{MaximumCaptionSourceBytes}}
         OR NOT EXISTS (SELECT 1 FROM video_published_derivatives proxy
@@ -66,12 +69,14 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
                          AND proxy.encoded_bytes BETWEEN 100 AND {{PostgresVideoFrameProxyPilotSource.MaximumPilotProxyBytes}})
         """;
 
-    // Captions keep the FrameEvidence job's own attempts and Retry: a job that is
-    // running, waiting for its retry time, failed or cancelled means "not now".
+    // Captions keep the FrameEvidence job's own attempts and Retry: a description job that
+    // is running, waiting for its retry time, failed or cancelled means "not now". Older
+    // four-still jobs do not count.
     private static readonly string CaptionsDueSql = $"""
         (NOT ({CaptionsDoneSql}) AND NOT EXISTS (
             SELECT 1 FROM video_processing_jobs job
             WHERE job.asset_revision_id = revision.id AND job.derivative_kind = 'FrameEvidence'
+              AND starts_with(job.policy_version, '{VideoFrameStorySelector.PolicyPrefix}')
               AND NOT (job.status = 'queued' AND job.attempt_count < 3
                        AND job.cancellation_requested_at_utc IS NULL
                        AND job.available_at_utc <= @now)))

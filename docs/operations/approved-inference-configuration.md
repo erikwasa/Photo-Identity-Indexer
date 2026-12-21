@@ -10,8 +10,9 @@ belong in the configuration file or a GitHub PR.
 **Captioning runs only on our Azure caption Container App**
 ([ADR-0015](../decisions/ADR-0015-azure-only-caption-service.md)). There is
 no local captioning. Photo caption thumbnails (480×320) and video caption
-stills, each with its prompt, **leave this PC** over HTTPS to that app;
-nothing is kept there. The app calls it directly. The old localhost bridge
+stills, each with its prompt, **leave this PC** over HTTPS to that app, and
+for each video one text-only request with those stills' captions (no image)
+combines them into the video's description; nothing is kept there. The app calls it directly. The old localhost bridge
 and `CaptionEnrichment__OllamaBaseUrl` are retired: if that setting is still
 present, the app refuses to start and names `CaptionEnrichment__ServiceUrl`.
 
@@ -127,7 +128,7 @@ into repository examples.
 | `PhotoIdentity__CaptionEnrichment__ServiceToken` | **Environment variable only**, never launcher.json. Sent as `Authorization: Bearer`. Never logged. |
 | `PhotoIdentity__CaptionEnrichment__Model` | Caption model name (`qwen2.5vl:3b`). |
 | `PhotoIdentity__CaptionEnrichment__ApprovedModelSha256` | Approved digest. Checked against `/api/tags` before any photo or video caption work is claimed and before any image is sent. Required for video captions. |
-| `PhotoIdentity__CaptionEnrichment__ContextTokens`, `TimeoutSeconds` | Photo caption bounds (256–32768; 30–1800). Video stills have their own reviewed budgets. |
+| `PhotoIdentity__CaptionEnrichment__ContextTokens`, `TimeoutSeconds` | Photo caption bounds (256–32768; 30–1800). Video captions have their own fixed limits: 2048 context / 80 output tokens per still, 3072 / 220 for the combine request. |
 | `PhotoIdentity__SemanticSearch__ModelDirectory`, `ModelSha256`, `VocabularySha256`, `MergesSha256` | Local CLIP model and pins; checked before CLIP initializes. |
 | FFmpeg/FFprobe paths and hashes | Use `Get-PhotoIdentityApprovedVideoTools.ps1`. |
 | Caption enabled/language | PostgreSQL application settings from the UI; not in the launcher. |

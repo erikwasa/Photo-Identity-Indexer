@@ -19,6 +19,8 @@ public sealed record VideoFrameEvidenceProvenance(
     public string? CaptionModelId { get; init; }
     public string? CaptionModelSha256 { get; init; }
     public string? CaptionPromptVersion { get; init; }
+    /// <summary>#1052: prompt version of the text-only step that combined the frame captions.</summary>
+    public string? CombinePromptVersion { get; init; }
 }
 
 public sealed record VideoFrameEvidenceItem(
@@ -27,9 +29,11 @@ public sealed record VideoFrameEvidenceItem(
     string? Caption,
     IReadOnlyList<float>? Embedding);
 
+/// <summary>Frame captions and, for a #1052 story batch, the one description combined from them.</summary>
 public sealed record VideoFrameEvidenceBatch(
     VideoFrameEvidenceProvenance Provenance,
-    IReadOnlyList<VideoFrameEvidenceItem> Items);
+    IReadOnlyList<VideoFrameEvidenceItem> Items,
+    string? Description = null);
 
 public sealed record VideoFrameEvidenceValidation(
     bool Accepted, string ReasonCode, int FrameCount);
@@ -39,6 +43,7 @@ public static class VideoFrameEvidenceContract
     // This limit is a policy decision for the *future* persisted vector shape,
     // not a claim that every existing image model returns this dimensionality.
     public const int MaximumEmbeddingDimensions = 2048;
+    public const int MaximumDescriptionLength = 1200;
 
     public static VideoFrameEvidenceValidation Validate(
         VideoFrameSamplingPlan plan, VideoFrameEvidenceBatch batch,
@@ -68,6 +73,16 @@ public static class VideoFrameEvidenceContract
              !IsDigest(p.CaptionModelSha256) ||
              !SafeVersion(p.CaptionPromptVersion)))
             return Reject("provenance-invalid");
+        // A story batch carries its combined description; no other batch may.
+        bool story = p.SamplingPolicyVersion.StartsWith(
+            VideoFrameStorySelector.PolicyPrefix, StringComparison.Ordinal);
+        if (story != (batch.Description is not null) ||
+            story != (p.CombinePromptVersion is not null) ||
+            (story && (!SafeVersion(p.CombinePromptVersion) ||
+                       batch.Description!.Length is < 1 or > MaximumDescriptionLength ||
+                       batch.Description != batch.Description.Trim() ||
+                       batch.Description.Any(char.IsControl))))
+            return Reject("description-invalid");
         if (plan.Samples.Count is < 1 or > VideoFrameSamplingPlanner.HardMaximumFrames ||
             batch.Items.Count != plan.Samples.Count)
             return Reject("frame-count-mismatch");

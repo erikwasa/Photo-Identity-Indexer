@@ -35,7 +35,8 @@ public sealed class PostgresVideoSearchRepository(PostgresCatalogueDatabase data
                     batch.embedding_dimensions, batch.sampling_policy_version,
                     batch.clip_model_id, batch.clip_model_sha256,
                     batch.clip_preprocessing_version, batch.caption_model_id,
-                    batch.caption_prompt_version, batch.published_at_utc
+                    batch.caption_prompt_version, batch.published_at_utc,
+                    batch.description
                 FROM video_frame_evidence_batches batch
                 JOIN video_processing_jobs job ON job.id = batch.job_id
                 JOIN asset_revisions revision ON revision.id = batch.asset_revision_id
@@ -76,7 +77,7 @@ public sealed class PostgresVideoSearchRepository(PostgresCatalogueDatabase data
                    batch.clip_preprocessing_version, batch.caption_model_id,
                    batch.caption_prompt_version,
                    frame.ordinal, frame.timestamp_ms, frame.caption,
-                   frame.embedding_le_f32
+                   frame.embedding_le_f32, batch.description
             FROM bounded batch
             LEFT JOIN video_frame_evidence_frames frame
                 ON frame.job_id = batch.job_id
@@ -90,13 +91,14 @@ public sealed class PostgresVideoSearchRepository(PostgresCatalogueDatabase data
         bool valid = true;
         string sampling = "", clipId = "", clipSha = "", preprocessing = "";
         string captionId = "", prompt = "";
+        string? description = null;
 
         void Finish()
         {
             if (currentId != Guid.Empty && valid && frames.Count == expectedFrames)
                 results.Add(new VideoSearchCandidate(currentId, sampling,
                     clipId, clipSha, preprocessing, captionId, prompt,
-                    frames.ToArray()));
+                    frames.ToArray(), description));
         }
 
         await using (NpgsqlDataReader reader = await command.ExecuteReaderAsync(token))
@@ -116,6 +118,7 @@ public sealed class PostgresVideoSearchRepository(PostgresCatalogueDatabase data
                     preprocessing = reader.GetString(6);
                     captionId = reader.GetString(7);
                     prompt = reader.GetString(8);
+                    description = reader.IsDBNull(13) ? null : reader.GetString(13);
                     frames = [];
                     valid = true;
                 }

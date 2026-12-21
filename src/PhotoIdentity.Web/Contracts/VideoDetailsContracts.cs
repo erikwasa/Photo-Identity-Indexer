@@ -38,7 +38,9 @@ public sealed record VideoDetailsResponse(
     long? VideoBitrateBps,
     int? AudioSampleRateHz,
     int? AudioChannels,
-    string? AudioChannelLayout);
+    string? AudioChannelLayout,
+    string? Description = null,
+    int? DescriptionFrameCount = null);
 
 public sealed record VideoDetailsPersonRequest(string PersonId);
 public sealed record VideoDetailsPlaceRequest(string Value);

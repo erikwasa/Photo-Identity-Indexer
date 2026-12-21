@@ -40,7 +40,9 @@ public sealed record VideoDetailsRecord(
     long? VideoBitrateBps,
     int? AudioSampleRateHz,
     int? AudioChannels,
-    string? AudioChannelLayout);
+    string? AudioChannelLayout,
+    string? Description = null,
+    int? DescriptionFrameCount = null);
 
 /// <summary>
 /// Video-only revision-scoped metadata and manual annotation boundary. Reads
@@ -85,7 +87,8 @@ public sealed class PostgresVideoDetailsRepository(
                    tag.display_name, auto_tag.display_name,
                    m.video_codec, m.audio_codec, m.pixel_format, m.color_transfer,
                    m.video_bitrate_bps, m.audio_sample_rate_hz,
-                   m.audio_channels, m.audio_channel_layout
+                   m.audio_channels, m.audio_channel_layout,
+                   story.description, story.frame_count
             FROM asset_revisions revision
             JOIN assets asset ON asset.id = revision.asset_id
             LEFT JOIN video_revision_metadata m ON m.asset_revision_id = revision.id
@@ -111,6 +114,14 @@ public sealed class PostgresVideoDetailsRepository(
                   AND gps_action.source_kind = 'automatic'
                 ORDER BY gps_action.id DESC LIMIT 1
             ) auto_tag ON TRUE
+            -- #1052: the newest published caption batch; only a story batch has a description.
+            LEFT JOIN LATERAL (
+                SELECT batch.description, batch.frame_count
+                FROM video_frame_evidence_batches batch
+                JOIN video_processing_jobs job ON job.id = batch.job_id
+                WHERE batch.asset_revision_id = revision.id AND job.status = 'succeeded'
+                ORDER BY batch.published_at_utc DESC, batch.job_id DESC LIMIT 1
+            ) story ON TRUE
             WHERE revision.id = @revision AND {CurrentVideoPredicate};
             """;
         command.Parameters.AddWithValue("revision", revisionId.Value);
@@ -165,7 +176,9 @@ public sealed class PostgresVideoDetailsRepository(
                     reader.IsDBNull(25) ? null : reader.GetInt64(25),
                     reader.IsDBNull(26) ? null : reader.GetInt32(26),
                     reader.IsDBNull(27) ? null : reader.GetInt32(27),
-                    reader.IsDBNull(28) ? null : reader.GetString(28));
+                    reader.IsDBNull(28) ? null : reader.GetString(28),
+                    reader.IsDBNull(29) ? null : reader.GetString(29),
+                    reader.IsDBNull(29) ? null : reader.GetInt32(30));
             }
         }
         if (details is null) return null;

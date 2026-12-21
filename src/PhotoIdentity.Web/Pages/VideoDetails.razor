@@ -65,6 +65,12 @@ else
                 }
             </dd>
         </dl>
+        @if (!string.IsNullOrWhiteSpace(Details.Description))
+        {
+            <h3>What happens</h3>
+            <p class="video-details-description">@Details.Description</p>
+            <p class="video-details-muted">Written by the caption service from @(Details.DescriptionFrameCount) stills of the playable copy, in time order.</p>
+        }
         @if (Processing is { Count: > 0 })
         {
             <h3>Processing</h3>

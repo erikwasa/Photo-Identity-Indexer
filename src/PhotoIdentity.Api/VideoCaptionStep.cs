@@ -22,12 +22,12 @@ public enum VideoCaptionOutcome
 }
 
 /// <summary>
-/// #1033 caption step of the background lane: the same FrameEvidence job, lease and
-/// producer as the selected-frame CLI, run in the app. Frames come only from the
-/// SHA-verified playable copy; captions from the Azure caption service that photo captions
-/// use (ADR-0015), with the CLIP model of semantic search. The service is health-checked
-/// before a job is claimed. Publication is atomic in the frame-evidence repository, so a
-/// timeout or partial output publishes nothing.
+/// #1033/#1052 caption step of the background lane: the FrameEvidence job, lease and
+/// producer, run in the app. Stills come only from the SHA-verified playable copy, picked by
+/// scene changes plus even sampling; captions and the combined description come from the Azure
+/// caption service that photo captions use (ADR-0015), with the CLIP model of semantic search.
+/// The service is health-checked before a job is claimed. Publication is atomic in the
+/// frame-evidence repository, so a timeout or partial output publishes nothing.
 /// </summary>
 public sealed class VideoCaptionStep(
     PostgresCatalogueDatabase database,
@@ -40,13 +40,14 @@ public sealed class VideoCaptionStep(
     internal const string ScratchName = "photoidentity-frame-evidence-enrichment";
     private const long MaxScratchBytes = 320L * 1024 * 1024;
 
-    // The selected-frame CLI's limits: one job, at most four frames, 13 minutes.
+    // One job, up to the 24-still cap, 20 minutes: scene detection (at most 8 minutes), then
+    // one caption request per still and one text-only combine request.
     private static readonly VideoProcessingBudget Budget = new(
         Enabled: true, Paused: false, MaximumConcurrentJobs: 1,
         MaximumSourceBytes: PostgresVideoEnrichmentRepository.MaximumCaptionSourceBytes,
         MaximumTemporaryBytes: MaxScratchBytes,
-        MaximumExtractedFrames: VideoFrameSceneSamplingIdentity.MaximumFrames,
-        MaximumJobSeconds: 13 * 60);
+        MaximumExtractedFrames: VideoFrameStorySelector.MaximumFrames,
+        MaximumJobSeconds: 20 * 60);
 
     /// <summary>The caption service's last health answer, shown while captions pause.</summary>
     public string ServiceCode => service.CurrentCode;
@@ -74,9 +75,13 @@ public sealed class VideoCaptionStep(
             return VideoCaptionOutcome.NotReady;
         Guid? proxyJob = await new PostgresVideoFrameProxyPilotSource(database)
             .FindCurrentProxyJobAsync(video.RevisionId.Value, token);
-        if (proxyJob is null || Plan(video.DurationSeconds) is not { } plan)
+        if (proxyJob is null || video.DurationSeconds is < 0.2m or > 3600m)
             return VideoCaptionOutcome.Skipped;
-        (int frames, string policy) = plan;
+        // How many stills scales with the clip length; where they go is decided on the
+        // playable copy itself (scene changes), so the job holds the upper bound.
+        int frames = VideoFrameStorySelector.FrameCount(
+            (long)decimal.Round(video.DurationSeconds * 1000m, 0, MidpointRounding.AwayFromZero));
+        string policy = VideoFrameStorySelector.Policy(frames);
         // Before a job is claimed: while the service is down, unauthorized, serving another
         // model or still starting, no attempt is used and nothing is recorded.
         if (!(await service.CheckAsync(token)).IsReady)
@@ -120,25 +125,5 @@ public sealed class VideoCaptionStep(
         return result.Published ? VideoCaptionOutcome.Published
             : result.Claimed ? VideoCaptionOutcome.Failed
             : VideoCaptionOutcome.Skipped;
-    }
-
-    /// <summary>Up to four evenly spaced stills; fewer when the clip is too short.</summary>
-    private static (int Frames, string Policy)? Plan(decimal durationSeconds)
-    {
-        for (int frames = VideoFrameSceneSamplingIdentity.MaximumFrames; frames >= 1; frames--)
-        {
-            string policy = VideoFrameSceneSamplingIdentity.CreateInterval(frames);
-            try
-            {
-                if (VideoFrameSceneSamplingIdentity.BuildPlan(durationSeconds, frames, policy)
-                        .Samples.Count == frames)
-                    return (frames, policy);
-            }
-            catch (ArgumentException)
-            {
-                // Too short for this many frames.
-            }
-        }
-        return null;
     }
 }
