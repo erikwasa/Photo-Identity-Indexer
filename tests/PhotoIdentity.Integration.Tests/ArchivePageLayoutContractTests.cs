@@ -120,6 +120,20 @@ public sealed class ArchivePageLayoutContractTests
     }
 
     [Fact]
+    public void Only_the_newest_items_request_may_change_the_table()
+    {
+        string page = Page();
+        int load = page.IndexOf("private async Task LoadItemsAsync", StringComparison.Ordinal);
+        string loadItems = page[load..page.IndexOf("private async Task SyncAsync", StringComparison.Ordinal)]
+            .ReplaceLineEndings("\n");
+
+        Assert.Contains("int request = ++LatestItemsRequest;", loadItems, StringComparison.Ordinal);
+        Assert.Contains("if (request == LatestItemsRequest)\n            {\n                ItemPage = page;", loadItems, StringComparison.Ordinal);
+        Assert.Contains("catch (Exception) when (request != LatestItemsRequest)", loadItems, StringComparison.Ordinal);
+        Assert.Contains("if (request == LatestItemsRequest)\n            {\n                ItemLoading = false;", loadItems, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Video_results_and_steps_are_described_in_plain_words()
     {
         Assert.Equal("No eligible video left", VideoProcessingStatusMessages.DescribeResult("no-eligible-video"));

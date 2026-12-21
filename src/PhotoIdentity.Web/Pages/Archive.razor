@@ -465,6 +465,7 @@ else
     private bool Initialized { get; set; }
     private CancellationTokenSource Polling { get; } = new();
     private int LatestVideosRequest { get; set; }
+    private int LatestItemsRequest { get; set; }
     private bool PollingReconnecting { get; set; }
 
     protected override async Task OnParametersSetAsync()
@@ -609,11 +610,22 @@ else
             return;
         }
 
+        int request = ++LatestItemsRequest;
         ItemLoading |= !quiet;
         try
         {
             string query = $"availability={Uri.EscapeDataString(ItemAvailability)}&verification={Uri.EscapeDataString(ItemVerification)}&analysis={Uri.EscapeDataString(ItemAnalysis)}&type={Uri.EscapeDataString(ItemType)}&folder={Uri.EscapeDataString(ItemFolder)}&offset={ItemOffset}&limit={ItemPageSize}";
-            ItemPage = await Http.GetFromJsonAsync<ArchiveItemPageResponse>($"api/archive/items/filter?{query}");
+            ArchiveItemPageResponse? page =
+                await Http.GetFromJsonAsync<ArchiveItemPageResponse>($"api/archive/items/filter?{query}");
+            // The filters stay usable during a quiet refresh, so rows for an earlier choice may arrive last.
+            if (request == LatestItemsRequest)
+            {
+                ItemPage = page;
+            }
+        }
+        catch (Exception) when (request != LatestItemsRequest)
+        {
+            // A newer request reports its own result.
         }
         catch (Exception exception)
         {
@@ -621,7 +633,10 @@ else
         }
         finally
         {
-            ItemLoading &= quiet;
+            if (request == LatestItemsRequest)
+            {
+                ItemLoading = false;
+            }
         }
     }
 
