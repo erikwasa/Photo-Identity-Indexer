@@ -57,7 +57,7 @@ public sealed class ArchivePageLayoutContractTests
     }
 
     [Fact]
-    public void Sync_advance_and_pause_stay_together_and_polling_is_unchanged()
+    public void Sync_advance_and_pause_stay_together()
     {
         string page = Page();
         int actions = page.IndexOf("class=\"archive-actions\"", StringComparison.Ordinal);
@@ -98,9 +98,25 @@ public sealed class ArchivePageLayoutContractTests
 
         Assert.Contains("api/video-processing/status", page, StringComparison.Ordinal);
         Assert.Contains("api/video-processing/jobs/{jobId:D}/retry", page, StringComparison.Ordinal);
-        int poll = page.IndexOf("private async Task<bool> OnPolledStatusAsync", StringComparison.Ordinal);
-        int pollEnd = page.IndexOf("private void StopAdvancementPolling", StringComparison.Ordinal);
-        Assert.Contains("await LoadVideosAsync();", page[poll..pollEnd], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void One_poll_loop_runs_until_the_page_is_left_and_reads_only_videos_without_archive_work()
+    {
+        string page = Page();
+        int poll = page.IndexOf("private async Task PollOnceAsync", StringComparison.Ordinal);
+        int archivePoll = page.IndexOf("private async Task PollArchiveStatusAsync", StringComparison.Ordinal);
+        string pollOnce = page[poll..archivePoll];
+
+        Assert.Equal(2, page.Split("ArchiveProgressPoller.RunAsync(").Length);
+        Assert.Equal(2, page.Split("_ = PollProgressAsync();").Length);
+        Assert.Contains("Polling.Cancel();", page[page.IndexOf("DisposeAsync()", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.Contains("if (pollArchive)", pollOnce, StringComparison.Ordinal);
+        Assert.Contains("await FetchVideosAsync(cancellationToken);", pollOnce, StringComparison.Ordinal);
+        foreach (string reset in new[] { "LoadItemsAsync", "api/archive", "Message =", "Loading =" })
+        {
+            Assert.DoesNotContain(reset, pollOnce, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
