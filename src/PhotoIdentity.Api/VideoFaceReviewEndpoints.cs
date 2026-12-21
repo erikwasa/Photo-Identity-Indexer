@@ -18,8 +18,8 @@ public static class VideoFaceReviewEndpoints
         routes.MapGet("/api/videos/{revisionId}/face-review", GetAsync);
         routes.MapPost("/api/videos/{revisionId}/face-review/{observationId}/decision",
             DecideAsync);
-        routes.MapGet("/api/videos/{revisionId}/face-review/{observationId}/native-crop",
-            NativeCropAsync);
+        routes.MapGet("/api/videos/{revisionId}/face-review/{observationId}/closeup",
+            CloseupAsync);
         return routes;
     }
 
@@ -29,50 +29,33 @@ public static class VideoFaceReviewEndpoints
         string.Equals(settings["PhotoIdentity:VideoLibraryEnabled"], "true",
             StringComparison.OrdinalIgnoreCase);
 
-    private static bool NativeCropEnabled(IConfiguration settings) =>
-        Enabled(settings) &&
-        string.Equals(settings["PhotoIdentity:VideoFaceNativeCropEnabled"], "true",
-            StringComparison.OrdinalIgnoreCase);
-
-    private static async Task<IResult> NativeCropAsync(
+    private static async Task<IResult> CloseupAsync(
         string revisionId, string observationId,
-        VideoFaceNativeCropService crops, IConfiguration settings,
+        VideoFaceCloseupService closeups, IConfiguration settings,
         HttpContext context, CancellationToken token)
     {
         NoStore(context);
-        if (!NativeCropEnabled(settings) ||
+        if (!Enabled(settings) ||
             !TryGuid(revisionId, out Guid revision) ||
             !TryGuid(observationId, out Guid observation))
             return Results.NotFound();
 
         try
         {
-            VideoFaceNativeCropResponse? crop = await crops.OpenAsync(
-                AssetRevisionId.From(revision), observation, settings, token);
-            return crop is null ? Results.NotFound() : new NativeCropResult(crop);
+            byte[]? jpeg = await closeups.RenderAsync(
+                AssetRevisionId.From(revision), observation, token);
+            return jpeg is null ? Results.NotFound() :
+                Results.File(jpeg, "image/jpeg", enableRangeProcessing: false);
         }
         catch (Exception error) when (error is IOException or
+                                      InvalidDataException or
                                       UnauthorizedAccessException or
                                       InvalidOperationException or
                                       ArgumentException or TimeoutException)
         {
-            // Private paths, source names, tool output and decoder errors
-            // must never escape through an API diagnostic.
+            // Private paths, tool output and decoder errors must never
+            // escape through an API diagnostic.
             return Results.NotFound();
-        }
-    }
-
-    private sealed class NativeCropResult(VideoFaceNativeCropResponse crop) : IResult
-    {
-        public async Task ExecuteAsync(HttpContext context)
-        {
-            // Keep source/asset locks until the private JPEG response ends.
-            // No range processing or public caching of identity evidence.
-            await using (crop)
-            {
-                await Results.File(crop.Crop.Bytes, "image/jpeg",
-                    enableRangeProcessing: false).ExecuteAsync(context);
-            }
         }
     }
 

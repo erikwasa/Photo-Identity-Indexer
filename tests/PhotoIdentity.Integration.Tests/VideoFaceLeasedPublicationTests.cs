@@ -164,25 +164,6 @@ public sealed class VideoFaceLeasedPublicationTests
             Assert.InRange(lead.Similarity, .999, 1.001);
             Assert.Null(observation.Decision);
 
-            // Synthetic PostgreSQL proves exact leased-job native crop
-            // authorization without opening a real source or invoking FFmpeg.
-            var cropAccess = new PostgresVideoFaceNativeCropRepository(database);
-            await using (VideoFaceNativeCropSourceLease? nativeCrop =
-                await cropAccess.OpenAsync(revision, Guid.Parse(observation.Id), ToolSha))
-            {
-                Assert.NotNull(nativeCrop);
-                Assert.Equal(SourceSha, nativeCrop!.Source.SourceSha256);
-                Assert.Equal(500L, nativeCrop.Source.TimestampMs);
-                Assert.Equal(8000L, nativeCrop.Source.DurationMilliseconds);
-                Assert.Equal(1600, nativeCrop.Source.FrameWidth);
-                Assert.Equal(900, nativeCrop.Source.FrameHeight);
-            }
-            Assert.Null(await cropAccess.OpenAsync(revision,
-                Guid.Parse(observation.Id), new string('d', 64)));
-            Assert.Null(await cropAccess.OpenAsync(revision, Guid.NewGuid(), ToolSha));
-            Assert.Null(await cropAccess.OpenAsync(
-                AssetRevisionId.From(photoId), Guid.Parse(observation.Id), ToolSha));
-
             // The first lease was consumed; retry cannot publish or
             // re-mark the already succeeded job.
             Assert.NotNull(captured);
@@ -436,8 +417,7 @@ public sealed class VideoFaceLeasedPublicationTests
     /// <summary>
     /// HTTP-level acceptance on an isolated TestServer sharing the disposable
     /// PostgreSQL FaceEvidence receipt above. This intentionally excludes
-    /// browser playback and real native crop decoding: those need a
-    /// separately approved real source for consolidated interactive review.
+    /// browser playback; VideoFaceCloseupTests covers real closeups on generated clips.
     /// </summary>
     private static async Task VerifyFaceReviewHttpAsync(
         PostgresCatalogueDatabase database,
@@ -449,11 +429,10 @@ public sealed class VideoFaceLeasedPublicationTests
         WebApplicationBuilder builder = WebApplication.CreateBuilder([]);
         builder.WebHost.UseTestServer();
         builder.Configuration["PhotoIdentity:VideoLibraryEnabled"] = "false";
-        builder.Configuration["PhotoIdentity:VideoFaceNativeCropEnabled"] = "false";
         builder.Services.AddSingleton(database);
         builder.Services.AddSingleton(review);
-        builder.Services.AddSingleton(new PostgresVideoFaceNativeCropRepository(database));
-        builder.Services.AddSingleton<VideoFaceNativeCropService>();
+        builder.Services.AddSingleton(new PostgresVideoPlaybackRepository(database));
+        builder.Services.AddSingleton<VideoFaceCloseupService>();
 
         await using WebApplication app = builder.Build();
         app.MapVideoFaceReviewEndpoints();
@@ -463,7 +442,7 @@ public sealed class VideoFaceLeasedPublicationTests
         string face = root + $"/{faceId:D}";
         string presenceUrl = face + "/presence";
         string decisionUrl = face + "/decision";
-        string cropUrl = face + "/native-crop";
+        string cropUrl = face + "/closeup";
         string missing = $"/api/videos/{excludedRevision.Value:D}/face-review";
 
         static void AssertNoStore(HttpResponseMessage result)
@@ -580,11 +559,11 @@ public sealed class VideoFaceLeasedPublicationTests
 
     /// <summary>
     /// #1054: a 20 s clip is sampled at 20 frames (#971). A face on a later
-    /// frame gets a native crop and can be confirmed, tagging the video; a wrong
+    /// frame can be confirmed, tagging the video; a wrong
     /// timestamp, an ordinal outside the plan or a stale revision is refused.
     /// </summary>
     [Fact]
-    public async Task Face_on_a_later_971_frame_gets_a_crop_and_a_tag_but_forged_positions_do_not()
+    public async Task Face_on_a_later_971_frame_gets_a_tag_but_forged_positions_do_not()
     {
         string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string name = "photoidentity_face_plan_" + Guid.NewGuid().ToString("N");
@@ -650,23 +629,13 @@ public sealed class VideoFaceLeasedPublicationTests
             Guid later = Guid.Parse(stored.Observations.Single(f => f.FrameOrdinal == 7).Id);
             Guid wrongTime = Guid.Parse(stored.Observations.Single(f => f.FrameOrdinal == 9).Id);
 
-            var crops = new PostgresVideoFaceNativeCropRepository(database);
             // A refused confirmation writes neither a review nor a tag.
             async Task AssertRefusedAsync(Guid face)
             {
-                Assert.Null(await crops.OpenAsync(revision, face, ToolSha));
                 await Assert.ThrowsAsync<KeyNotFoundException>(() =>
                     review.RecordDecisionAsync(revision, face, "known", person, "synthetic"));
                 Assert.All((await review.GetCurrentAsync(revision))?.Observations ?? [],
                     observation => Assert.Null(observation.Decision));
-            }
-
-            await using (VideoFaceNativeCropSourceLease? crop =
-                await crops.OpenAsync(revision, later, ToolSha))
-            {
-                Assert.NotNull(crop);
-                Assert.Equal((7, plan[7], 20_000L), (crop!.Source.FrameOrdinal,
-                    crop.Source.TimestampMs, crop.Source.DurationMilliseconds));
             }
 
             // Wrong timestamp for its ordinal.

@@ -2,6 +2,7 @@
 @using System.Net
 @inject HttpClient Http
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 <PageTitle>Faces in this video · Photo Identity</PageTitle>
 
@@ -11,7 +12,11 @@
         <h1>Faces in this video</h1>
         <p>Faces found in sampled moments of the video. Confirm who each one is.</p>
     </div>
-    <a class="button secondary" href="@($"/videos/{RevisionId}")">Back to video details</a>
+    <div class="vfpr-actions">
+        <button class="button primary" disabled="@(Busy || Loading)" @onclick="NextVideoAsync">Next video with faces</button>
+        <a class="button secondary" href="@($"/videos/{RevisionId}{FilterQuery}")">Back to video details</a>
+        <a class="button secondary" href="@("/videos" + FilterQuery)">Back to videos</a>
+    </div>
 </section>
 
 @if (Loading)
@@ -45,87 +50,46 @@ else
         }
     </section>
 
-    @if (SelectedFace is not null)
-    {
-        // Pin all DOM callbacks to this exact inspection generation.
-        // Reinspecting the same observation is a *new* session.
-        PersistedVideoFaceObservation inspectedFace = SelectedFace;
-        long inspectionToken = VisualGate.Generation;
-        <section class="vfpr-preview" @key="inspectionToken" aria-label="Selected face">
-            <h2>Face at @VideoFaceReviewPresentation.Moment(SelectedFace.TimestampMs)</h2>
-            <p>Look at the face close-up, or play the video below to see more around it.
-               Only confirm a person if you can see the face clearly.</p>
-            <div class="vfpr-native-crop">
-                <img @key="inspectionToken"
-                     src="@NativeCropUrl(inspectedFace)"
-                     @onload="() => OnNativeCropLoaded(inspectionToken, inspectedFace.Id)"
-                     @onerror="() => OnNativeCropUnavailable(inspectionToken, inspectedFace.Id)"
-                     alt="Close-up of the selected face" />
-                @if (NativeCropReady)
-                {
-                    <p role="status">Face close-up, at the size it was in the video.</p>
-                }
-                else if (NativeCropUnavailable)
-                {
-                    <p role="status">Face close-up isn't available; use the video below.</p>
-                }
-            </div>
-            @if (PreviewOpen)
-            {
-                <video @ref="PreviewPlayer" @key="inspectionToken" controls playsinline preload="none"
-                       src="@($"/api/videos/{Uri.EscapeDataString(RevisionId)}/play")"
-                       @onloadeddata="() => OnLoadedData(inspectionToken, inspectedFace.Id, inspectedFace.TimestampMs)"
-                       @onseeked="() => OnSeeked(inspectionToken, inspectedFace.Id)"
-                       @onerror="() => OnPlaybackError(inspectionToken, inspectedFace.Id)"
-                       aria-label="The video at this face's moment">
-                    Your browser can't play this video.
-                </video>
-            }
-            @if (PlaybackUnavailable && !NativeCropReady)
-            {
-                <p role="alert">Neither the face close-up nor the video can be shown, so this face can't be decided.</p>
-            }
-            else if (!FrameReady && !NativeCropReady)
-            {
-                <p role="status">Loading the face close-up and the video… You can decide once one of them shows.</p>
-            }
-            else
-            {
-                <label class="vfpr-toggle">
-                    <input type="checkbox" @bind="VisualConfirmed" />
-                    I can see this face clearly
-                </label>
-            }
-        </section>
-    }
-
     @if (Batch.Observations.Count > 0 && VisibleFaces.Count == 0)
     {
         <section class="empty-state compact">
             <p>All faces are reviewed. Turn on “Show already reviewed faces” to change one.</p>
+            <button class="button primary" disabled="@Busy" @onclick="NextVideoAsync">Next video with faces</button>
         </section>
     }
 
     <section class="vfpr-grid" aria-label="Faces">
         @foreach (PersistedVideoFaceObservation face in VisibleFaces)
         {
-            bool selected = SelectedFace?.Id == face.Id;
+            string moment = VideoFaceReviewPresentation.Moment(face.TimestampMs);
             <article class="vfpr-face" @key="face.Id">
-                <div class="vfpr-heading">
-                    <h2>Face at @VideoFaceReviewPresentation.Moment(face.TimestampMs)</h2>
-                </div>
-
-                @if (VideoFaceReviewPresentation.IsReviewed(face))
+                <h2>Face at @moment</h2>
+                @if (CloseupFailed.Contains(face.Id))
                 {
-                    <p class="vfpr-decision">Reviewed: @DecisionLabel(face)</p>
+                    <p role="status">The closeup can't be shown. Play the video from this moment instead; you can still decide.</p>
                 }
                 else
                 {
-                    <p class="vfpr-decision">Not reviewed</p>
+                    <img class="vfpr-closeup" loading="lazy" alt="Closeup of the face at @moment"
+                         src="@CloseupUrl(face)" @onerror="() => CloseupFailed.Add(face.Id)" />
                 }
-                <button class="button secondary" disabled="@Busy" @onclick="() => Inspect(face)">
-                    @(selected ? "Show face again" : "Show face")
+                @if (PlayingId == face.Id)
+                {
+                    <video @ref="Player" controls playsinline preload="none"
+                           src="@($"/api/videos/{Uri.EscapeDataString(RevisionId)}/play")"
+                           @onerror="() => PlaybackFailed = true"
+                           aria-label="The video at this face's moment">
+                        Your browser can't play this video.
+                    </video>
+                    @if (PlaybackFailed)
+                    {
+                        <p role="status">The video can't be played.</p>
+                    }
+                }
+                <button class="button secondary" @onclick="() => TogglePlayer(face)">
+                    @(PlayingId == face.Id ? "Close video" : "Play video from here")
                 </button>
+                <p class="vfpr-decision">@(VideoFaceReviewPresentation.IsReviewed(face) ? $"Reviewed: {DecisionLabel(face)}" : "Not reviewed")</p>
 
                 @if (face.Suggestions.Count > 0)
                 {
@@ -134,7 +98,7 @@ else
                         @foreach (PersistedVideoFaceSuggestion suggestion in face.Suggestions)
                         {
                             <button @key="suggestion.PersonId" class="button secondary"
-                                    disabled="@(!CanDecide(face) || !suggestion.Selectable)"
+                                    disabled="@(Busy || !suggestion.Selectable)"
                                     title="Tags this person on the video"
                                     @onclick='() => DecideAsync(face, "known", suggestion.PersonId)'>
                                 Confirm @suggestion.DisplayName
@@ -145,36 +109,30 @@ else
                 }
                 else
                 {
-                    <p>No suggestions. Show the face to search for a person.</p>
+                    <p>No suggestions. Search for a person below.</p>
                 }
 
-                @if (selected)
+                <label class="vfpr-person-search">
+                    Search for a person
+                    <input type="search" value="@SearchFor(face)" maxlength="100" placeholder="Person name"
+                           @oninput="e => PersonSearch[face.Id] = e.Value?.ToString() ?? string.Empty"
+                           disabled="@(Busy || PeopleError is not null)" />
+                </label>
+                @if (PeopleError is not null)
                 {
-                    <label class="vfpr-person-search">
-                        Search for a person
-                        <input type="search" @bind="PersonSearch" @bind:event="oninput"
-                               maxlength="100" placeholder="Person name"
-                               disabled="@(!CanDecide(face) || PeopleError is not null)" />
-                    </label>
-                    @if (PeopleError is not null)
-                    {
-                        <p role="status">@PeopleError</p>
-                    }
-                    else if (CanDecide(face))
-                    {
-                        <div class="vfpr-options" aria-label="Other known people">
-                            @foreach (VideoDetailsPersonPickerEntry person in MatchingPeople)
-                            {
-                                <button class="button secondary" @key="person.Id" disabled="@Busy"
-                                        @onclick='() => DecideAsync(face, "known", person.Id)'>
-                                    Confirm @person.DisplayName
-                                </button>
-                            }
-                        </div>
-                    }
+                    <p role="status">@PeopleError</p>
                 }
+                <div class="vfpr-options" aria-label="Other known people">
+                    @foreach (VideoDetailsPersonPickerEntry person in MatchingPeople(face))
+                    {
+                        <button class="button secondary" @key="person.Id" disabled="@Busy"
+                                @onclick='() => DecideAsync(face, "known", person.Id)'>
+                            Confirm @person.DisplayName
+                        </button>
+                    }
+                </div>
 
-                @if (selected && face.Decision == "known" && face.Presence is not null)
+                @if (face.Decision == "known" && face.Presence is not null)
                 {
                     <section class="vfpr-presence" aria-label="Video tag from this face">
                         <p>This face tagged the person on the video.
@@ -185,15 +143,15 @@ else
                 }
 
                 <div class="vfpr-actions">
-                    <button class="button secondary" disabled="@(!CanDecide(face))"
+                    <button class="button secondary" disabled="@Busy"
                             @onclick='() => DecideAsync(face, "unknown", null)'>Unknown face</button>
-                    <button class="button secondary" disabled="@(!CanDecide(face))"
+                    <button class="button secondary" disabled="@Busy"
                             @onclick='() => DecideAsync(face, "not-face", null)'>Not a face</button>
-                    <button class="button secondary" disabled="@(!CanDecide(face))"
+                    <button class="button secondary" disabled="@Busy"
                             @onclick='() => DecideAsync(face, "cannot-tell", null)'>Cannot tell</button>
                     @if (VideoFaceReviewPresentation.IsReviewed(face))
                     {
-                        <button class="button secondary" disabled="@(!CanDecide(face))"
+                        <button class="button secondary" disabled="@Busy"
                                 @onclick='() => DecideAsync(face, "clear", null)'>Clear decision</button>
                     }
                 </div>
@@ -204,60 +162,50 @@ else
 }
 @if (Notice is not null)
 {
-    <p role="status" class="notice">@Notice</p>
+    <p role="status" class="notice vfpr-notice">@Notice</p>
 }
 @if (Error is not null && Batch is not null)
 {
-    <p role="alert" class="notice error">@Error</p>
+    <p role="alert" class="notice error vfpr-notice">@Error</p>
 }
 
 @code {
     [Parameter] public string RevisionId { get; set; } = string.Empty;
 
+    [Parameter, SupplyParameterFromQuery(Name = VideoListFilter.Playable)]
+    public bool PlayableOnly { get; set; }
+
+    [Parameter, SupplyParameterFromQuery(Name = VideoListFilter.Faces)]
+    public bool FacesToReviewOnly { get; set; }
+
+    private string FilterQuery => VideoListFilter.Query(PlayableOnly, FacesToReviewOnly);
     private VideoFaceReviewSession? Session;
     private PersistedVideoFaceBatch? Batch;
     private IReadOnlyList<VideoDetailsPersonPickerEntry> People = [];
-    private PersistedVideoFaceObservation? SelectedFace;
-    private ElementReference PreviewPlayer;
+    private readonly HashSet<string> CloseupFailed = [];
+    private readonly Dictionary<string, string> PersonSearch = [];
+    private ElementReference Player;
+    private string? PlayingId;
     private long? PendingSeekMs;
-    private string PersonSearch = "";
+    private bool PlaybackFailed;
     private string? PeopleError;
     private string? Notice;
     private string? Error;
     private bool Loading = true;
     private bool Busy;
     private bool ShowReviewed;
-    private bool PreviewOpen;
-    // The review gate contains only ephemeral browser state. Neither images
-    // nor pixels nor recognition candidates are copied into it.
-    private readonly VideoFaceReviewVisualGate VisualGate = new();
-    private bool FrameReady => VisualGate.ProxyReady;
-    private bool PlaybackUnavailable => VisualGate.ProxyUnavailable;
-    private bool NativeCropReady => VisualGate.CropReady;
-    private bool NativeCropUnavailable => VisualGate.CropUnavailable;
-    private bool VisualConfirmed
-    {
-        get => VisualGate.VisualConfirmed;
-        set => VisualGate.VisualConfirmed = value;
-    }
 
-    private string NativeCropUrl(PersistedVideoFaceObservation face) =>
-        ApiUrl + "/" + Uri.EscapeDataString(face.Id) + "/native-crop";
-
-    private void OnNativeCropLoaded(long generation, string observationId) =>
-        VisualGate.CropLoaded(generation, observationId);
-
-    private void OnNativeCropUnavailable(long generation, string observationId) =>
-        VisualGate.CropFailed(generation, observationId);
-
-
+    private string CloseupUrl(PersistedVideoFaceObservation face) =>
+        $"{ApiUrl}/{Uri.EscapeDataString(face.Id)}/closeup";
     private string ApiUrl => $"/api/videos/{Uri.EscapeDataString(RevisionId)}/face-review";
     private IReadOnlyList<PersistedVideoFaceObservation> VisibleFaces =>
         VideoFaceReviewPresentation.Visible(Batch?.Observations ?? [], ShowReviewed);
-    private IEnumerable<VideoDetailsPersonPickerEntry> MatchingPeople =>
-        People.Where(person => PersonSearch.Trim().Length > 0 &&
-                               person.DisplayName.Contains(PersonSearch.Trim(), StringComparison.OrdinalIgnoreCase))
-              .Take(12);
+    private string SearchFor(PersistedVideoFaceObservation face) =>
+        PersonSearch.GetValueOrDefault(face.Id, string.Empty);
+    private IEnumerable<VideoDetailsPersonPickerEntry> MatchingPeople(PersistedVideoFaceObservation face) =>
+        SearchFor(face).Trim() is { Length: > 0 } text
+            ? People.Where(person => person.DisplayName.Contains(text, StringComparison.OrdinalIgnoreCase)).Take(12)
+            : [];
 
     protected override async Task OnParametersSetAsync()
     {
@@ -272,7 +220,9 @@ else
         Notice = null;
         Error = null;
         Batch = null;
-        ResetPreview();
+        ClosePlayer();
+        CloseupFailed.Clear();
+        PersonSearch.Clear();
         try
         {
             if (!await Session!.LoadBatchAsync()) return;
@@ -293,62 +243,58 @@ else
         finally { Loading = false; }
     }
 
-    private void ResetPreview()
+    private void ClosePlayer()
     {
-        SelectedFace = null;
+        PlayingId = null;
         PendingSeekMs = null;
-        PreviewOpen = false;
-        VisualGate.Reset();
-        PersonSearch = "";
+        PlaybackFailed = false;
     }
 
-    private void Inspect(PersistedVideoFaceObservation face)
+    private void TogglePlayer(PersistedVideoFaceObservation face)
     {
-        SelectedFace = face;
-        VisualGate.Begin(face.Id);
+        bool open = PlayingId != face.Id;
+        ClosePlayer();
+        if (!open) return;
+        PlayingId = face.Id;
         PendingSeekMs = face.TimestampMs;
-        PreviewOpen = true;
-        PersonSearch = "";
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!PreviewOpen || PendingSeekMs is not long timestamp) return;
+        if (PlayingId is not string playing || PendingSeekMs is not long timestamp) return;
         PendingSeekMs = null;
-        long generation = VisualGate.Generation;
-        string? observationId = VisualGate.ObservationId;
-        if (observationId is null) return;
         try
         {
-            await JS.InvokeVoidAsync("photoIdentityPersistedFaceReview.seek",
-                PreviewPlayer, timestamp / 1000d);
+            await JS.InvokeVoidAsync("photoIdentityPersistedFaceReview.seek", Player, timestamp / 1000d);
         }
         catch (Exception error) when (error is JSException or JSDisconnectedException)
         {
-            // Async JS errors for a previous face must not revoke or
-            // bless the visual evidence for a different inspection.
-            if (VisualGate.ProxyFailed(generation, observationId))
-                StateHasChanged();
+            if (PlayingId != playing) return;
+            PlaybackFailed = true;
+            StateHasChanged();
         }
     }
 
-    private void OnLoadedData(long generation, string observationId, long timestampMs)
+    private async Task NextVideoAsync()
     {
-        // Seeking to zero may not emit seeked. This event is valid only for
-        // the newly mounted player belonging to this exact inspection.
-        if (timestampMs == 0)
-            VisualGate.ProxyFrameReady(generation, observationId);
+        if (Busy) return;
+        Busy = true;
+        Notice = null;
+        Error = null;
+        try
+        {
+            if (await Session!.FindNextVideoAsync() is string next)
+                Navigation.NavigateTo($"/videos/{next}/faces{FilterQuery}");
+            else
+                Notice = "No more videos with faces to review.";
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidDataException or
+                                     System.Text.Json.JsonException)
+        {
+            Error = "The next video couldn't be found. Try again.";
+        }
+        finally { Busy = false; }
     }
-
-    private void OnSeeked(long generation, string observationId) =>
-        VisualGate.ProxyFrameReady(generation, observationId);
-
-    private void OnPlaybackError(long generation, string observationId) =>
-        VisualGate.ProxyFailed(generation, observationId);
-
-    private bool CanDecide(PersistedVideoFaceObservation face) =>
-        !Busy && Batch is not null && VisualGate.CanReview(face.Id) &&
-        SelectedFace?.Id == face.Id;
 
     private static string DecisionLabel(PersistedVideoFaceObservation face) =>
         face.Decision == "known" ? face.ReviewedPersonName ?? "Known person" :
@@ -362,7 +308,7 @@ else
 
     private async Task DecideAsync(PersistedVideoFaceObservation face, string decision, string? personId)
     {
-        if (!CanDecide(face) || Batch is null) return;
+        if (Busy || Batch is null) return;
         Busy = true;
         Notice = null;
         Error = null;
@@ -375,16 +321,15 @@ else
             Batch = Session.Batch;
             if (!result.Saved)
             {
-                ResetPreview();
+                ClosePlayer();
                 Error = result.RefusedStatus is int status
                     ? $"Not saved (HTTP {status}). Press Refresh and try again."
                     : "Saved, but the faces for this video have changed. Press Refresh before the next face.";
                 return;
             }
-            ShowReviewed = false; // Completed crops disappear by default.
-            // Open the next unreviewed face; its visual confirmation starts unticked.
-            if (result.NextFace is not null) Inspect(result.NextFace);
-            else ResetPreview();
+            ShowReviewed = false; // Decided faces disappear by default.
+            PersonSearch.Remove(face.Id);
+            if (PlayingId == face.Id) ClosePlayer();
             Notice = result.Outcome?.Tag switch
             {
                 "tagged" => $"Saved. {name} is now tagged on this video.",
@@ -399,7 +344,7 @@ else
                                      InvalidDataException)
         {
             Batch = null;
-            ResetPreview();
+            ClosePlayer();
             Error = "Couldn't save or reload. Press Refresh and try again.";
         }
         finally { Busy = false; }

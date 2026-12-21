@@ -23,6 +23,9 @@ public sealed record VideoLibraryResponse(
     int Limit,
     bool HasMore);
 
+/// <summary>The next video with faces to review, or null when no other video has any.</summary>
+public sealed record NextVideoWithFacesResponse(string? RevisionId);
+
 /// <summary>Aggregate read-only counts only, never private source identifiers.</summary>
 public sealed record VideoLibraryCoverageResponse(
     long TotalVideos, long PlayableVideos, long VideosWithPosters,

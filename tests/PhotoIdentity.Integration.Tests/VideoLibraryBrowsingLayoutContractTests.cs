@@ -21,7 +21,7 @@ public sealed class VideoLibraryBrowsingLayoutContractTests
             "PhotoIdentity.Persistence.Postgres", "PostgresVideoLibraryRepository.cs"));
 
         Assert.Contains("Playable videos only", page);
-        Assert.Contains("@bind:after=\"RefreshAsync\"", page);
+        Assert.Contains("OnParametersSetAsync() => RefreshAsync()", page);
         Assert.Contains("playableOnly={PlayableOnly.ToString().ToLowerInvariant()}", page);
         Assert.Contains("No playable video proxies", page);
         Assert.Contains("No verified poster", page);
@@ -46,7 +46,7 @@ public sealed class VideoLibraryBrowsingLayoutContractTests
 
         Assert.Contains("facesToReview={FacesToReviewOnly.ToString().ToLowerInvariant()}", page);
         Assert.Contains("@Coverage.VideosWithFacesToReview</strong> videos with faces to review", page);
-        Assert.Contains("href=\"@($\"/videos/{video.RevisionId}/faces\")\">@FormatFacesToReview(video.FacesToReview)", page);
+        Assert.Contains("href=\"@($\"/videos/{video.RevisionId}/faces{FilterQuery}\")\">@FormatFacesToReview(video.FacesToReview)", page);
         // No per-card request: the count arrives on the library page items.
         Assert.DoesNotContain("face-review", page);
         Assert.Equal("1 face to review", PhotoIdentity.Web.Pages.Videos.FormatFacesToReview(1));

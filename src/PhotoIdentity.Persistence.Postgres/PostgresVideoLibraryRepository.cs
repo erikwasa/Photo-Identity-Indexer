@@ -165,6 +165,31 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
     }
 
     /// <summary>
+    /// The next video with faces to review after this one in library order, wrapping round
+    /// (#1068). Null when no other video has any. Works from a video no longer listed.
+    /// </summary>
+    public async Task<AssetRevisionId?> NextWithFacesToReviewAsync(
+        AssetRevisionId after, CancellationToken token = default)
+    {
+        await _exclusions.EnsureReadyAsync(token);
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = $"""
+            WITH catalogue AS ({CurrentVideoSql})
+            SELECT video.id
+            FROM catalogue video
+            LEFT JOIN catalogue here ON here.id = @after
+            WHERE video.faces_to_review > 0 AND video.id <> @after
+            ORDER BY COALESCE((video.sort_at, video.id) < (here.sort_at, here.id), FALSE) DESC,
+                     video.sort_at DESC, video.id DESC
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("after", after.Value);
+        return await command.ExecuteScalarAsync(token) is Guid next
+            ? AssetRevisionId.From(next) : null;
+    }
+
+    /// <summary>
     /// Aggregate visibility across the full catalogue, not only the current page.
     /// Reads metadata/receipts only; never accesses media files or original paths.
     /// "Has poster" means registered evidence, not a new filesystem read.

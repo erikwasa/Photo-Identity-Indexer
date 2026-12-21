@@ -11,7 +11,7 @@
         <h1>Video details</h1>
         <p>Recording information, location and manually tagged people. Opening this page never opens or downloads the original video.</p>
     </div>
-    <a href="/videos" class="button secondary">Back to videos</a>
+    <a href="@("/videos" + FilterQuery)" class="button secondary">Back to videos</a>
 </section>
 
 @if (Loading)
@@ -22,7 +22,7 @@ else if (Details is null)
 {
     <section class="empty-state compact" role="status">
         <p>@(Error ?? "The video is no longer current or included in the library.")</p>
-        <a href="/videos">Return to video library</a>
+        <a href="@("/videos" + FilterQuery)">Return to video library</a>
     </section>
 }
 else
@@ -84,7 +84,7 @@ else
         }
         @if (FaceReviewAvailable)
         {
-            <p><a class="button secondary" href="@($"/videos/{RevisionId}/faces")">Review sampled faces · manual decisions</a></p>
+            <p><a class="button secondary" href="@($"/videos/{RevisionId}/faces{FilterQuery}")">Review sampled faces · manual decisions</a></p>
         }
     </section>
 
@@ -202,6 +202,13 @@ else
     [Parameter]
     public string RevisionId { get; set; } = string.Empty;
 
+    [Parameter, SupplyParameterFromQuery(Name = VideoListFilter.Playable)]
+    public bool PlayableOnly { get; set; }
+
+    [Parameter, SupplyParameterFromQuery(Name = VideoListFilter.Faces)]
+    public bool FacesToReviewOnly { get; set; }
+
+    private string FilterQuery => VideoListFilter.Query(PlayableOnly, FacesToReviewOnly);
     private VideoDetailsResponse? Details;
     private IReadOnlyList<VideoProcessingStepResponse>? Processing;
     private IReadOnlyList<VideoDetailsPersonPickerEntry> People = [];

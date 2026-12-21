@@ -2,6 +2,8 @@
 
 **Current state (#971):** Faces now run in the Archive run for local videos, and the review page is on whenever `VideoLibraryEnabled` is. `VideoFaceReviewEnabled` and `--max-frames` no longer exist: mentions of them below are historical. See the [handover](video-face-wi0155-handover.md#current-state-971).
 
+**Current state (#1068):** Every face on the review page shows its closeup straight away and can be decided at once. The "I can see this face clearly" checkbox and **Show face** are gone. Closeups come from `GET /api/videos/{revisionId}/face-review/{observationId}/closeup`, cut from the current, SHA-verified playable version with the FFmpeg configured for video processing. The original is never opened and nothing is stored. The native-crop route, `VideoFaceNativeCropEnabled`, the `VideoFaceNativeCrop` settings and the browser's visual-evidence gate no longer exist. Sections below that describe them are historical; do not follow their steps.
+
 **Current state (#1055):** Confirming a person for a video face tags that person on the video in the same transaction. There is no separate approval step, setting, checkbox or presence route. If the person is already tagged (by hand or by another face), no duplicate is created. Changing the decision (another person, Unknown face, Not a face, Cannot tell, Clear decision) removes the tag only when this face added it, no other confirmed face of the video still supports it, and nobody has edited the tag since. A hand-added tag is never removed. Only faces from a succeeded, source-attested FaceEvidence job on a planned frame can be confirmed; a stale revision or an excluded video is refused with nothing written. The v46 sections below describe the earlier two-step flow and are historical.
 
 **Checkpoint (2026-11-22):** Read the [single WI-0155 handover](video-face-wi0155-handover.md) first. PRs through #862 have merged: the v46, explicitly selected native FaceEvidence producer and source-fenced persisted review/presence flows exist, **default-off**. The first authorized real video has failed two selected attempts without publishing a batch; production readiness and automatic assignment are **not** accepted.
@@ -491,11 +493,10 @@ all actionable observations pending a fresh GET.
 `GET /api/review/people/names` (IDs and names only, also used by the Video
 Details person picker) and is loaded once per page visit. After a saved
 decision the page reloads the face batch only, replaces just the decided
-face, and opens the next unreviewed face automatically; its visual
-confirmation still starts unticked. If the batch changed underneath the page,
+face. If the batch changed underneath the page,
 the review closes and asks for a refresh, as for a refused decision.
 
-**Visual evidence limitation:** This slice uses the already registered,
+**Visual evidence limitation (historical, before #1068):** This slice uses the already registered,
 local, revision-gated **playable proxy**, not a retained source-original
 frame or private full-resolution face crop. The proxy opens only when the
 operator clicks a sampled observation (or, since #1060, when a saved decision
@@ -533,8 +534,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Face review UI contract test failed.' }
 Optional interactive acceptance requires a **previously authorized** current
 leased FaceEvidence batch, its exact revision with a playable proxy, and
 both settings enabled on a private local host. In Video Details, follow
-"Review sampled faces"; press "Show face" on a card, tick
-"I can see this face clearly", choose one suggested/canonical person or an uncertain
+"Review sampled faces"; choose one suggested/canonical person or an uncertain
 decision, confirm it hides, reopen it, and clear it. Verify a stale/excluded
 revision no longer loads decisions. Check that the video person's manual tags
 and photo identities are unchanged. Do not run new real-media inference
@@ -542,6 +542,8 @@ solely to populate the UI; source-backed native crop and rights approval
 remain outstanding.
 
 ## 2026-11-20 — Source-attested native face crop delivery (separate opt-in PR)
+
+**Historical: removed in #1068.** Closeups now come from the playable version.
 
 **Purpose:** remove the #849 persisted-review UI's reliance on a proxy-only
 visual cue without re-running a face-discovery experiment, storing images,
@@ -780,6 +782,8 @@ zero-face behavior and verify photo identities unchanged. Run the
 approved privacy/rights/retention checks before enabling production use.
 
 ## 2026-11-21 — Browser visual-evidence session fencing (no schema or inference change)
+
+**Historical: removed in #1068.**
 
 **Problem closed:** PRs #849, #850 and #852 introduced optional private
 source crops, proxy fallback, reviewed-face decisions and a separate

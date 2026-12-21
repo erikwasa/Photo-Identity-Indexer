@@ -594,7 +594,7 @@ public sealed class PostgresVideoFaceReviewRepository(
 
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using NpgsqlTransaction tx = await connection.BeginTransactionAsync(token);
-        // Lock order, shared with Video Details and the native crop:
+        // Lock order, shared with Video Details:
         // source, then asset, then face observation, then person.
         string? actual = await LockCurrentVideoAsync(connection, tx, revision, token);
         if (actual is null)

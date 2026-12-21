@@ -5,6 +5,11 @@ using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 
+/// <summary>When and where a face was found; the box is in fractions of the upright frame.</summary>
+public sealed record VideoPlaybackFace(
+    long TimestampMs, long DurationMs, int FrameWidth, int FrameHeight,
+    double X, double Y, double Width, double Height);
+
 /// <summary>
 /// Owns an immutable read handle and the source-row authorization lock for
 /// the full browser response. Disposal releases both on seek completion or
@@ -35,6 +40,36 @@ public sealed class VideoPlaybackLease(
             """;
         query.Parameters.AddWithValue("revision", revisionId.Value);
         return await query.ExecuteScalarAsync(token) is true;
+    }
+
+    /// <summary>
+    /// One face of this exact video (#1068), read under the same source-row lock as the
+    /// proxy byte proof. Null for another video's face or evidence from other source bytes.
+    /// </summary>
+    public async Task<VideoPlaybackFace?> ReadFaceAsync(
+        Guid observationId, CancellationToken token = default)
+    {
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.Transaction = transaction;
+        query.CommandText = """
+            SELECT face.timestamp_ms, round(metadata.duration_seconds * 1000)::bigint,
+                   face.frame_width, face.frame_height,
+                   face.face_x, face.face_y, face.face_width, face.face_height
+            FROM video_face_observations face
+            JOIN video_face_evidence_batches batch ON batch.id = face.batch_id
+            JOIN asset_revisions revision ON revision.id = batch.asset_revision_id
+            JOIN video_revision_metadata metadata ON metadata.asset_revision_id = revision.id
+            WHERE face.id = @face AND revision.id = @revision
+              AND batch.source_sha256 = revision.content_sha256
+              AND metadata.duration_seconds IS NOT NULL;
+            """;
+        query.Parameters.AddWithValue("face", observationId);
+        query.Parameters.AddWithValue("revision", revisionId.Value);
+        await using NpgsqlDataReader reader = await query.ExecuteReaderAsync(token);
+        return await reader.ReadAsync(token)
+            ? new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt32(2), reader.GetInt32(3),
+                reader.GetDouble(4), reader.GetDouble(5), reader.GetDouble(6), reader.GetDouble(7))
+            : null;
     }
 
     /// <summary>

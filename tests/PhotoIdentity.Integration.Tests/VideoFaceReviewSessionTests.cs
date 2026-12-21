@@ -26,6 +26,7 @@ public sealed class VideoFaceReviewSessionTests
     {
         public List<string> Requests { get; } = [];
         public PersistedVideoFaceBatch Current { get; set; } = Batch("b1");
+        public string? Next { get; set; }
         public HttpStatusCode DecisionStatus { get; set; } = HttpStatusCode.OK;
 
         protected override Task<HttpResponseMessage> SendAsync(
@@ -40,6 +41,8 @@ public sealed class VideoFaceReviewSessionTests
                 _ when path.EndsWith("/decision", StringComparison.Ordinal) =>
                     DecisionStatus == HttpStatusCode.OK
                         ? new PersistedVideoFaceDecisionOutcome(true, "tagged") : null,
+                _ when path.EndsWith("/next-with-faces", StringComparison.Ordinal) =>
+                    new NextVideoWithFacesResponse(Next),
                 _ when path.EndsWith("/face-review", StringComparison.Ordinal) => Current,
                 _ => null
             };
@@ -66,7 +69,7 @@ public sealed class VideoFaceReviewSessionTests
     }
 
     [Fact]
-    public async Task Decision_updates_only_that_face_opens_the_next_and_never_refetches_people()
+    public async Task Decision_updates_only_that_face_and_never_refetches_people()
     {
         PersistedVideoFaceObservation a = Face("a"), b = Face("b", "unknown"), c = Face("c");
         (FakeApi api, VideoFaceReviewSession session) = await OpenAsync(Batch("b1", a, b, c));
@@ -89,30 +92,19 @@ public sealed class VideoFaceReviewSessionTests
         Assert.Equal(Person, session.Batch.Observations[0].ReviewedPersonId);
         Assert.Same(shownB, session.Batch.Observations[1]);
         Assert.Same(shownC, session.Batch.Observations[2]);
-        Assert.Equal("c", result.NextFace?.Id); // "b" is reviewed on this page.
     }
 
-    [Fact]
-    public async Task Last_unreviewed_face_leaves_nothing_to_open()
+    [Theory]
+    [InlineData("33333333-3333-3333-3333-333333333333")]
+    [InlineData(null)] // none left
+    public async Task Next_video_comes_from_the_server(string? next)
     {
-        (FakeApi api, VideoFaceReviewSession session) =
-            await OpenAsync(Batch("b1", Face("a", "unknown"), Face("b")));
-        api.Current = Batch("b1", Face("a", "unknown"), Face("b", "not-face"));
+        (FakeApi api, VideoFaceReviewSession session) = await OpenAsync(Batch("b1", Face("a")));
+        api.Requests.Clear();
+        api.Next = next;
 
-        VideoFaceDecisionResult result = await session.DecideAsync("b", "not-face", null);
-
-        Assert.True(result.Saved);
-        Assert.Null(result.NextFace);
-    }
-
-    [Fact]
-    public void Next_unreviewed_wraps_round_and_skips_the_decided_face()
-    {
-        PersistedVideoFaceObservation[] faces = [Face("a"), Face("b", "unknown"), Face("c", "known", Person)];
-        Assert.Equal("a", VideoFaceReviewSession.NextUnreviewed(faces, "c")?.Id);
-        Assert.Equal("a", VideoFaceReviewSession.NextUnreviewed(faces, "b")?.Id);
-        Assert.Null(VideoFaceReviewSession.NextUnreviewed(faces, "a"));
-        Assert.Null(VideoFaceReviewSession.NextUnreviewed([], "a"));
+        Assert.Equal(next, await session.FindNextVideoAsync());
+        Assert.Equal([$"GET /api/videos/{Revision}/next-with-faces"], api.Requests);
     }
 
     [Theory]
@@ -129,7 +121,6 @@ public sealed class VideoFaceReviewSessionTests
 
         Assert.False(result.Saved);
         Assert.Equal((int)status, result.RefusedStatus);
-        Assert.Null(result.NextFace);
         Assert.Null(session.Batch);
         Assert.Single(api.Requests);
     }

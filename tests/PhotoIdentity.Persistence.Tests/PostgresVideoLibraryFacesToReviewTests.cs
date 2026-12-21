@@ -98,6 +98,67 @@ public sealed class PostgresVideoLibraryFacesToReviewTests
         Assert.Empty((await library.ListAsync(0, 24, playableOnly: true, facesToReviewOnly: true)).Items);
     }
 
+    [Fact]
+    public async Task Next_video_follows_library_order_wraps_round_and_ends_when_none_are_left()
+    {
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
+        await database.InitializeAsync();
+        Guid source = Guid.NewGuid(), person = Guid.NewGuid();
+        // Newest first: 0 has no faces, 1-4 have one face each.
+        Guid[] videos = [.. Enumerable.Range(0, 5).Select(_ => Guid.NewGuid())];
+        await using (NpgsqlConnection db = await database.OpenConnectionAsync())
+        await using (NpgsqlCommand seed = db.CreateCommand())
+        {
+            seed.CommandText = """
+                INSERT INTO sources(id, kind, root_locator, created_at_utc)
+                VALUES (@source, 'local-folder', 'synthetic-next-video', now());
+                INSERT INTO people(id, display_name, created_at_utc) VALUES (@person, 'Alice Example', now());
+                INSERT INTO assets(id, source_id, source_key, media_kind, created_at_utc)
+                SELECT video, @source, 'synthetic/' || n || '.mp4', 'video', now()
+                FROM unnest(@videos) WITH ORDINALITY AS listed(video, n);
+                INSERT INTO asset_revisions(id, asset_id, content_sha256, size_bytes, observed_at_utc, media_type, media_kind)
+                SELECT video, video, repeat((n - 1)::text, 64), 100, now() - n * interval '1 hour', 'video/mp4', 'video'
+                FROM unnest(@videos) WITH ORDINALITY AS listed(video, n);
+                INSERT INTO video_revision_metadata(asset_revision_id, inspection_status,
+                    color_transfer, inspected_at_utc, tool_sha256, inspection_profile_id)
+                SELECT video, 'supported', 'bt709', now(), repeat('f', 64), 'synthetic' FROM unnest(@videos) AS video;
+                """;
+            seed.Parameters.AddWithValue("source", source);
+            seed.Parameters.AddWithValue("person", person);
+            seed.Parameters.AddWithValue("videos", videos);
+            await seed.ExecuteNonQueryAsync();
+        }
+        var faces = new PostgresVideoFaceReviewRepository(database, TimeProvider.System);
+        for (int i = 1; i < videos.Length; i++)
+            await faces.PublishAsync(Batch(AssetRevisionId.From(videos[i]), (char)('0' + i), person, faceCount: 1));
+        var library = new PostgresVideoLibraryRepository(database);
+        async Task<int?> NextAsync(Guid after) =>
+            await library.NextWithFacesToReviewAsync(AssetRevisionId.From(after)) is { } next
+                ? Array.IndexOf(videos, next.Value) : null;
+        async Task ReviewAsync(int video) => await faces.RecordDecisionAsync(AssetRevisionId.From(videos[video]),
+            Guid.Parse((await faces.GetCurrentAsync(AssetRevisionId.From(videos[video])))!.Observations[0].Id),
+            "unknown", null, Actor);
+
+        Assert.Equal(1, await NextAsync(videos[0]));
+        Assert.Equal(2, await NextAsync(videos[1]));
+        Assert.Equal(1, await NextAsync(videos[4]));     // wraps round
+        Assert.Equal(1, await NextAsync(Guid.NewGuid())); // a video no longer listed: from the start
+
+        await ReviewAsync(2);
+        Assert.Equal(3, await NextAsync(videos[1]));
+        Assert.Equal(3, await NextAsync(videos[2]));     // from the video just finished
+        await new PostgresSourceCopyExclusionRepository(database).ExcludeAsync(
+            SourceId.From(source), "synthetic/4.mp4", DateTimeOffset.UtcNow); // videos[3]
+        Assert.Equal(4, await NextAsync(videos[1]));
+
+        await ReviewAsync(4);
+        Assert.Null(await NextAsync(videos[1]));         // only the current one is left
+        Assert.Equal(1, await NextAsync(videos[4]));
+        await ReviewAsync(1);
+        Assert.Null(await NextAsync(videos[4]));
+    }
+
     private static VideoFaceEvidencePublication Batch(
         AssetRevisionId revision, char sha, Guid person, int faceCount) =>
         new(revision, new string(sha, 64),

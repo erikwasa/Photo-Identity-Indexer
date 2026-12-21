@@ -1,5 +1,6 @@
 @page "/videos"
 @inject HttpClient Http
+@inject NavigationManager Navigation
 
 <PageTitle>Videos · Photo Identity</PageTitle>
 
@@ -15,11 +16,11 @@
     </div>
     <div class="video-library-actions">
         <label class="video-library-filter">
-            <input type="checkbox" @bind="PlayableOnly" @bind:after="RefreshAsync" disabled="@Loading" />
+            <input type="checkbox" checked="@PlayableOnly" @onchange="() => SetFilters(!PlayableOnly, FacesToReviewOnly)" disabled="@Loading" />
             Playable videos only
         </label>
         <label class="video-library-filter">
-            <input type="checkbox" @bind="FacesToReviewOnly" @bind:after="RefreshAsync" disabled="@Loading" />
+            <input type="checkbox" checked="@FacesToReviewOnly" @onchange="() => SetFilters(PlayableOnly, !FacesToReviewOnly)" disabled="@Loading" />
             Faces to review
         </label>
         <a class="button secondary" href="/video-search">Search indexed videos</a>
@@ -116,9 +117,9 @@ else
                     }
                     @if (video.FacesToReview > 0)
                     {
-                        <a class="video-library-faces-to-review" href="@($"/videos/{video.RevisionId}/faces")">@FormatFacesToReview(video.FacesToReview)</a>
+                        <a class="video-library-faces-to-review" href="@($"/videos/{video.RevisionId}/faces{FilterQuery}")">@FormatFacesToReview(video.FacesToReview)</a>
                     }
-                    <a class="button secondary" href="@($"/videos/{video.RevisionId}")">Video details &amp; people</a>
+                    <a class="button secondary" href="@($"/videos/{video.RevisionId}{FilterQuery}")">Video details &amp; people</a>
                     @if (video.HasPlayableProxy)
                     {
                         <button class="button secondary video-library-play-button"
@@ -147,19 +148,29 @@ else
 }
 
 @code {
+    [Parameter, SupplyParameterFromQuery(Name = VideoListFilter.Playable)]
+    public bool PlayableOnly { get; set; }
+
+    [Parameter, SupplyParameterFromQuery(Name = VideoListFilter.Faces)]
+    public bool FacesToReviewOnly { get; set; }
+
     private readonly List<VideoLibraryItemResponse> Items = [];
     private readonly HashSet<string> FailedPosters = [];
     private string? ActivePlaybackRevisionId;
     private string? PlaybackErrorRevisionId;
     private bool Loading;
     private bool HasMore;
-    private bool PlayableOnly;
-    private bool FacesToReviewOnly;
+    private string FilterQuery => VideoListFilter.Query(PlayableOnly, FacesToReviewOnly);
     private VideoLibraryCoverageResponse? Coverage;
     private string? Error;
     private const int PageSize = 24;
 
-    protected override Task OnInitializedAsync() => RefreshAsync();
+    // Runs on first load, on Back and after a filter change: the URL holds the filters.
+    protected override Task OnParametersSetAsync() => RefreshAsync();
+
+    // Replaces the history entry, so Back leaves the page instead of undoing filters.
+    private void SetFilters(bool playable, bool faces) =>
+        Navigation.NavigateTo("/videos" + VideoListFilter.Query(playable, faces), replace: true);
 
     private async Task RefreshAsync()
     {
@@ -193,6 +204,7 @@ else
     {
         if (Loading) return;
         Loading = true;
+        string query = FilterQuery;
         try
         {
             using HttpResponseMessage response = await Http.GetAsync(
@@ -217,6 +229,8 @@ else
             Error = "The video catalogue could not be loaded. No originals or photo data were changed.";
         }
         finally { Loading = false; }
+        // The filters changed in the URL while this page was loading.
+        if (query != FilterQuery) await RefreshAsync();
     }
 
     private void PosterFailed(string revisionId)

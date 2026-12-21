@@ -1,17 +1,16 @@
-.vfpr-summary, .vfpr-preview, .vfpr-face {
+.vfpr-summary, .vfpr-face {
     background: var(--surface, white);
     border: 1px solid var(--line, #d6dcd8);
     border-radius: 0.95rem;
     padding: 1rem 1.15rem;
     margin: 0 0 1rem;
 }
-.vfpr-summary p, .vfpr-preview p { max-width: 75ch; }
+.vfpr-summary p { max-width: 75ch; }
 .vfpr-toggle { display: flex; align-items: center; gap: 0.55rem; margin: 0.65rem 0; }
-.vfpr-preview video { display: block; width: 100%; max-width: 720px; max-height: 420px; background: #111; border-radius: 0.5rem; }
+.vfpr-face video { display: block; width: 100%; margin: 0.6rem 0; max-height: 420px; background: #111; border-radius: 0.5rem; }
 .vfpr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0.85rem; }
 .vfpr-face { margin: 0; min-width: 0; }
-.vfpr-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem; }
-.vfpr-heading h2 { font-size: 1.05rem; margin: 0.25rem 0; }
+.vfpr-face h2 { font-size: 1.05rem; margin: 0.25rem 0; }
 .vfpr-decision { font-weight: 700; }
 .vfpr-face h3 { font-size: 0.94rem; margin: 1rem 0 0.5rem; }
 .vfpr-options, .vfpr-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.65rem 0 0; }
@@ -20,16 +19,14 @@
 .vfpr-person-search { display: block; margin-top: 0.95rem; }
 .vfpr-person-search input { display: block; width: 100%; margin-top: 0.3rem; }
 @media (max-width: 600px) {
-    .vfpr-summary, .vfpr-preview, .vfpr-face { padding: 0.8rem; }
+    .vfpr-summary, .vfpr-face { padding: 0.8rem; }
     .vfpr-options .button, .vfpr-actions .button { flex-grow: 1; }
 }
 
-/* Never cosmetically enlarge a tiny native face into invented detail. */
-.vfpr-native-crop { margin: 0.8rem 0; }
-.vfpr-native-crop img { display: block; width: auto; height: auto; max-width: 100%; image-rendering: auto; }
-.vfpr-native-crop p { color: var(--muted, #556); font-size: 0.87rem; }
+/* Faces are small in the playable version: enlarge them to a readable size. */
+.vfpr-closeup { display: block; width: 100%; height: 14rem; margin: 0.6rem 0; object-fit: contain; background: #111; border-radius: 0.5rem; }
 
-/* Separate, deliberate approval for changing the video's people catalogue. */
+/* Results stay in view while the page is scrolled part-way down the cards. */
+.vfpr-notice { position: sticky; bottom: 0.5rem; z-index: 1; }
+
 .vfpr-presence { margin: 1rem 0; padding: 0.85rem; border: 1px solid var(--border, #8894a0); border-radius: 0.6rem; }
-.vfpr-presence .vfpr-toggle { display: block; margin: 0.65rem 0; }
-.vfpr-presence button { margin-top: 0.4rem; }

@@ -13,6 +13,7 @@ public static class VideoLibraryEndpoints
         endpoints.MapGet("/api/videos", ListAsync);
         endpoints.MapGet("/api/videos/coverage", GetCoverageAsync);
         endpoints.MapGet("/api/videos/{revisionId}/poster", GetPosterAsync);
+        endpoints.MapGet("/api/videos/{revisionId}/next-with-faces", GetNextWithFacesAsync);
         endpoints.MapMethods("/api/videos/{revisionId}/play",
             ["GET", "HEAD"], GetPlaybackAsync);
         return endpoints;
@@ -80,6 +81,18 @@ public static class VideoLibraryEndpoints
             coverage.PlayableMissingPosters,
             coverage.VideosWithFacesToReview, coverage.NotInspected,
             coverage.Unsupported, coverage.NotSdr, coverage.Failed));
+    }
+
+    private static async Task<IResult> GetNextWithFacesAsync(
+        string revisionId, PostgresVideoLibraryRepository videos,
+        IConfiguration settings, HttpContext context, CancellationToken token)
+    {
+        DisableCaching(context);
+        if (!Enabled(settings) || !Guid.TryParseExact(revisionId, "D", out Guid guid) ||
+            guid == Guid.Empty)
+            return Results.NotFound();
+        return Results.Ok(new NextVideoWithFacesResponse(
+            (await videos.NextWithFacesToReviewAsync(AssetRevisionId.From(guid), token))?.ToString()));
     }
 
     private static string ProxyRoot(IConfiguration settings) =>
