@@ -1,59 +1,55 @@
 namespace PhotoIdentity.Web;
 
 /// <summary>
-/// Polls archive progress until the work ends. A failed or timed-out poll is retried on the next tick;
-/// polling gives up only after <see cref="MaxConsecutiveFailures"/> failures in a row.
+/// Polls progress one request at a time until cancelled: every <see cref="Interval"/> while work is running,
+/// every <see cref="IdleInterval"/> otherwise. A failed or timed-out poll is retried on the next tick; after
+/// <see cref="MaxQuickRetries"/> failures in a row the retries slow down to the idle interval but never stop.
 /// </summary>
 public static class ArchiveProgressPoller
 {
-    public const int MaxConsecutiveFailures = 5;
+    public const int MaxQuickRetries = 5;
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan IdleInterval = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
-    /// <param name="fetch">Reads the current status; receives a token that is cancelled after the request timeout.</param>
-    /// <param name="onStatus">Handles a successful poll; returns false when polling should stop.</param>
-    /// <param name="onFailure">Called with the count of consecutive failures while polling will still retry.</param>
-    /// <returns>null when polling ended normally, or the last failure when it gave up.</returns>
-    public static async Task<Exception?> RunAsync<T>(
-        Func<CancellationToken, Task<T>> fetch,
-        Func<T, Task<bool>> onStatus,
-        Func<int, Task> onFailure,
-        TimeSpan interval,
+    /// <param name="isWorking">Checked every tick, so work started from the page speeds polling up at once.</param>
+    /// <param name="poll">Reads and applies the status; receives a token that is cancelled after the request timeout.</param>
+    /// <param name="onFailure">Called after each failed poll.</param>
+    /// <param name="delay">Waits one tick; tests replace <see cref="Task.Delay(TimeSpan, CancellationToken)"/>.</param>
+    public static async Task RunAsync(
+        Func<bool> isWorking,
+        Func<CancellationToken, Task> poll,
+        Func<Task> onFailure,
         TimeSpan requestTimeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
+        delay ??= Task.Delay;
         int consecutiveFailures = 0;
+        TimeSpan waited = TimeSpan.Zero;
         while (true)
         {
-            await Task.Delay(interval, cancellationToken);
-
-            T status;
-            using (CancellationTokenSource request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            await delay(Interval, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            waited += Interval;
+            bool quick = consecutiveFailures == 0 ? isWorking() : consecutiveFailures <= MaxQuickRetries;
+            if (!quick && waited < IdleInterval)
             {
-                request.CancelAfter(requestTimeout);
-                try
-                {
-                    status = await fetch(request.Token);
-                }
-                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-                {
-                    consecutiveFailures++;
-                    if (consecutiveFailures >= MaxConsecutiveFailures)
-                    {
-                        return request.IsCancellationRequested
-                            ? new TimeoutException($"The status request did not answer within {requestTimeout.TotalSeconds:0} s.", exception)
-                            : exception;
-                    }
-
-                    await onFailure(consecutiveFailures);
-                    continue;
-                }
+                continue;
             }
 
-            consecutiveFailures = 0;
-            if (!await onStatus(status))
+            waited = TimeSpan.Zero;
+            using CancellationTokenSource request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            request.CancelAfter(requestTimeout);
+            try
             {
-                return null;
+                await poll(request.Token);
+                consecutiveFailures = 0;
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                consecutiveFailures++;
+                await onFailure();
             }
         }
     }

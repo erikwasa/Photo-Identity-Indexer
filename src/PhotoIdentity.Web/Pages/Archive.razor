@@ -25,7 +25,7 @@
 }
 @if (PollingReconnecting)
 {
-    <div class="notice" role="status">Reconnecting to update progress… The archive work continues on the server.</div>
+    <div class="notice" role="status">Reconnecting to update progress… Work continues on the server.</div>
 }
 
 @if (Loading || Status is null)
@@ -463,7 +463,9 @@ else
     private bool ItemLoading { get; set; }
     private bool Busy { get; set; }
     private bool Initialized { get; set; }
-    private CancellationTokenSource? AdvancementPolling { get; set; }
+    private CancellationTokenSource Polling { get; } = new();
+    private int LatestVideosRequest { get; set; }
+    private int LatestItemsRequest { get; set; }
     private bool PollingReconnecting { get; set; }
 
     protected override async Task OnParametersSetAsync()
@@ -473,7 +475,7 @@ else
         {
             Initialized = true;
             await RefreshAsync();
-            StartAdvancementPollingIfNeeded();
+            _ = PollProgressAsync();
             return;
         }
 
@@ -501,19 +503,30 @@ else
             await LoadItemsAsync();
             await LoadVideosAsync();
         }
-        StartAdvancementPollingIfNeeded();
     }
 
     private async Task LoadVideosAsync()
     {
         try
         {
-            Videos = await Http.GetFromJsonAsync<VideoProgressResponse>("api/video-processing/status");
-            VideosError = null;
+            await FetchVideosAsync(CancellationToken.None);
         }
         catch (Exception)
         {
             VideosError = "Video progress could not be loaded.";
+        }
+    }
+
+    private async Task FetchVideosAsync(CancellationToken cancellationToken)
+    {
+        int request = ++LatestVideosRequest;
+        VideoProgressResponse? videos =
+            await Http.GetFromJsonAsync<VideoProgressResponse>("api/video-processing/status", cancellationToken);
+        // A poll that was already under way must not overwrite the result of a later retry or refresh.
+        if (request == LatestVideosRequest)
+        {
+            Videos = videos;
+            VideosError = null;
         }
     }
 
@@ -588,7 +601,8 @@ else
         }
     }
 
-    private async Task LoadItemsAsync()
+    /// <param name="quiet">Keeps the current table on screen, so a background refresh does not move the page.</param>
+    private async Task LoadItemsAsync(bool quiet = false)
     {
         if (Status?.Configured != true)
         {
@@ -596,11 +610,22 @@ else
             return;
         }
 
-        ItemLoading = true;
+        int request = ++LatestItemsRequest;
+        ItemLoading |= !quiet;
         try
         {
             string query = $"availability={Uri.EscapeDataString(ItemAvailability)}&verification={Uri.EscapeDataString(ItemVerification)}&analysis={Uri.EscapeDataString(ItemAnalysis)}&type={Uri.EscapeDataString(ItemType)}&folder={Uri.EscapeDataString(ItemFolder)}&offset={ItemOffset}&limit={ItemPageSize}";
-            ItemPage = await Http.GetFromJsonAsync<ArchiveItemPageResponse>($"api/archive/items/filter?{query}");
+            ArchiveItemPageResponse? page =
+                await Http.GetFromJsonAsync<ArchiveItemPageResponse>($"api/archive/items/filter?{query}");
+            // The filters stay usable during a quiet refresh, so rows for an earlier choice may arrive last.
+            if (request == LatestItemsRequest)
+            {
+                ItemPage = page;
+            }
+        }
+        catch (Exception) when (request != LatestItemsRequest)
+        {
+            // A newer request reports its own result.
         }
         catch (Exception exception)
         {
@@ -608,7 +633,10 @@ else
         }
         finally
         {
-            ItemLoading = false;
+            if (request == LatestItemsRequest)
+            {
+                ItemLoading = false;
+            }
         }
     }
 
@@ -622,7 +650,6 @@ else
             using HttpResponseMessage response = await Http.PostAsync("api/archive/sync/start", content: null);
             Status = await ReadResponseAsync<ArchiveStatusResponse>(response);
             Message = "Archive synchronization started in the background. You can leave this page; synchronization will continue on the server.";
-            StartAdvancementPollingIfNeeded();
         }
         catch (Exception exception)
         {
@@ -645,7 +672,6 @@ else
             Status = await ReadResponseAsync<ArchiveStatusResponse>(response);
             Message = "Archive advancement started. Synchronization, OneDrive waits, analysis, proxy generation and managed release will continue without additional clicks.";
             await LoadItemsAsync();
-            StartAdvancementPollingIfNeeded();
         }
         catch (Exception exception)
         {
@@ -666,7 +692,6 @@ else
             using HttpResponseMessage response = await Http.PostAsync("api/archive/advance/pause", content: null);
             Status = await ReadResponseAsync<ArchiveStatusResponse>(response);
             Message = "Archive advancement paused. Durable completed work is retained.";
-            StopAdvancementPolling();
             await LoadItemsAsync();
         }
         catch (Exception exception)
@@ -679,78 +704,71 @@ else
         }
     }
 
-    private void StartAdvancementPollingIfNeeded()
-    {
-        if (!HasActiveArchiveWork(Status?.Advancement) || AdvancementPolling is not null)
-        {
-            return;
-        }
-
-        AdvancementPolling = new CancellationTokenSource();
-        _ = PollAdvancementAsync(AdvancementPolling.Token);
-    }
-
-    private async Task PollAdvancementAsync(CancellationToken cancellationToken)
+    /// <summary>One loop for as long as the page is open (#1070).</summary>
+    private async Task PollProgressAsync()
     {
         try
         {
-            Exception? failure = await ArchiveProgressPoller.RunAsync(
-                token => Http.GetFromJsonAsync<ArchiveStatusResponse>("api/archive/status", token),
-                OnPolledStatusAsync,
-                async _ =>
+            await ArchiveProgressPoller.RunAsync(
+                () => HasActiveArchiveWork(Status?.Advancement) || HasActiveVideoWork(Videos),
+                PollOnceAsync,
+                async () =>
                 {
                     PollingReconnecting = true;
                     await InvokeAsync(StateHasChanged);
                 },
-                ArchiveProgressPoller.Interval,
                 ArchiveProgressPoller.RequestTimeout,
-                cancellationToken);
-            if (failure is not null)
-            {
-                PollingReconnecting = false;
-                Error = $"Archive progress polling stopped after {ArchiveProgressPoller.MaxConsecutiveFailures} failed attempts in a row: {failure.Message}";
-                await InvokeAsync(StateHasChanged);
-            }
+                Polling.Token);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (Polling.IsCancellationRequested)
         {
-        }
-        finally
-        {
-            PollingReconnecting = false;
-            AdvancementPolling?.Dispose();
-            AdvancementPolling = null;
         }
     }
 
-    private async Task<bool> OnPolledStatusAsync(ArchiveStatusResponse? status)
+    /// <summary>Reads the archive status only while archive work runs (or the page never got one);
+    /// otherwise only the video status.</summary>
+    private async Task PollOnceAsync(CancellationToken cancellationToken)
     {
-        Status = status;
-        PollingReconnecting = false;
+        bool pollArchive = Status is null || HasActiveArchiveWork(Status.Advancement);
+        if (pollArchive)
+        {
+            await PollArchiveStatusAsync(cancellationToken);
+        }
         if (Status?.Configured == true)
         {
-            await LoadVideosAsync();
+            try
+            {
+                await FetchVideosAsync(cancellationToken);
+            }
+            catch (Exception) when (pollArchive && !cancellationToken.IsCancellationRequested)
+            {
+                // Archive progress did update; the next poll reads the video status again.
+            }
+        }
+        PollingReconnecting = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task PollArchiveStatusAsync(CancellationToken cancellationToken)
+    {
+        bool firstStatus = Status is null;
+        Status = await Http.GetFromJsonAsync<ArchiveStatusResponse>("api/archive/status", cancellationToken);
+        if (firstStatus)
+        {
+            Error = null;
         }
         await InvokeAsync(StateHasChanged);
-
         if (HasActiveArchiveWork(Status?.Advancement))
         {
-            return true;
+            return;
         }
 
-        if (Status?.Configured == true)
-        {
-            await LoadItemsAsync();
-        }
-        if (string.Equals(Status?.Advancement?.State, "sync-complete", StringComparison.Ordinal))
+        if (string.Equals(Status?.Advancement?.State, "sync-complete", StringComparison.Ordinal) && !firstStatus)
         {
             Message = "Archive synchronization completed.";
         }
-        await InvokeAsync(StateHasChanged);
-        return false;
+        await LoadItemsAsync(quiet: true);
     }
-
-    private void StopAdvancementPolling() => AdvancementPolling?.Cancel();
 
     private async Task ApplyItemFiltersAsync()
     {
@@ -826,6 +844,10 @@ else
 
     private static bool HasActiveArchiveWork(ArchiveAdvancementStatusResponse? advancement) =>
         advancement?.IsRunning == true || IsStandaloneSyncActive(advancement);
+
+    private static bool HasActiveVideoWork(VideoProgressResponse? videos) =>
+        videos is not null &&
+        (videos.Processing || videos.Running > videos.ExpiredLeases || videos.Enrichment.State == "working");
 
     private static string NormalizeFilter(string? candidate, HashSet<string> allowed, string fallback)
     {
@@ -929,7 +951,7 @@ else
 
     public ValueTask DisposeAsync()
     {
-        StopAdvancementPolling();
+        Polling.Cancel();
         return ValueTask.CompletedTask;
     }
 }
