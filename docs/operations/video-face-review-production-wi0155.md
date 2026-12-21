@@ -533,8 +533,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Face review UI contract test failed.' }
 Optional interactive acceptance requires a **previously authorized** current
 leased FaceEvidence batch, its exact revision with a playable proxy, and
 both settings enabled on a private local host. In Video Details, follow
-"Review sampled faces"; select an observation, inspect/seek the proxy,
-acknowledge context, choose one suggested/canonical person or an uncertain
+"Review sampled faces"; press "Show face" on a card, tick
+"I can see this face clearly", choose one suggested/canonical person or an uncertain
 decision, confirm it hides, reopen it, and clear it. Verify a stale/excluded
 revision no longer loads decisions. Check that the video person's manual tags
 and photo identities are unchanged. Do not run new real-media inference
@@ -653,7 +653,7 @@ PRs in one session:
    ```
    Restart the normal local launcher under these settings. Do not set the
    environment variables in a production service or shared network host.
-3. Open Video Details → Review sampled faces → Inspect one observation.
+3. Open Video Details → Review sampled faces → "Show face" on one card.
    A current source-backed native crop should load at native pixel size,
    alongside the optional proxy. Confirm a person only when recognizable;
    otherwise choose unknown/not-face/cannot-tell. Check ranked suggestions,

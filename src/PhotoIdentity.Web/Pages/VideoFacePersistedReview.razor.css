@@ -12,8 +12,6 @@
 .vfpr-face { margin: 0; min-width: 0; }
 .vfpr-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem; }
 .vfpr-heading h2 { font-size: 1.05rem; margin: 0.25rem 0; }
-.vfpr-heading span, .vfpr-geometry { color: var(--muted, #556); font-size: 0.88rem; }
-.vfpr-geometry { overflow-wrap: anywhere; }
 .vfpr-decision { font-weight: 700; }
 .vfpr-face h3 { font-size: 0.94rem; margin: 1rem 0 0.5rem; }
 .vfpr-options, .vfpr-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.65rem 0 0; }

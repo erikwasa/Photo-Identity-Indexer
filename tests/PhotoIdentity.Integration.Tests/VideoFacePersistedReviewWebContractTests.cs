@@ -92,6 +92,25 @@ public sealed class VideoFacePersistedReviewWebContractTests
         Assert.DoesNotContain("fetch(", seek, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void Page_uses_plain_wording_and_shows_only_the_moment_on_each_card()
+    {
+        string page = File.ReadAllText(Path.Combine(Root(), "src", "PhotoIdentity.Web",
+            "Pages", "VideoFacePersistedReview.razor"));
+
+        // #1056: plain words, no WI-0155 jargon, no detector geometry.
+        Assert.Contains("<h1>Faces in this video</h1>", page);
+        Assert.Contains("Faces found in sampled moments of the video. Confirm who each one is.", page);
+        Assert.Contains("\"Show face\"", page);
+        Assert.Contains("I can see this face clearly", page);
+        Assert.Contains("Face close-up isn't available; use the video below.", page);
+        Assert.Contains("Face at @VideoFaceReviewPresentation.Moment(face.TimestampMs)", page);
+        foreach (string old in new[] { "revision-bound", "opt-in", "whole-video coverage",
+                     "bounded sampled frames", "Native crop unavailable", "I inspected",
+                     "Detector box", "native frame", "FrameOrdinal", "FaceOrdinal" })
+            Assert.DoesNotContain(old, page);
+    }
+
     private static string Root()
     {
         foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
