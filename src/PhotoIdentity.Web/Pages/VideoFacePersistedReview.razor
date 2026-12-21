@@ -3,38 +3,38 @@
 @inject HttpClient Http
 @inject IJSRuntime JS
 
-<PageTitle>Review video faces · Photo Identity</PageTitle>
+<PageTitle>Faces in this video · Photo Identity</PageTitle>
 
 <section class="hero">
     <div>
-        <p class="eyebrow">Video library · opt-in human review</p>
-        <h1>Review sampled video faces</h1>
-        <p>Current, revision-bound detector observations and ranked suggestions. A review does not tag the video: only a separate, explicitly approved promotion can add a person.</p>
+        <p class="eyebrow">Video library</p>
+        <h1>Faces in this video</h1>
+        <p>Faces found in sampled moments of the video. Confirm who each one is.</p>
     </div>
     <a class="button secondary" href="@($"/videos/{RevisionId}")">Back to video details</a>
 </section>
 
 @if (Loading)
 {
-    <section class="empty-state compact"><p>Loading current face evidence…</p></section>
+    <section class="empty-state compact"><p>Loading faces…</p></section>
 }
 else if (Batch is null)
 {
     <section class="empty-state compact" role="status">
-        <p>@(Error ?? "No current published face evidence is available for this video, or video face review is disabled.")</p>
+        <p>@(Error ?? "There are no faces to review for this video yet.")</p>
         <button class="button secondary" @onclick="RefreshAsync">Refresh</button>
     </section>
 }
 else
 {
-    <section class="vfpr-summary" aria-label="Sampled face review summary">
-        <p><strong>@Batch.Observations.Count</strong> sampled face observations ·
+    <section class="vfpr-summary" aria-label="Summary">
+        <p><strong>@Batch.Observations.Count</strong> faces ·
            <strong>@Batch.Observations.Count(VideoFaceReviewPresentation.IsReviewed)</strong> reviewed ·
-           <strong>@VideoFaceReviewPresentation.DistinctConfirmedPeople(Batch.Observations)</strong> distinct confirmed people</p>
-        <p>This is not whole-video coverage. A confirmed face can support a separate, explicit human-approved video-person presence decision when that feature is enabled. Face review alone never tags a video.</p>
+           <strong>@VideoFaceReviewPresentation.DistinctConfirmedPeople(Batch.Observations)</strong> people confirmed</p>
+        <p>Only some moments of the video are checked, so people can be in the video without being listed here. Confirming a face tags that person on the video.</p>
         @if (Batch.Observations.Count == 0)
         {
-            <p role="status">The bounded sampled frames contained no detected faces. This does not establish that the whole video contains no people.</p>
+            <p role="status">No faces were found in the sampled moments. People may still appear elsewhere in the video.</p>
         }
         else
         {
@@ -51,25 +51,23 @@ else
         // Reinspecting the same observation is a *new* session.
         PersistedVideoFaceObservation inspectedFace = SelectedFace;
         long inspectionToken = VisualGate.Generation;
-        <section class="vfpr-preview" @key="inspectionToken" aria-label="Manually opened video frame context">
-            <h2>Visual context · @VideoFaceReviewPresentation.Moment(SelectedFace.TimestampMs)</h2>
-            <p>An explicitly enabled, source-verified native crop is shown below when available.
-               Its native decoded pixel dimensions are preserved without upscaling, although JPEG encoding can lose fine detail. The playable proxy
-               provides optional wider context, but a proxy seek may not precisely match the native sampled frame.
-               Do not confirm a person unless the visible face is clear.</p>
+        <section class="vfpr-preview" @key="inspectionToken" aria-label="Selected face">
+            <h2>Face at @VideoFaceReviewPresentation.Moment(SelectedFace.TimestampMs)</h2>
+            <p>Look at the face close-up, or play the video below to see more around it.
+               Only confirm a person if you can see the face clearly.</p>
             <div class="vfpr-native-crop">
                 <img @key="inspectionToken"
                      src="@NativeCropUrl(inspectedFace)"
                      @onload="() => OnNativeCropLoaded(inspectionToken, inspectedFace.Id)"
                      @onerror="() => OnNativeCropUnavailable(inspectionToken, inspectedFace.Id)"
-                     alt="Native-pixel crop of the selected sampled face, if locally authorized" />
+                     alt="Close-up of the selected face" />
                 @if (NativeCropReady)
                 {
-                    <p role="status">Source-verified native-size JPEG crop loaded without upscaling. JPEG compression can lose fine detail.</p>
+                    <p role="status">Face close-up, at the size it was in the video.</p>
                 }
                 else if (NativeCropUnavailable)
                 {
-                    <p role="status">Native crop unavailable or disabled. Use the proxy only when its visual context is sufficient.</p>
+                    <p role="status">Face close-up isn't available; use the video below.</p>
                 }
             </div>
             @if (PreviewOpen)
@@ -79,23 +77,23 @@ else
                        @onloadeddata="() => OnLoadedData(inspectionToken, inspectedFace.Id, inspectedFace.TimestampMs)"
                        @onseeked="() => OnSeeked(inspectionToken, inspectedFace.Id)"
                        @onerror="() => OnPlaybackError(inspectionToken, inspectedFace.Id)"
-                       aria-label="Selected video frame context">
-                    Your browser cannot play this video proxy.
+                       aria-label="The video at this face's moment">
+                    Your browser can't play this video.
                 </video>
             }
             @if (PlaybackUnavailable && !NativeCropReady)
             {
-                <p role="alert">Neither native crop nor playable proxy can currently establish visual context. Decisions remain disabled.</p>
+                <p role="alert">Neither the face close-up nor the video can be shown, so this face can't be decided.</p>
             }
             else if (!FrameReady && !NativeCropReady)
             {
-                <p role="status">Loading the sampled face crop or seeking the proxy. Decisions remain disabled until visual context loads.</p>
+                <p role="status">Loading the face close-up and the video… You can decide once one of them shows.</p>
             }
             else
             {
                 <label class="vfpr-toggle">
                     <input type="checkbox" @bind="VisualConfirmed" />
-                    I inspected the displayed face crop or video moment and can judge this face.
+                    I can see this face clearly
                 </label>
             }
         </section>
@@ -104,24 +102,18 @@ else
     @if (Batch.Observations.Count > 0 && VisibleFaces.Count == 0)
     {
         <section class="empty-state compact">
-            <p>All sampled faces have review decisions. Turn on “Show already reviewed faces” to reopen or correct one.</p>
+            <p>All faces are reviewed. Turn on “Show already reviewed faces” to change one.</p>
         </section>
     }
 
-    <section class="vfpr-grid" aria-label="Face observations">
+    <section class="vfpr-grid" aria-label="Faces">
         @foreach (PersistedVideoFaceObservation face in VisibleFaces)
         {
             bool selected = SelectedFace?.Id == face.Id;
             <article class="vfpr-face" @key="face.Id">
                 <div class="vfpr-heading">
-                    <h2>Frame @(face.FrameOrdinal + 1) · Face @(face.FaceOrdinal + 1)</h2>
-                    <span>@VideoFaceReviewPresentation.Moment(face.TimestampMs)</span>
+                    <h2>Face at @VideoFaceReviewPresentation.Moment(face.TimestampMs)</h2>
                 </div>
-                <p class="vfpr-geometry">Detector box: @((face.X * 100).ToString("F1"))% left,
-                    @((face.Y * 100).ToString("F1"))% top,
-                    @((face.Width * 100).ToString("F1"))% ×
-                    @((face.Height * 100).ToString("F1"))% ·
-                    @face.FrameWidth × @face.FrameHeight native frame</p>
 
                 @if (VideoFaceReviewPresentation.IsReviewed(face))
                 {
@@ -132,34 +124,34 @@ else
                     <p class="vfpr-decision">Not reviewed</p>
                 }
                 <button class="button secondary" disabled="@Busy" @onclick="() => Inspect(face)">
-                    @(selected ? "Reinspect sampled moment" : "Inspect sampled moment")
+                    @(selected ? "Show face again" : "Show face")
                 </button>
 
                 @if (face.Suggestions.Count > 0)
                 {
-                    <h3>Possible people · suggestions only</h3>
+                    <h3>Could this be…</h3>
                     <div class="vfpr-options">
                         @foreach (PersistedVideoFaceSuggestion suggestion in face.Suggestions)
                         {
                             <button @key="suggestion.PersonId" class="button secondary"
                                     disabled="@(!CanDecide(face) || !suggestion.Selectable)"
-                                    title="Human confirmation; never automatic"
+                                    title="Tags this person on the video"
                                     @onclick='() => DecideAsync(face, "known", suggestion.PersonId)'>
                                 Confirm @suggestion.DisplayName
-                                <small>Rank @suggestion.Rank · @suggestion.Similarity.ToString("F3")</small>
+                                <small>Suggestion @suggestion.Rank · match @suggestion.Similarity.ToString("F3")</small>
                             </button>
                         }
                     </div>
                 }
                 else
                 {
-                    <p>No suggested known person. You can still search the catalogue.</p>
+                    <p>No suggestions. Show the face to search for a person.</p>
                 }
 
                 @if (selected)
                 {
                     <label class="vfpr-person-search">
-                        Search any current canonical person
+                        Search for a person
                         <input type="search" @bind="PersonSearch" @bind:event="oninput"
                                maxlength="100" placeholder="Person name"
                                disabled="@(!CanDecide(face) || PeopleError is not null)" />
@@ -184,11 +176,11 @@ else
 
                 @if (selected && face.Decision == "known" && face.Presence is not null)
                 {
-                    <section class="vfpr-presence" aria-label="Video-person presence">
-                        <p>Video-person presence was linked from this face.
+                    <section class="vfpr-presence" aria-label="Video tag from this face">
+                        <p>This face tagged the person on the video.
                            @(face.Presence.VideoTagStillCurrent
-                             ? "The original tag is still current."
-                             : "The video tag has since changed independently; changing this face will not overwrite that edit.")</p>
+                             ? "The tag is still on the video."
+                             : "The video's people were edited by hand since; changing this face won't undo that edit.")</p>
                     </section>
                 }
 
@@ -208,7 +200,7 @@ else
             </article>
         }
     </section>
-    <button class="button secondary" @onclick="RefreshAsync" disabled="@Busy">Refresh current evidence</button>
+    <button class="button secondary" @onclick="RefreshAsync" disabled="@Busy">Refresh</button>
 }
 @if (Notice is not null)
 {
@@ -287,7 +279,7 @@ else
             Batch = Session.Batch;
             // The people list is loaded once per page visit, not per decision.
             if (!Session.PeopleLoaded && !await Session.LoadPeopleAsync())
-                PeopleError = "The current people list is unavailable; known-person search is disabled.";
+                PeopleError = "The people list couldn't be loaded, so searching for a person is off.";
             else
                 PeopleError = null;
             People = Session.People;
@@ -296,7 +288,7 @@ else
                                      System.Text.Json.JsonException)
         {
             Batch = null;
-            Error = "Current video face evidence could not be loaded. No original or model was opened.";
+            Error = "The faces for this video couldn't be loaded.";
         }
         finally { Loading = false; }
     }
@@ -385,8 +377,8 @@ else
             {
                 ResetPreview();
                 Error = result.RefusedStatus is int status
-                    ? $"Review was not saved (HTTP {status}). Refresh the current revision."
-                    : "The review was saved but the current evidence changed. Refresh before reviewing another face.";
+                    ? $"Not saved (HTTP {status}). Press Refresh and try again."
+                    : "Saved, but the faces for this video have changed. Press Refresh before the next face.";
                 return;
             }
             ShowReviewed = false; // Completed crops disappear by default.
@@ -408,7 +400,7 @@ else
         {
             Batch = null;
             ResetPreview();
-            Error = "The review could not be saved or reloaded. Refresh before reviewing another face.";
+            Error = "Couldn't save or reload. Press Refresh and try again.";
         }
         finally { Busy = false; }
     }
