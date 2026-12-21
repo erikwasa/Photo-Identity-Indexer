@@ -76,21 +76,14 @@ public sealed class VideoFaceReviewSession(HttpClient http, string revisionId)
             Observations = current.Observations
                 .Select(face => face.Id == faceId ? updated : face).ToArray()
         };
-        return new(true, null, outcome, NextUnreviewed(Batch.Observations, faceId));
+        return new(true, null, outcome);
     }
 
-    /// <summary>The first unreviewed face after <paramref name="afterId"/>, wrapping round.</summary>
-    public static PersistedVideoFaceObservation? NextUnreviewed(
-        IReadOnlyList<PersistedVideoFaceObservation> observations, string afterId)
-    {
-        int start = observations.ToList().FindIndex(face => face.Id == afterId);
-        for (int step = 1; step <= observations.Count; step++)
-        {
-            PersistedVideoFaceObservation face = observations[(start + step + observations.Count) % observations.Count];
-            if (face.Id != afterId && !VideoFaceReviewPresentation.IsReviewed(face)) return face;
-        }
-        return null;
-    }
+    /// <summary>The next video with faces to review, or null when no other video has any.</summary>
+    public async Task<string?> FindNextVideoAsync() =>
+        (await http.GetFromJsonAsync<NextVideoWithFacesResponse>(
+            $"/api/videos/{Uri.EscapeDataString(RevisionId)}/next-with-faces")
+            ?? throw new InvalidDataException("The next-video answer was empty.")).RevisionId;
 
     private async Task<PersistedVideoFaceBatch?> FetchBatchAsync()
     {
@@ -106,10 +99,9 @@ public sealed class VideoFaceReviewSession(HttpClient http, string revisionId)
     }
 }
 
-/// <summary>Saved with the next face to open, or refused (HTTP status when the save itself failed).</summary>
+/// <summary>Saved, or refused (HTTP status when the save itself failed).</summary>
 public sealed record VideoFaceDecisionResult(
-    bool Saved, int? RefusedStatus, PersistedVideoFaceDecisionOutcome? Outcome,
-    PersistedVideoFaceObservation? NextFace)
+    bool Saved, int? RefusedStatus, PersistedVideoFaceDecisionOutcome? Outcome)
 {
-    public static VideoFaceDecisionResult Refused(int? status) => new(false, status, null, null);
+    public static VideoFaceDecisionResult Refused(int? status) => new(false, status, null);
 }

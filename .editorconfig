@@ -107,7 +107,7 @@ dotnet_diagnostic.CA1873.severity = none
 # there is no wait handle to release. Most are DI singletons; making them
 # IDisposable would let the container dispose a gate at shutdown while
 # in-flight work still calls Release().
-[src/PhotoIdentity.Api/{ArchiveHydrationCapacityService,CreativeCollectionMaterializationService,CreativeSimilarityReviewStore,DetectorEvaluationComparisonStore,DetectorEvaluationGroundTruthStore,DetectorEvaluationSessionStore,LauncherSettingsStore,PhotoPlaceEnrichmentService,PhotoSemanticSearchService,QualitySuggestionWorkspace,SlideshowOriginalPreparationService,VideoFaceNativeCropService,VideoProcessingPreferences}.cs]
+[src/PhotoIdentity.Api/{ArchiveHydrationCapacityService,CreativeCollectionMaterializationService,CreativeSimilarityReviewStore,DetectorEvaluationComparisonStore,DetectorEvaluationGroundTruthStore,DetectorEvaluationSessionStore,LauncherSettingsStore,PhotoPlaceEnrichmentService,PhotoSemanticSearchService,QualitySuggestionWorkspace,SlideshowOriginalPreparationService,VideoFaceCloseupService,VideoProcessingPreferences}.cs]
 dotnet_diagnostic.CA1001.severity = none
 
 # ToResolution throws ArgumentOutOfRangeException naming `Kind` for a

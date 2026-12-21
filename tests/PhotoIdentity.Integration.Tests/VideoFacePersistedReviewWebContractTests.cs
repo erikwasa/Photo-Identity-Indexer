@@ -75,8 +75,6 @@ public sealed class VideoFacePersistedReviewWebContractTests
         Assert.DoesNotContain("/api/review/people/maintenance", page);
         Assert.Contains("VideoFaceReviewSession.PeopleAddress", details);
         Assert.DoesNotContain("/api/review/people/maintenance", details);
-        Assert.Contains("VisualConfirmed", page);
-        Assert.Contains("FrameReady", page);
         Assert.Contains("ShowReviewed = false", page);
         Assert.Contains("DistinctConfirmedPeople", page);
         Assert.Contains("/play", page);
@@ -101,14 +99,53 @@ public sealed class VideoFacePersistedReviewWebContractTests
         // #1056: plain words, no WI-0155 jargon, no detector geometry.
         Assert.Contains("<h1>Faces in this video</h1>", page);
         Assert.Contains("Faces found in sampled moments of the video. Confirm who each one is.", page);
-        Assert.Contains("\"Show face\"", page);
-        Assert.Contains("I can see this face clearly", page);
-        Assert.Contains("Face close-up isn't available; use the video below.", page);
-        Assert.Contains("Face at @VideoFaceReviewPresentation.Moment(face.TimestampMs)", page);
+        Assert.Contains("Face at @moment", page);
         foreach (string old in new[] { "revision-bound", "opt-in", "whole-video coverage",
                      "bounded sampled frames", "Native crop unavailable", "I inspected",
                      "Detector box", "native frame", "FrameOrdinal", "FaceOrdinal" })
             Assert.DoesNotContain(old, page);
+    }
+
+    [Fact]
+    public void Every_card_shows_its_closeup_and_can_be_decided_at_once()
+    {
+        string page = File.ReadAllText(Path.Combine(Root(), "src", "PhotoIdentity.Web",
+            "Pages", "VideoFacePersistedReview.razor"));
+
+        // #1068: no checkbox, no "Show face", nothing to open before deciding.
+        Assert.DoesNotContain("I can see this face clearly", page);
+        Assert.DoesNotContain("Show face", page);
+        Assert.DoesNotContain("CanDecide", page);
+        Assert.Contains("loading=\"lazy\"", page);
+        Assert.Contains("/closeup", page);
+        Assert.Contains("The closeup can't be shown. Play the video from this moment instead; you can still decide.", page);
+        Assert.Contains("Play video from here", page);
+        Assert.Contains("No more videos with faces to review.", page);
+        // At the top, and again when the last face is decided.
+        Assert.Equal(3, page.Split("Next video with faces</button>").Length);
+    }
+
+    [Theory]
+    [InlineData(false, false, "")]
+    [InlineData(true, false, "?playable=true")]
+    [InlineData(false, true, "?faces=true")]
+    [InlineData(true, true, "?playable=true&faces=true")]
+    public void Video_filters_travel_in_the_url(bool playable, bool faces, string expected) =>
+        Assert.Equal(expected, VideoListFilter.Query(playable, faces));
+
+    [Theory]
+    [InlineData("Videos.razor", "/faces{FilterQuery}", "/videos/{video.RevisionId}{FilterQuery}")]
+    [InlineData("VideoDetails.razor", "/faces{FilterQuery}", "\"/videos\" + FilterQuery")]
+    [InlineData("VideoFacePersistedReview.razor", "/videos/{next}/faces{FilterQuery}", "\"/videos\" + FilterQuery")]
+    public void Video_pages_read_the_filters_from_the_url_and_pass_them_on(
+        string file, string link, string other)
+    {
+        string page = File.ReadAllText(Path.Combine(Root(), "src", "PhotoIdentity.Web", "Pages", file));
+        Assert.Contains("SupplyParameterFromQuery(Name = VideoListFilter.Playable)", page);
+        Assert.Contains("SupplyParameterFromQuery(Name = VideoListFilter.Faces)", page);
+        Assert.Contains(link, page);
+        Assert.Contains(other, page);
+        Assert.DoesNotContain("href=\"/videos\"", page);
     }
 
     private static string Root()
