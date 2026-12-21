@@ -22,6 +22,7 @@ public static class ReviewEndpoints
         group.MapGet("/faces/{id}", GetFaceAsync);
         group.MapGet("/faces/{id}/image", GetFaceImageAsync);
         group.MapGet("/people", GetPeopleAsync);
+        group.MapGet("/people/names", GetPeopleNamesAsync);
         group.MapPost("/people", CreatePersonAsync);
         group.MapPost("/faces/{id}/assign", AssignAsync);
         group.MapPost("/faces/{id}/unknown", MarkUnknownAsync);
@@ -225,6 +226,23 @@ public static class ReviewEndpoints
         };
         return Results.File(path, contentType, enableRangeProcessing: true);
     }
+
+    /// <summary>
+    /// IDs and names of current canonical people only, for person pickers that
+    /// search by name (video Faces review, Video details). No counts or portraits.
+    /// </summary>
+    private static async Task<IResult> GetPeopleNamesAsync(
+        IReviewFaceRepository repository,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<CatalogueReviewPerson> people = await repository.GetPeopleAsync(cancellationToken);
+        return Results.Ok(people
+            .Where(person => !string.IsNullOrWhiteSpace(person.DisplayName))
+            .Select(person => new PersonNameResponse(person.Id.ToString(), person.DisplayName))
+            .ToArray());
+    }
+
+    public sealed record PersonNameResponse(string Id, string DisplayName);
 
     private static async Task<IResult> GetPeopleAsync(
         IReviewFaceRepository repository,
