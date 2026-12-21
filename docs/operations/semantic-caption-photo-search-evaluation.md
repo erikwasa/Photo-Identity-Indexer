@@ -17,6 +17,8 @@ Semantic image embeddings are versioned, regenerable derived evidence tied to im
 
 Caption retrieval uses only displayable WI-0128 evidence: stored caption rows with content and no risk flags. Search never triggers caption generation.
 
+Caption matching (#1047) stems both the query and each caption with the caption's stored language (`english` for `en`, `swedish` for `sv`, `simple` otherwise) and drops stop words. A caption matches when it contains at least half of the query's remaining words, or the whole query as an exact phrase. Ranking is one rule: an exact phrase first, then the share of query words found, then PostgreSQL `ts_rank_cd` only to order equal shares. Queries are not translated, so a Swedish query only finds Swedish captions by word. The older `to_tsvector('simple', …)` GIN index is no longer used: both scoped and unscoped searches stem and rank every current displayable caption in the search set (measured at about 0.2 s for 5,000 generated captions; not yet timed on the real archive).
+
 Combined results use reciprocal-rank fusion. Semantic cosine and caption text scores remain independently visible instead of being presented as if they share one calibrated numeric scale.
 
 ## Smart Collection scoped search

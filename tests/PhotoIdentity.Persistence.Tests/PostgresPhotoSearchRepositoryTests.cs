@@ -226,6 +226,95 @@ public sealed class PostgresPhotoSearchRepositoryTests
                 .RevisionIds);
     }
 
+    [Fact]
+    public async Task Caption_search_matches_stemmed_partial_phrases_in_scope()
+    {
+        await using PostgresTestDatabaseLease testDatabase = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(testDatabase.ConnectionString);
+        PostgresInitializationResult initialization = await database.TryInitializeAsync();
+        Assert.Null(initialization.Error);
+
+        DateTimeOffset now = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        AssetRevisionId[] photos = await SeedPhotosAsync(database, 7, now);
+        AssetRevisionId exact = photos[0];
+        AssetRevisionId stemmed = photos[1];
+        AssetRevisionId partial = photos[2];
+        AssetRevisionId unrelated = photos[3];
+        AssetRevisionId oneWord = photos[4];
+        AssetRevisionId flagged = photos[5];
+        AssetRevisionId swedish = photos[6];
+
+        PostgresPhotoCaptionRepository captions = new(database);
+        await captions.SaveAsync(Caption(exact, "en", "v1", "Three children playing outdoors in the sun.", [], now));
+        await captions.SaveAsync(Caption(stemmed, "en", "v1", "Children play outdoors near a lake.", [], now));
+        await captions.SaveAsync(Caption(partial, "en", "v1", "Children play inside the house.", [], now));
+        await captions.SaveAsync(Caption(unrelated, "en", "v1", "A red car on the road.", [], now));
+        await captions.SaveAsync(Caption(oneWord, "en", "v1", "A dog plays fetch.", [], now));
+        await captions.SaveAsync(Caption(
+            flagged, "en", "v1", "Children playing outdoors.", ["unsafe-claim"], now));
+        await captions.SaveAsync(Caption(swedish, "sv", "v1", "Barnen leker i parken.", [], now));
+
+        PostgresPhotoSearchRepository search = new(database);
+
+        IReadOnlyList<PhotoSearchCaptionHit> phrase =
+            await search.SearchCaptionsAsync("children playing outdoors", 10);
+        Assert.Equal([exact, stemmed, partial], phrase.Select(hit => hit.RevisionId).ToArray());
+        Assert.True(phrase[0].Score > phrase[1].Score);
+        Assert.True(phrase[1].Score > phrase[2].Score);
+
+        IReadOnlyList<PhotoSearchCaptionHit> plays = await search.SearchCaptionsAsync("plays", 10);
+        Assert.Equal(
+            new HashSet<AssetRevisionId> { exact, stemmed, partial, oneWord },
+            plays.Select(hit => hit.RevisionId).ToHashSet());
+
+        PhotoSearchCaptionHit scoped = Assert.Single(await search.SearchCaptionsAsync(
+            "children playing outdoors",
+            10,
+            new HashSet<AssetRevisionId> { stemmed, unrelated, flagged }));
+        Assert.Equal(stemmed, scoped.RevisionId);
+
+        PhotoSearchCaptionHit swedishHit = Assert.Single(await search.SearchCaptionsAsync("barn leka", 10));
+        Assert.Equal(swedish, swedishHit.RevisionId);
+        Assert.Equal("sv", swedishHit.Language);
+    }
+
+    private static async Task<AssetRevisionId[]> SeedPhotosAsync(
+        PostgresCatalogueDatabase database,
+        int count,
+        DateTimeOffset now)
+    {
+        Guid source = Guid.NewGuid();
+        AssetRevisionId[] revisions = Enumerable.Range(0, count)
+            .Select(_ => AssetRevisionId.New())
+            .ToArray();
+
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO sources (id, kind, root_locator, created_at_utc)
+            VALUES (@source, 'local-folder', @root, @now);
+
+            INSERT INTO assets (id, source_id, source_key, created_at_utc)
+            SELECT revision.id, @source, 'photo-' || revision.ordinal || '.jpg', @now
+            FROM unnest(@revisions) WITH ORDINALITY AS revision(id, ordinal);
+
+            INSERT INTO asset_revisions (
+                id, asset_id, content_sha256, size_bytes, observed_at_utc, media_type, width, height)
+            SELECT revision.id, revision.id, lpad(to_hex(revision.ordinal), 64, '0'),
+                123, @now, 'image/jpeg', 1000, 700
+            FROM unnest(@revisions) WITH ORDINALITY AS revision(id, ordinal);
+            """;
+        command.Parameters.AddWithValue("source", NpgsqlDbType.Uuid, source);
+        command.Parameters.AddWithValue("root", NpgsqlDbType.Text, $"caption-search-{source:N}");
+        command.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, now);
+        command.Parameters.AddWithValue(
+            "revisions",
+            NpgsqlDbType.Array | NpgsqlDbType.Uuid,
+            revisions.Select(revision => revision.Value).ToArray());
+        await command.ExecuteNonQueryAsync();
+        return revisions;
+    }
+
     private static PhotoGeneratedCaption Caption(
         AssetRevisionId revisionId,
         string language,
