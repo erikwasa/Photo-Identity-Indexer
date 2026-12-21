@@ -264,9 +264,12 @@ public sealed class PostgresPhotoSearchRepository : IPhotoSearchRepository
         {
             return [];
         }
-        string scopePredicate = eligibleRevisionGuids is null
+        string scopeJoin = eligibleRevisionGuids is null
             ? string.Empty
-            : "AND caption.asset_revision_id = ANY(@eligible_revision_ids)";
+            : """
+              INNER JOIN unnest(@eligible_revision_ids) AS eligible(id)
+                  ON eligible.id = caption.asset_revision_id
+              """;
 
         await EnsureSchemaAsync(cancellationToken);
         await using NpgsqlConnection connection =
@@ -295,34 +298,66 @@ public sealed class PostgresPhotoSearchRepository : IPhotoSearchRepository
                 FROM photo_generated_captions AS caption
                 INNER JOIN current_revisions AS current
                     ON current.id = caption.asset_revision_id
-                {scopePredicate}
+                {scopeJoin}
                 ORDER BY
                     caption.asset_revision_id,
                     caption.language,
                     caption.generated_at_utc DESC
             ),
-            ranked AS (
+            stemmed AS (
                 SELECT
                     latest.asset_revision_id,
                     latest.language,
                     latest.content,
+                    to_tsvector(config.name, latest.content) AS document,
+                    tsvector_to_array(to_tsvector(config.name, @query)) AS query_terms,
+                    lower(latest.content) LIKE '%' || lower(@query) || '%' AS exact_phrase
+                FROM latest
+                CROSS JOIN LATERAL (
+                    SELECT (CASE latest.language
+                        WHEN 'en' THEN 'english'
+                        WHEN 'sv' THEN 'swedish'
+                        ELSE 'simple'
+                    END)::regconfig AS name
+                ) AS config
+                WHERE latest.content IS NOT NULL
+                  AND cardinality(latest.risk_flags) = 0
+            ),
+            measured AS (
+                SELECT
+                    stemmed.*,
+                    cardinality(ARRAY(
+                        SELECT unnest(stemmed.query_terms)
+                        INTERSECT
+                        SELECT unnest(tsvector_to_array(stemmed.document)))) AS matched_terms,
+                    cardinality(stemmed.query_terms) AS total_terms
+                FROM stemmed
+            ),
+            ranked AS (
+                -- One rule: exact phrase first, then the share of query words
+                -- found (stemmed), then ts_rank_cd only to order equal shares.
+                SELECT
+                    asset_revision_id,
+                    language,
+                    content,
                     (
-                        ts_rank_cd(
-                            to_tsvector('simple', latest.content),
-                            plainto_tsquery('simple', @query))
+                        CASE WHEN exact_phrase THEN 2.0 ELSE 0.0 END
                         + CASE
-                            WHEN lower(latest.content) LIKE '%' || lower(@query) || '%' THEN 1.0
+                            WHEN total_terms > 0 THEN matched_terms::double precision / total_terms
+                            ELSE 0.0
+                          END
+                        + CASE
+                            WHEN matched_terms > 0 THEN 0.1 * ts_rank_cd(
+                                document,
+                                (SELECT string_agg(quote_literal(term), ' | ')
+                                 FROM unnest(query_terms) AS term)::tsquery,
+                                32)
                             ELSE 0.0
                           END
                     )::double precision AS score
-                FROM latest
-                WHERE latest.content IS NOT NULL
-                  AND cardinality(latest.risk_flags) = 0
-                  AND (
-                      to_tsvector('simple', latest.content)
-                          @@ plainto_tsquery('simple', @query)
-                      OR lower(latest.content) LIKE '%' || lower(@query) || '%'
-                  )
+                FROM measured
+                WHERE exact_phrase
+                   OR (matched_terms > 0 AND matched_terms * 2 >= total_terms)
             ),
             best AS (
                 SELECT DISTINCT ON (asset_revision_id)
