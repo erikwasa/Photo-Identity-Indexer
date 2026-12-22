@@ -14,4 +14,8 @@ public static class VideoListFilter
         (false, true) => $"?{Faces}=true",
         _ => ""
     };
+
+    /// <summary>The same filters as the video list API takes them.</summary>
+    public static string ApiQuery(bool playable, bool faces) =>
+        $"playableOnly={(playable ? "true" : "false")}&facesToReview={(faces ? "true" : "false")}";
 }

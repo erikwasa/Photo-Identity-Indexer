@@ -208,7 +208,7 @@ else
         try
         {
             using HttpResponseMessage response = await Http.GetAsync(
-                $"/api/videos?offset={Items.Count}&limit={PageSize}&playableOnly={PlayableOnly.ToString().ToLowerInvariant()}&facesToReview={FacesToReviewOnly.ToString().ToLowerInvariant()}");
+                $"/api/videos?offset={Items.Count}&limit={PageSize}&{VideoListFilter.ApiQuery(PlayableOnly, FacesToReviewOnly)}");
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 Error = "Enable PhotoIdentity:VideoLibraryEnabled on the local server after completing video ingestion and poster verification.";

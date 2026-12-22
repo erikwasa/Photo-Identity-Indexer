@@ -22,7 +22,7 @@ public sealed class VideoLibraryBrowsingLayoutContractTests
 
         Assert.Contains("Playable videos only", page);
         Assert.Contains("OnParametersSetAsync() => RefreshAsync()", page);
-        Assert.Contains("playableOnly={PlayableOnly.ToString().ToLowerInvariant()}", page);
+        Assert.Contains("{VideoListFilter.ApiQuery(PlayableOnly, FacesToReviewOnly)}", page);
         Assert.Contains("No playable video proxies", page);
         Assert.Contains("No verified poster", page);
         Assert.Contains("PosterFailed(video.RevisionId)", page);
@@ -44,7 +44,7 @@ public sealed class VideoLibraryBrowsingLayoutContractTests
         string page = File.ReadAllText(Path.Combine(root, "src",
             "PhotoIdentity.Web", "Pages", "Videos.razor"));
 
-        Assert.Contains("facesToReview={FacesToReviewOnly.ToString().ToLowerInvariant()}", page);
+        Assert.Contains("{VideoListFilter.ApiQuery(PlayableOnly, FacesToReviewOnly)}", page);
         Assert.Contains("@Coverage.VideosWithFacesToReview</strong> videos with faces to review", page);
         Assert.Contains("href=\"@($\"/videos/{video.RevisionId}/faces{FilterQuery}\")\">@FormatFacesToReview(video.FacesToReview)", page);
         // No per-card request: the count arrives on the library page items.

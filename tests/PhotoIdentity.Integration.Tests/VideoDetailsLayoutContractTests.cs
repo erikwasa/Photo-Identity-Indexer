@@ -28,18 +28,24 @@ public sealed class VideoDetailsLayoutContractTests
         Assert.Contains("type=\"text\" inputmode=\"numeric\" maxlength=\"16\"", details);
         Assert.Contains("placeholder=\"YYYY-MM-DD HH:MM\"", details);
         Assert.Contains("VideoDetailsPresentation.TryParseLocalRecordingTime", details);
-        Assert.Contains("VideoDetailsPresentation.FormatFrameRate", details);
-        Assert.Contains("VideoDetailsPresentation.FormatVideoBitrate", details);
-        Assert.Contains("VideoDetailsPresentation.FormatAudioDetails", details);
+        Assert.Contains("VideoDetailsPresentation.Facts(Details)", details);
+        Assert.Contains("VideoDetailsPresentation.MissingMedia(", details);
+        Assert.Contains("VideoListFilter.ApiQuery(PlayableOnly, FacesToReviewOnly)", details);
+        Assert.Contains("NavigateTo($\"/videos/{NextId}{FilterQuery}\")", details);
+        Assert.DoesNotContain("Video library · catalogue only", details);
+        // Save results belong to the edited panel, not the header a phone has scrolled away.
+        Assert.DoesNotContain("video-details-notice", details[..details.IndexOf("</header>", StringComparison.Ordinal)]);
+        foreach (string panel in new[] { "RecordingTime", "Place", "People" })
+            Assert.Contains($"@EditResult(EditPanel.{panel})", details);
+        // The only media the page loads: the poster and the playable version.
+        Assert.Equal(2, details.Split("src=\"").Length - 1);
+        Assert.Contains("src=\"@(Url + \"/play\")\"", details);
+        Assert.Contains("src=\"@(Url + \"/poster\")\"", details);
         Assert.Contains("m.video_bitrate_bps", repository);
         Assert.Contains("m.audio_sample_rate_hz", repository);
         Assert.Contains("m.audio_channels", repository);
         Assert.DoesNotContain("type=\"datetime-local\"", details);
         Assert.Contains("TimeZoneInfo.Local", details);
-        Assert.Contains("Original recording time (local)", details);
-        Assert.Contains("FormatFrameRate", details);
-        Assert.Contains("FormatBitDepth", details);
-        Assert.Contains("FormatVideoCodec", details);
         Assert.Contains("It does not detect a face", details);
         Assert.Contains("/api/videos/{revisionId}/resolve-place", api);
         Assert.Contains("/api/videos/{revisionId}/restore-gps-place", api);
