@@ -83,7 +83,7 @@ public sealed class ArchivePageLayoutContractTests
         foreach (string expected in new[]
         {
             "Pending", "Processing", "Completed", "Failed", "Cancelled", "Recovery needed",
-            "DescribeResult(Videos.LastResult)", "DescribeEnrichment(Videos.Enrichment.State, Videos.Enrichment.Reason, Videos.Enrichment.RelativePath)",
+            "DescribeResult(Videos.LastResult, Videos.OnlineOnlyLeft)", "DescribeEnrichment(Videos.Enrichment.State, Videos.Enrichment.Reason, Videos.Enrichment.RelativePath)",
             "Failed enrichment steps", "RetryEnrichmentAsync(failure.RevisionId, failure.Step)",
             "Video processing is off — turn it on in <a href=\"settings\">Settings</a>",
             "<h3>Recent videos</h3>", "<th>Relative path</th>", "@video.RelativePath",
@@ -137,6 +137,12 @@ public sealed class ArchivePageLayoutContractTests
     public void Video_results_and_steps_are_described_in_plain_words()
     {
         Assert.Equal("No eligible video left", VideoProcessingStatusMessages.DescribeResult("no-eligible-video"));
+        Assert.Equal("12 videos are left because they are online-only. Turn on \"Include online-only videos\" in Settings to process them",
+            VideoProcessingStatusMessages.DescribeResult("online-only-left", 12));
+        Assert.StartsWith("1 video is left because it is online-only.",
+            VideoProcessingStatusMessages.DescribeResult("online-only-left", 1), StringComparison.Ordinal);
+        Assert.Equal("Playable version: skipped (over the 256 MB size limit)",
+            VideoProcessingStatusMessages.DescribeStep("playable", "skipped", "too-large"));
         Assert.Equal("Not run since the app started", VideoProcessingStatusMessages.DescribeResult("not-run"));
         Assert.Equal("Waiting for photo work to finish", VideoProcessingStatusMessages.DescribeResult("photos-first"));
         Assert.Equal("Waiting for faces: the face models are not installed",

@@ -49,8 +49,8 @@
                                @bind="IncludeOnlineOnly" disabled="@(Saving || !Enabled)" />
                         Include online-only videos
                     </label>
-                    <p>Off by default. Downloads online-only videos one at a time and makes them online-only again
-                       afterwards. Videos already stored locally are left as they were.</p>
+                    <p>Off by default. Downloads online-only videos one at a time, for the playable version and for
+                       faces, and makes them online-only again afterwards. Videos already stored locally are left as they were.</p>
                 </div>
             </div>
             <fieldset class="review-filter-panel">
@@ -71,8 +71,8 @@
                            @bind="EnrichInBackground" disabled="@Saving" />
                     Enrich videos in the background
                 </label>
-                <p class="field-help">Off by default. After a video's analysis is done, a background lane gives it a poster
-                    and captions made from its playable version and a Place from its stored GPS, one video at a time, without Advance archive.
+                <p class="field-help">Off by default. Once a video has a playable version, a background lane gives it a poster
+                    and captions made from that version and a Place from its stored GPS, one video at a time, without Advance archive.
                     It never opens or downloads the original video. The Place also needs place lookup (GeoNames) configured; captions
                     need video processing on and the photo caption and semantic search models configured.</p>
             </fieldset>

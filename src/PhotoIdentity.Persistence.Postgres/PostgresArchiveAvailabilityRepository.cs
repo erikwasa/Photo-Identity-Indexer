@@ -52,6 +52,34 @@ public sealed class PostgresArchiveAvailabilityRepository : IArchiveAvailability
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ArchiveVideoAsset>> ListVideosAsync(
+        SourceId sourceId,
+        CancellationToken cancellationToken = default)
+    {
+        await using NpgsqlConnection connection =
+            await _database.OpenConnectionAsync(cancellationToken);
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText =
+            """
+            SELECT asset.id, asset.source_key
+            FROM assets AS asset
+            WHERE asset.source_id = @source_id
+              AND asset.media_kind = 'video'
+              AND asset.deleted_at_utc IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM source_copy_exclusions AS exclusion
+                  WHERE exclusion.source_id = asset.source_id
+                    AND exclusion.source_key = asset.source_key)
+            ORDER BY asset.source_key;
+            """;
+        command.Parameters.AddWithValue("source_id", sourceId.Value);
+        List<ArchiveVideoAsset> videos = [];
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            videos.Add(new ArchiveVideoAsset(AssetId.From(reader.GetGuid(0)), reader.GetString(1)));
+        return videos;
+    }
+
     private static string ToStorageValue(AssetAvailability availability) => availability switch
     {
         AssetAvailability.Local => "local",

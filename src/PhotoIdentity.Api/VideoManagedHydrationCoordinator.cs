@@ -135,7 +135,7 @@ public sealed class VideoManagedHydrationCoordinator(
     {
         ArgumentNullException.ThrowIfNull(observation);
         ValidateProvisionalPath(observation, sourcePath);
-        if (observation.ObservedSizeBytes is < 1 or > 256L * 1024 * 1024 ||
+        if (observation.ObservedSizeBytes is < 1 or > PhotoIdentity.Video.VideoInputLimits.MaximumSourceBytes ||
             observation.MediaType is not ("video/mp4" or "video/quicktime"))
             throw new InvalidOperationException("Uninspected video exceeds admission bounds.");
 
@@ -539,6 +539,24 @@ public sealed class VideoManagedHydrationCoordinator(
             return false;
         return await TryRequestReleaseAsync(
             AssetRevisionId.From(candidate.RevisionId), path, token);
+    }
+
+    /// <summary>
+    /// A download that did not finish: ask for the release of its receipt while the file is still
+    /// an unpinned placeholder. The next recovery pass closes the receipt, or makes a download
+    /// that completed late online-only again. A queued job keeps the receipt, so it can resume.
+    /// </summary>
+    public async Task<bool> ReleaseUnfinishedAsync(
+        VideoArchiveCandidate candidate, string path,
+        CancellationToken token = default)
+    {
+        ValidateSelectedSourcePath(candidate, path);
+        OneDriveFilesOnDemandState state = oneDrive.GetState(path);
+        if (state.IsPinned) return false;
+        if (state.Availability == AssetAvailability.Local)
+            return await ReleaseIfIdleAsync(candidate, path, token);
+        return await ownership.TryRequestIdleVideoReleaseAsync(
+            AssetRevisionId.From(candidate.RevisionId), timeProvider.GetUtcNow(), token);
     }
 
     public async Task<int> ReleaseIdleBatchAsync(

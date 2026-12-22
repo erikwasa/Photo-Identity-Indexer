@@ -2,6 +2,7 @@ using Npgsql;
 using PhotoIdentity.Catalog;
 using PhotoIdentity.Core;
 using PhotoIdentity.Core.Identifiers;
+using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 
@@ -14,14 +15,15 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
     // inspection, the playable copy and faces. Posters and caption stills come from the
     // playable copy and location from stored metadata, so they are not part of it.
     // Rows have the same columns as the photo rows, so the photo counts and states apply.
-    // Step precedence follows VideoProcessingSteps: done > failed > skipped. Only content
-    // reasons (unsupported, not SDR) skip; an online-only video that is not done is pending.
-    private const string VideoAssetStateSql =
-        """
+    // Step precedence follows VideoProcessingSteps: done > failed > skipped. Only reasons that
+    // never change (unsupported, not SDR, over the size or duration limit) skip; an online-only
+    // video that is not done is pending. Availability that Sync has not recorded is unknown.
+    private static readonly string VideoAssetStateSql =
+        $"""
         SELECT
             asset.source_key,
             asset.deleted_at_utc,
-            COALESCE(availability.availability, 'local') AS availability,
+            COALESCE(availability.availability, 'unknown') AS availability,
             latest.id AS revision_id,
             COALESCE(
                 source_observation.verification_state,
@@ -39,7 +41,7 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
         LEFT JOIN archive_asset_availability AS availability
             ON availability.asset_id = asset.id
         LEFT JOIN LATERAL (
-            SELECT revision.id
+            SELECT revision.id, revision.size_bytes
             FROM asset_revisions AS revision
             WHERE revision.asset_id = asset.id AND revision.media_kind = 'video'
             ORDER BY revision.observed_at_utc DESC, revision.id DESC
@@ -51,11 +53,14 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
             ON metadata.asset_revision_id = latest.id
         LEFT JOIN LATERAL (
             SELECT
-                metadata.inspection_status IS NOT NULL AS inspected,
+                metadata.inspection_status IS NOT NULL OR
+                    latest.size_bytes > {VideoInputLimits.MaximumSourceBytes} AS inspected,
                 COALESCE(
+                    latest.size_bytes > {VideoInputLimits.MaximumSourceBytes} OR
+                    metadata.duration_seconds > {VideoInputLimits.MaximumDurationSeconds} OR
                     metadata.inspection_status = 'unsupported' OR
                     (metadata.inspection_status = 'supported' AND
-                     metadata.color_transfer IS DISTINCT FROM 'bt709'),
+                     NOT {VideoColourSignal.AdmittedSql("metadata")}),
                     FALSE) AS skipped,
                 EXISTS (
                     SELECT 1
@@ -66,12 +71,9 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
                       AND job.status = 'succeeded'
                       AND job.derivative_kind = 'PlayableProxy'
                       AND job.policy_version = 'wi0188-v1'
-                      AND job.preset_version IN (
-                        'wi0188-sdr-h264-aac-720p-pilot-v1',
-                        'wi0189-sdr-h264-aac-540p-compact-v1',
-                        'wi0210-rec709-fullrange-720p-production-v1')
+                      AND job.preset_version IN {VideoColourSignal.PlayableProxyPresetsSql}
                       AND metadata.inspection_status = 'supported'
-                      AND metadata.color_transfer = 'bt709') AS playable_done,
+                      AND {VideoColourSignal.AdmittedSql("metadata")}) AS playable_done,
                 EXISTS (
                     SELECT 1 FROM video_face_evidence_batches AS batch
                     WHERE batch.asset_revision_id = latest.id) AS faces_done,
@@ -669,6 +671,7 @@ public sealed class PostgresArchiveStatusRepository : IArchiveStatusRepository
         "downloading" => "downloading",
         "unavailable" => "unavailable",
         "error" => "error",
+        "unknown" => "unknown",
         _ => throw new ArgumentException($"Unknown archive availability filter '{value}'.", nameof(value)),
     };
 

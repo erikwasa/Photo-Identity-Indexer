@@ -33,18 +33,6 @@ public sealed class VideoFaceGeneratedClipTests(ITestOutputHelper output) : IDis
     private readonly string _scratch = CreateScratch();
 
     [Fact]
-    public void Archive_face_lane_never_selects_or_downloads_online_only_videos()
-    {
-        // Code lines only: comments may mention downloads.
-        string code = string.Join('\n', File.ReadAllLines(Path.Combine(RepositoryRoot(), "src",
-                "PhotoIdentity.Api", "VideoArchiveProcessingService.Faces.cs"))
-            .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
-        Assert.Contains("includeOnlineOnly: false", code);
-        Assert.DoesNotContain("hydrat", code, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("IncludeOnlineOnly", code);
-    }
-
-    [Fact]
     public async Task Short_and_long_clips_use_8_to_64_frames_and_leave_no_temporary_files()
     {
         if (!Available()) return;

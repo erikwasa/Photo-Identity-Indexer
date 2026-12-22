@@ -18,7 +18,7 @@ public interface IVideoFaceEmbeddingProducer
 /// One-lease FaceEvidence adapter. Keeps the video lease
 /// heartbeat and photo-priority safety probe active across BOTH native source
 /// analysis and the full all-photo-exemplar scorer-to-PostgreSQL transaction.
-/// Used by the Archive run (local videos only) and the selected one-shot CLI.
+/// Used by the Archive run and the selected one-shot CLI.
 /// No HTTP inference route.
 /// No photo identity or video-person assignments are made.
 /// </summary>

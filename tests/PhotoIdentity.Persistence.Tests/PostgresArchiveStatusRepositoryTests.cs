@@ -72,11 +72,12 @@ public sealed class PostgresArchiveStatusRepositoryTests
             item => item.RelativePath.EndsWith(".mov", StringComparison.OrdinalIgnoreCase));
 
         // #1031: photos and videos are counted separately; the other counts include both kinds.
-        // The two videos have no inspection yet, so they are local and pending.
+        // The two videos have no inspection yet, so they are pending; without a recorded
+        // availability they are unknown, not local (#1067).
         Assert.Equal("1970", status.RelativeFolder);
         Assert.Equal(4, status.CurrentImages);
         Assert.Equal(2, status.CurrentVideos);
-        Assert.Equal(5, status.LocalImages);
+        Assert.Equal(3, status.LocalImages);
         Assert.Equal(1, status.OnlineOnlyImages);
         Assert.Equal(1, status.AnalysedImages);
         Assert.Equal(3, status.PendingImages);

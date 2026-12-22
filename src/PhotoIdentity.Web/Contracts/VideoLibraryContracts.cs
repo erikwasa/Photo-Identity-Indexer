@@ -40,7 +40,8 @@ public sealed record VideoProgressResponse(
     long Queued, long Running, long Succeeded, long Failed, long Cancelled, long ExpiredLeases,
     string LastResult, string LastActivityResult,
     VideoEnrichmentProgressResponse Enrichment,
-    IReadOnlyList<VideoProgressRowResponse> Recent);
+    IReadOnlyList<VideoProgressRowResponse> Recent,
+    int OnlineOnlyLeft = 0);
 
 /// <summary>Background enrichment lane (#1033): off | idle | working | waiting, a reason code,
 /// the relative path being enriched, how many videos still have steps due or a failure, and

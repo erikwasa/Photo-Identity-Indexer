@@ -587,7 +587,7 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         return _database;
     }
 
-    /// <summary>One analysed video with stored GPS whose original is online-only and absent.
+    /// <summary>One video with stored GPS, no face batch (#1067) and an original that is online-only and absent.
     /// With a clip, it is registered as the published playable copy.</summary>
     private async Task<Guid> SeedVideoAsync(
         PostgresCatalogueDatabase database, string key, string? proxy, bool corruptDigest = false,
@@ -631,11 +631,6 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
             INSERT INTO video_published_derivatives(job_id, asset_revision_id,
                 artifact_relative_path, content_sha256, encoded_bytes, created_at_utc)
             VALUES (@job, @revision, @relative, @digest, @bytes, @now);
-            INSERT INTO video_face_evidence_batches(id, asset_revision_id, source_sha256,
-                payload_sha256, producer_version, detector_model_id, detector_model_hash,
-                sface_model_id, sface_model_hash, alignment_protocol, observation_count, created_at_utc)
-            VALUES (gen_random_uuid(), @revision, repeat('1', 64), repeat('2', 64), 'synthetic',
-                    'synthetic', repeat('3', 64), 'synthetic', repeat('4', 64), 'synthetic', 0, @now);
             """;
         seed.Parameters.AddWithValue("source", source);
         seed.Parameters.AddWithValue("root", Path.Combine(MissingSourceRoot, Path.GetFileNameWithoutExtension(key)));

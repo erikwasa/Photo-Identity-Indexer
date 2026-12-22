@@ -132,7 +132,7 @@ else
                 </div>
             }
             <dl class="profile-details">
-                <div><dt>Latest video step</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastResult)</dd></div>
+                <div><dt>Latest video step</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastResult, Videos.OnlineOnlyLeft)</dd></div>
                 <div><dt>Last video outcome</dt><dd>@VideoProcessingStatusMessages.DescribeResult(Videos.LastActivityResult)</dd></div>
                 <div><dt>Background enrichment</dt><dd>@VideoProcessingStatusMessages.DescribeEnrichment(Videos.Enrichment.State, Videos.Enrichment.Reason, Videos.Enrichment.RelativePath)</dd></div>
                 <div><dt>Videos to enrich</dt><dd>@Videos.Enrichment.Due · @Videos.Enrichment.Failed with a failed step</dd></div>
@@ -321,6 +321,7 @@ else
                     <option value="downloading">Downloading</option>
                     <option value="unavailable">Unavailable</option>
                     <option value="error">Availability error</option>
+                    <option value="unknown">Unknown</option>
                 </select>
             </div>
             <div>
@@ -414,7 +415,7 @@ else
     private const int ItemPageSize = 50;
     private static readonly HashSet<string> AvailabilityFilters = new(StringComparer.Ordinal)
     {
-        "all", "local", "online-only", "downloading", "unavailable", "error",
+        "all", "local", "online-only", "downloading", "unavailable", "error", "unknown",
     };
     private static readonly HashSet<string> VerificationFilters = new(StringComparer.Ordinal)
     {
@@ -862,6 +863,7 @@ else
         "downloading" => "Downloading",
         "unavailable" => "Unavailable",
         "error" => "Availability error",
+        "unknown" => "Unknown",
         _ => availability,
     };
 

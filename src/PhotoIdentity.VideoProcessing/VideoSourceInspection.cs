@@ -15,7 +15,8 @@ public static class VideoSourceInspection
     {
         ArgumentNullException.ThrowIfNull(media);
         bool supported = IsSupported(media);
-        decimal? duration = media.DurationSeconds is double s && double.IsFinite(s) && s >= 0 && s <= 600
+        decimal? duration = media.DurationSeconds is double s && double.IsFinite(s) && s >= 0 &&
+                             s <= VideoInputLimits.MaximumDurationSeconds
             ? decimal.Round((decimal)s, 6, MidpointRounding.AwayFromZero) : null;
         string? rate = media.AverageFrameRate is string raw &&
                        Regex.IsMatch(raw, @"^[0-9]+/[1-9][0-9]*$") ? raw : null;
@@ -47,8 +48,6 @@ public static class VideoSourceInspection
     }
 
     public static bool IsSupported(VideoPilotMetadata m) =>
-        (m.VideoCodec == "h264" && m.Profile is ("Main" or "High") ||
-         m.VideoCodec == "hevc" && m.Profile is ("Main" or "Main 10")) &&
-        m.Width is > 0 and <= 8192 && m.Height is > 0 and <= 8192 &&
-        m.DurationSeconds is >= 0 and <= 600;
+        VideoInputLimits.IsSupportedFormat(m.VideoCodec, m.Profile, m.Width, m.Height) &&
+        m.DurationSeconds is >= 0 and <= VideoInputLimits.MaximumDurationSeconds;
 }

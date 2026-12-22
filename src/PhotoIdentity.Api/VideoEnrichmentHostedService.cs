@@ -15,7 +15,7 @@ public sealed class VideoEnrichmentState
 }
 
 /// <summary>
-/// #1033 background video enrichment: one analysed video at a time gets its poster and its
+/// #1033 background video enrichment: one video with a playable copy at a time gets its poster and its
 /// caption stills/captions (from the SHA-verified playable copy) and its Place (from GPS
 /// already in the catalogue). It runs
 /// with the app, independent of Advance archive, and yields while photo analysis runs.

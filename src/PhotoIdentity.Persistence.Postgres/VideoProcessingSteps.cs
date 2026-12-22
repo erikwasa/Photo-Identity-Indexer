@@ -27,6 +27,13 @@ public sealed record VideoProcessingFacts(
 {
     public string? PosterFailureCode { get; init; }
     public string? LocationFailureCode { get; init; }
+    public long SizeBytes { get; init; }
+    public decimal? DurationSeconds { get; init; }
+    /// <summary>Codec, profile and dimensions are ones the inspection accepts.</summary>
+    public bool SupportedFormat { get; init; }
+
+    public string? OverLimitReason => VideoInputLimits.OverLimitReason(
+        SizeBytes, DurationSeconds, InspectionStatus == "unsupported" && SupportedFormat);
 }
 
 public sealed record VideoProcessingStep(
@@ -54,9 +61,10 @@ public static class VideoProcessingSteps
             new(Added, Done, facts.AddedAtUtc),
             facts.InspectionStatus switch
             {
-                null => new(Inspected, NotDone),
                 "supported" => new(Inspected, Done, facts.InspectedAtUtc),
-                _ => new(Inspected, Skipped, Reason: facts.UnsupportedReasonCode ?? "unsupported"),
+                null when facts.OverLimitReason is null => new(Inspected, NotDone),
+                _ => new(Inspected, Skipped,
+                    Reason: facts.OverLimitReason ?? facts.UnsupportedReasonCode ?? "unsupported"),
             },
             Derivative(Playable, facts.PlayableAtUtc, facts.PlayableFailureCode, skip),
             Derivative(Poster, facts.PosterAtUtc, facts.PosterFailureCode, enrichmentSkip),
@@ -70,7 +78,9 @@ public static class VideoProcessingSteps
     }
 
     private static string? DerivativeSkipReason(VideoProcessingFacts facts) =>
-        facts.InspectionStatus is "unsupported" ? "unsupported"
+        // A limit is the real reason even when the original is also online-only (#1067).
+        facts.OverLimitReason is { } limit ? limit
+        : facts.InspectionStatus is "unsupported" ? "unsupported"
         : facts.Availability is "online-only" or "unavailable" ? facts.Availability
         // HLG and 8-bit unmarked videos are converted (#1037); PQ, Dolby-Vision-only
         // and other colour signalling still have no SDR recipe.

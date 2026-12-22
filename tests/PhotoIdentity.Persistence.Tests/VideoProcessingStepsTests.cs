@@ -50,6 +50,39 @@ public sealed class VideoProcessingStepsTests
         Assert.Equal(state == "done", step.AtUtc is not null);
     }
 
+    private const long Limit = 256L * 1024 * 1024;
+
+    [Theory]
+    [InlineData("supported", Limit + 1, 30, true, "too-large")]
+    [InlineData(null, Limit + 1, null, false, "too-large")]
+    [InlineData("supported", Limit, 601, true, "too-long")]
+    // Inspection keeps no duration for a supported format over ten minutes.
+    [InlineData("unsupported", 100, null, true, "too-long")]
+    // Still the availability when no limit is passed.
+    [InlineData("supported", Limit, 600, true, "online-only")]
+    public void A_limit_is_the_reason_before_online_only(
+        string? status, long bytes, int? seconds, bool format, string expected)
+    {
+        VideoProcessingFacts facts = Facts(status, availability: "online-only") with
+        {
+            SizeBytes = bytes,
+            DurationSeconds = seconds,
+            SupportedFormat = format,
+        };
+        foreach (string step in new[] { "playable", "faces" })
+            Assert.Equal(("skipped", expected), (Step(facts, step).State, Step(facts, step).Reason));
+        if (status == "unsupported")
+            Assert.Equal("too-long", Step(facts, "inspected").Reason);
+    }
+
+    [Fact]
+    public void An_unsupported_format_is_not_called_too_long()
+    {
+        VideoProcessingFacts facts = Facts("unsupported", "unsupported_codec_or_profile");
+        Assert.Equal("unsupported", Step(facts, "playable").Reason);
+        Assert.Equal("unsupported_codec_or_profile", Step(facts, "inspected").Reason);
+    }
+
     public static TheoryData<string> DerivativeSteps => new() { "playable", "poster", "faces", "captions" };
 
     private static VideoProcessingFacts DoneFacts(string step) => step switch

@@ -61,15 +61,18 @@ public sealed class LocalArchiveSyncCoordinator
     private readonly ArchiveSourceCatalogueScanner _scanner;
     private readonly ArchiveThroughputMetrics? _metrics;
     private readonly IArchiveSourceMoveReconciler? _moveReconciler;
+    private readonly IArchiveAvailabilityRepository? _availability;
 
     public LocalArchiveSyncCoordinator(
         ArchiveSourceCatalogueScanner scanner,
         ArchiveThroughputMetrics? metrics = null,
-        IArchiveSourceMoveReconciler? moveReconciler = null)
+        IArchiveSourceMoveReconciler? moveReconciler = null,
+        IArchiveAvailabilityRepository? availability = null)
     {
         _scanner = scanner ?? throw new ArgumentNullException(nameof(scanner));
         _metrics = metrics;
         _moveReconciler = moveReconciler;
+        _availability = availability;
     }
 
     public async Task<LocalArchiveSyncSummary> SyncAsync(
@@ -175,6 +178,9 @@ public sealed class LocalArchiveSyncCoordinator
                     unchanged += reconciledMoves;
                 }
             }
+
+            await RecordVideoAvailabilityAsync(
+                catalogueSource, normalized, scannedAtUtc, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -221,6 +227,31 @@ public sealed class LocalArchiveSyncCoordinator
         {
             ReconciledMoveCount = reconciledMoves,
         };
+    }
+
+    /// <summary>
+    /// The folder scan covers photos only. Catalogued videos in the included folders get their
+    /// availability here, from file attributes: nothing is opened or downloaded (#1067).
+    /// </summary>
+    private async Task RecordVideoAvailabilityAsync(
+        ArchiveCatalogueSource catalogueSource,
+        IReadOnlyList<string> includedFolders,
+        DateTimeOffset checkedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        if (_availability is null) return;
+        OneDriveVideoAssetSource videos = new(catalogueSource.SourceId, catalogueSource.RootLocator);
+        foreach (ArchiveVideoAsset video in await _availability.ListVideosAsync(
+                     catalogueSource.SourceId, cancellationToken))
+        {
+            if (!includedFolders.Any(folder => ArchiveCoverage.Covers(folder, video.SourceKey)) ||
+                Path.GetExtension(video.SourceKey).ToLowerInvariant() is not (".mov" or ".mp4"))
+                continue;
+            AssetAvailability availability = await videos.GetAvailabilityAsync(
+                new SourceAssetReference(catalogueSource.SourceId, video.SourceKey), cancellationToken);
+            await _availability.RecordAsync(
+                video.AssetId, availability, checkedAtUtc, cancellationToken);
+        }
     }
 
     private static void WriteFolderDiagnostics(LocalArchiveFolderSyncDiagnostics diagnostics)
