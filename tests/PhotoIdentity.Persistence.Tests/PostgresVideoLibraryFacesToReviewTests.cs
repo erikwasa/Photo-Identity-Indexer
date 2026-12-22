@@ -140,6 +140,27 @@ public sealed class PostgresVideoLibraryFacesToReviewTests
             Guid.Parse((await faces.GetCurrentAsync(AssetRevisionId.From(videos[video])))!.Observations[0].Id),
             "unknown", null, Actor);
 
+        async Task<int?> NextListedAsync(Guid after, bool playable = false, bool withFaces = false) =>
+            await library.NextAsync(AssetRevisionId.From(after), playable, withFaces) is { } next
+                ? Array.IndexOf(videos, next.Value) : null;
+
+        // The details page's Next video (#1069): list order and filters, no wrapping.
+        Assert.Equal(1, await NextListedAsync(videos[0]));
+        Assert.Equal(4, await NextListedAsync(videos[3]));
+        Assert.Null(await NextListedAsync(videos[4]));
+        Assert.Null(await NextListedAsync(Guid.NewGuid()));
+        Assert.Null(await NextListedAsync(videos[0], playable: true)); // no video here is playable
+        await using (NpgsqlConnection db = await database.OpenConnectionAsync())
+        await using (NpgsqlCommand proxies = db.CreateCommand())
+        {
+            proxies.CommandText = PlayableSql;
+            proxies.Parameters.AddWithValue("videos", new[] { videos[0], videos[2] });
+            await proxies.ExecuteNonQueryAsync();
+        }
+        Assert.Equal(2, await NextListedAsync(videos[0], playable: true));
+        Assert.Equal(2, await NextListedAsync(videos[1], playable: true)); // itself not in the filter
+        Assert.Null(await NextListedAsync(videos[2], playable: true));
+
         Assert.Equal(1, await NextAsync(videos[0]));
         Assert.Equal(2, await NextAsync(videos[1]));
         Assert.Equal(1, await NextAsync(videos[4]));     // wraps round
@@ -148,6 +169,8 @@ public sealed class PostgresVideoLibraryFacesToReviewTests
         await ReviewAsync(2);
         Assert.Equal(3, await NextAsync(videos[1]));
         Assert.Equal(3, await NextAsync(videos[2]));     // from the video just finished
+        Assert.Equal(2, await NextListedAsync(videos[1]));
+        Assert.Equal(3, await NextListedAsync(videos[1], withFaces: true));
         await new PostgresSourceCopyExclusionRepository(database).ExcludeAsync(
             SourceId.From(source), "synthetic/4.mp4", DateTimeOffset.UtcNow); // videos[3]
         Assert.Equal(4, await NextAsync(videos[1]));
@@ -158,6 +181,20 @@ public sealed class PostgresVideoLibraryFacesToReviewTests
         await ReviewAsync(1);
         Assert.Null(await NextAsync(videos[4]));
     }
+
+    private const string PlayableSql = """
+        INSERT INTO video_processing_jobs(id, asset_revision_id, idempotency_key,
+            derivative_kind, policy_version, preset_version, tool_sha256, source_bytes,
+            reserved_temporary_bytes, requested_frames, status, attempt_count, completed_at_utc)
+        SELECT video, video, md5(video::text) || md5(video::text), 'PlayableProxy', 'wi0188-v1',
+               'wi0210-rec709-fullrange-720p-production-v1', repeat('f', 64), 100, 100, 0,
+               'succeeded', 1, now() FROM unnest(@videos) AS video;
+        INSERT INTO video_published_derivatives(job_id, asset_revision_id,
+            artifact_relative_path, content_sha256, encoded_bytes, created_at_utc)
+        SELECT video, video, 'video-derivatives/' || replace(video::text, '-', '') || '/' ||
+               replace(video::text, '-', '') || '.mp4', repeat('a', 64), 100, now()
+        FROM unnest(@videos) AS video;
+        """;
 
     private static VideoFaceEvidencePublication Batch(
         AssetRevisionId revision, char sha, Guid person, int faceCount) =>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using PhotoIdentity.Web;
+using PhotoIdentity.Web.Contracts;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
@@ -131,6 +132,79 @@ public sealed class VideoDetailsPresentationTests
     {
         Assert.Equal("Done", VideoDetailsPresentation.FormatProcessingStep("poster", "done", null, null, null));
     }
+
+    private static VideoDetailsResponse Video() => new(
+        "r", "clip.mp4", "supported", null, null, null, "extracted", null, null, null, null,
+        null, null, null, null, null, null, false, [], null, null, null, null, null, null, null, null, null);
+
+    [Fact]
+    public void Unknown_facts_are_collected_instead_of_listed()
+    {
+        var (known, unknown) = VideoDetailsPresentation.Facts(Video());
+        Assert.Empty(known);
+        Assert.Equal(13, unknown.Count);
+
+        DateTimeOffset at = new(2026, 5, 6, 12, 30, 0, TimeSpan.Zero);
+        (known, unknown) = VideoDetailsPresentation.Facts(Video() with
+        {
+            Width = 1920,
+            Height = 1080,
+            RotationDegrees = 90,
+            VideoCodec = "hevc",
+            PixelFormat = "yuv420p10le",
+            Latitude = 1.5,
+            Longitude = -2.25,
+            ManualPlaceOverride = true,
+            CaptureSource = "manual",
+            ExtractedCaptureAtUtc = at,
+            EffectiveCaptureAtUtc = at.AddHours(1),
+        });
+        string Value(string label) => Assert.Single(known, fact => fact.Label == label).Value;
+        Assert.Equal("1080 × 1920", Value("Resolution"));
+        Assert.Equal("Portrait", Value("Orientation"));
+        Assert.Equal("H.265 / HEVC", Value("Video codec"));
+        Assert.Equal("10-bit", Value("Bit depth"));
+        Assert.Equal("1.500000, -2.250000", Value("Embedded GPS"));
+        Assert.Equal("Manually cleared", Value("Place"));
+        Assert.EndsWith(" (manually corrected)", Value("Recorded (local time)"));
+        Assert.Equal(VideoDetailsPresentation.FormatLocalRecordingTimeInput(at), Value("Original recording time"));
+        Assert.Equal(["Device make", "Camera / model", "Frame rate", "Video bitrate", "HDR / transfer", "Audio"], unknown);
+    }
+
+    [Theory]
+    [InlineData(true, true, false, null)]
+    [InlineData(true, false, false, "No playable version yet.")]
+    [InlineData(false, true, false, "No poster yet. Press play to see the video.")]
+    [InlineData(false, false, false, "No poster or playable version yet.")]
+    [InlineData(true, false, true, "The playable version can't be played.")]
+    public void Missing_poster_or_playable_version_is_said_in_a_short_line(
+        bool poster, bool playable, bool failed, string? expected) =>
+        Assert.Equal(expected, VideoDetailsPresentation.MissingMedia(poster, playable, failed));
+
+    [Fact]
+    public void People_search_offers_nobody_before_typing_and_skips_tagged_people()
+    {
+        VideoDetailsPersonPickerEntry[] people =
+            [new("1", "Joanna Example"), new("2", "Anna Example"), new("3", "Bo Example"), new("4", "Ann Example")];
+        VideoDetailsPersonResponse[] tagged = [new("4", "Ann Example", "a", DateTimeOffset.UnixEpoch)];
+        string[] Ids(string? search) =>
+            [.. VideoDetailsPresentation.MatchPeople(people, tagged, search).Select(person => person.Id)];
+
+        Assert.Empty(Ids(null));
+        Assert.Empty(Ids("  "));
+        Assert.Equal(["2", "1"], Ids(" ann ")); // names starting with the text first
+        Assert.Empty(Ids("zzz"));
+        // One more than is shown, so the page can say there are more.
+        Assert.Equal(VideoDetailsPresentation.MaximumPersonMatches + 1, VideoDetailsPresentation.MatchPeople(
+            Enumerable.Range(0, 20).Select(n => new VideoDetailsPersonPickerEntry($"{n}", $"Person {n}")), [], "person").Count);
+    }
+
+    [Theory]
+    [InlineData(false, false, "playableOnly=false&facesToReview=false")]
+    [InlineData(true, false, "playableOnly=true&facesToReview=false")]
+    [InlineData(false, true, "playableOnly=false&facesToReview=true")]
+    public void List_and_next_video_send_the_same_filters(bool playable, bool faces, string expected) =>
+        Assert.Equal(expected, VideoListFilter.ApiQuery(playable, faces));
 
     [Fact]
     public void Library_item_json_carries_only_step_states()

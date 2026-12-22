@@ -81,7 +81,7 @@ public sealed class VideoFaceReviewSession(HttpClient http, string revisionId)
 
     /// <summary>The next video with faces to review, or null when no other video has any.</summary>
     public async Task<string?> FindNextVideoAsync() =>
-        (await http.GetFromJsonAsync<NextVideoWithFacesResponse>(
+        (await http.GetFromJsonAsync<NextVideoResponse>(
             $"/api/videos/{Uri.EscapeDataString(RevisionId)}/next-with-faces")
             ?? throw new InvalidDataException("The next-video answer was empty.")).RevisionId;
 

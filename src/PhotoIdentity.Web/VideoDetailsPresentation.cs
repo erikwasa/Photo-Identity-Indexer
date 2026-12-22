@@ -1,4 +1,5 @@
 using System.Globalization;
+using PhotoIdentity.Web.Contracts;
 
 namespace PhotoIdentity.Web;
 
@@ -125,5 +126,127 @@ public static class VideoDetailsPresentation
 
         double nearest = Math.Round(numerator / denominator, 0, MidpointRounding.AwayFromZero);
         return nearest.ToString("0", CultureInfo.InvariantCulture) + " fps";
+    }
+
+    /// <summary>The facts the details page lists, and the names of those the catalogue doesn't know.</summary>
+    public static (IReadOnlyList<(string Label, string Value)> Known, IReadOnlyList<string> Unknown) Facts(
+        VideoDetailsResponse details)
+    {
+        bool corrected = details.CaptureSource == "manual";
+        List<(string Label, string Value)> all =
+        [
+            ("Recorded (local time)", FormatLocalTime(details.EffectiveCaptureAtUtc) +
+                (corrected ? " (manually corrected)" : "")),
+            ("Place", details.Place is { } place ? $"{place.Value} ({place.Source})"
+                : details.ManualPlaceOverride ? "Manually cleared" : "Unknown"),
+            ("Embedded GPS", details is { Latitude: double lat, Longitude: double lon }
+                ? string.Create(CultureInfo.InvariantCulture, $"{lat:F6}, {lon:F6}") : "Unknown"),
+            ("Device make", details.CameraMake ?? "Unknown"),
+            ("Camera / model", details.CameraModel ?? "Unknown"),
+            ("Resolution", FormatResolution(details)),
+            ("Orientation", FormatOrientation(details)),
+            ("Frame rate", FormatFrameRate(details.AverageFrameRate)),
+            ("Video codec", FormatVideoCodec(details.VideoCodec)),
+            ("Video bitrate", FormatVideoBitrate(details.VideoBitrateBps)),
+            ("Bit depth", FormatBitDepth(details.PixelFormat)),
+            ("HDR / transfer", FormatTransfer(details.ColorTransfer)),
+            ("Audio", FormatAudioDetails(details.AudioCodec, details.AudioChannels,
+                details.AudioChannelLayout, details.AudioSampleRateHz)),
+        ];
+        if (corrected)
+            all.Insert(1, ("Original recording time", FormatLocalTime(details.ExtractedCaptureAtUtc)));
+        return (all.Where(fact => fact.Value != "Unknown").ToArray(),
+            all.Where(fact => fact.Value == "Unknown").Select(fact => fact.Label).ToArray());
+    }
+
+    /// <summary>What is missing in the picture area; null when both poster and video are there.</summary>
+    public static string? MissingMedia(bool hasPoster, bool hasPlayable, bool playbackFailed) =>
+        playbackFailed ? "The playable version can't be played."
+        : (hasPoster, hasPlayable) switch
+        {
+            (true, true) => null,
+            (true, false) => "No playable version yet.",
+            (false, true) => "No poster yet. Press play to see the video.",
+            _ => "No poster or playable version yet.",
+        };
+
+    public const int MaximumPersonMatches = 6;
+
+    /// <summary>People to offer for the typed text: none before typing, never one already on the
+    /// video, names starting with the text first. One more than shown when there are more.</summary>
+    public static IReadOnlyList<VideoDetailsPersonPickerEntry> MatchPeople(
+        IEnumerable<VideoDetailsPersonPickerEntry> people, IEnumerable<VideoDetailsPersonResponse> tagged,
+        string? search)
+    {
+        string text = search?.Trim() ?? "";
+        if (text.Length == 0) return [];
+        HashSet<string> skip = [.. tagged.Select(person => person.Id)];
+        return people
+            .Where(person => !skip.Contains(person.Id) &&
+                person.DisplayName.Contains(text, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(person => person.DisplayName.StartsWith(text, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(person => person.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Take(MaximumPersonMatches + 1)
+            .ToArray();
+    }
+
+    private static string FormatLocalTime(DateTimeOffset? instant) =>
+        instant?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "Unknown";
+
+    private static string FormatOrientation(VideoDetailsResponse details)
+    {
+        if (details.Width is not int w || details.Height is not int h) return "Unknown";
+        if (details.RotationDegrees is int rotation && Math.Abs(rotation % 180) == 90)
+            (w, h) = (h, w);
+        return h > w ? "Portrait" : w > h ? "Landscape" : "Square";
+    }
+
+    private static string FormatVideoCodec(string? codec) => codec?.ToLowerInvariant() switch
+    {
+        "h264" => "H.264",
+        "hevc" => "H.265 / HEVC",
+        "av1" => "AV1",
+        "vp9" => "VP9",
+        "mpeg4" => "MPEG-4",
+        null or "" => "Unknown",
+        _ => codec ?? "Unknown"
+    };
+
+    private static string FormatBitDepth(string? pixelFormat)
+    {
+        if (string.IsNullOrWhiteSpace(pixelFormat)) return "Unknown";
+        string fmt = pixelFormat.ToLowerInvariant();
+        foreach (int depth in new[] { 16, 14, 12, 10 })
+            if (fmt.Contains("p" + depth, StringComparison.Ordinal) ||
+                fmt.StartsWith("p0" + depth, StringComparison.Ordinal))
+                return depth + "-bit";
+        return fmt is "yuv420p" or "yuvj420p" or "yuv422p" or "yuv444p" or "nv12"
+            ? "8-bit" : "Unknown";
+    }
+
+    private static string FormatTransfer(string? transfer) => transfer?.ToLowerInvariant() switch
+    {
+        "arib-std-b67" => "HDR (HLG)",
+        "smpte2084" => "HDR (PQ)",
+        "bt709" => "SDR (BT.709)",
+        null or "" => "Unknown",
+        _ => transfer
+    };
+
+    private static string FormatResolution(VideoDetailsResponse details)
+    {
+        if (details.Width is not int w || details.Height is not int h)
+            return "Unknown";
+        if (details.RotationDegrees is int rotation && Math.Abs(rotation % 180) == 90)
+            (w, h) = (h, w);
+        return $"{w} × {h}";
+    }
+
+    public static string FormatDuration(decimal? seconds)
+    {
+        if (seconds is null || seconds < 0 || seconds > 86400) return "Unknown";
+        TimeSpan span = TimeSpan.FromSeconds((double)seconds.Value);
+        return span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
+            : span.ToString(@"m\:ss", CultureInfo.InvariantCulture);
     }
 }
