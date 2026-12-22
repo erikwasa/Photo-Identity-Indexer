@@ -370,7 +370,7 @@ public sealed partial class VideoArchiveProcessingService(
         VideoArchiveCandidate candidate, Func<string, bool, Task<bool>> work,
         CancellationToken token)
     {
-        bool ownedHydration = false, downloading = false;
+        bool ownedHydration = false;
         string? ownedPath = null;
         try
         {
@@ -407,7 +407,6 @@ public sealed partial class VideoArchiveProcessingService(
                 using CancellationTokenSource hydrationTimeout =
                     CancellationTokenSource.CreateLinkedTokenSource(token);
                 hydrationTimeout.CancelAfter(DownloadTimeout);
-                downloading = true;
                 await managedHydration.RequestForSelectedAsync(
                     candidate, ownedPath, hydrationTimeout.Token);
                 ownedHydration = true;
@@ -423,7 +422,6 @@ public sealed partial class VideoArchiveProcessingService(
                     await Task.Delay(TimeSpan.FromSeconds(2),
                         hydrationTimeout.Token);
                 }
-                downloading = false;
             }
             else
             {
@@ -452,25 +450,11 @@ public sealed partial class VideoArchiveProcessingService(
             // original meanwhile (or a legacy app +p receipt exists),
             // its pin is never cleared by video cleanup.
             // Pre-existing user-local originals remain unowned.
-            if (downloading)
-            {
-                // Timed out, paused, failed or yielded to photos. The recovery step of
-                // the next Archive advance closes the receipt, or frees the file if the
-                // download completed late.
-                try
-                {
-                    using CancellationTokenSource cleanup =
-                        new(TimeSpan.FromSeconds(15));
-                    await managedHydration.ReleaseUnfinishedAsync(
-                        candidate, ownedPath!, cleanup.Token);
-                }
-                catch (Exception)
-                {
-                    logger.LogWarning(
-                        "Unfinished managed video download could not be released yet.");
-                }
-            }
-            else if (ownedHydration && ownedPath is not null)
+            //
+            // A download that timed out, was paused or yielded to photos can still finish
+            // in OneDrive. Its receipt stays open without a release request, so a later
+            // advance uses the file or makes it online-only again.
+            if (ownedHydration && ownedPath is not null)
             {
                 try
                 {

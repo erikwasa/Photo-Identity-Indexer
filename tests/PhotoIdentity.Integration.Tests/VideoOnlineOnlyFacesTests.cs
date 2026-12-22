@@ -90,10 +90,8 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         Assert.True(IsOnlineOnly(path));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Timed_out_download_leaves_no_job_and_is_released(bool completesLate)
+    [Fact]
+    public async Task Timed_out_download_keeps_its_receipt_until_it_completes_late()
     {
         if (!await StartAsync()) return;
         string path = await SeedAsync("slow.mp4", playable: true);
@@ -107,14 +105,39 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         Assert.Equal(1, _platform.Downloads);
         Assert.Equal(0L, await FaceJobsAsync());
 
-        if (completesLate) File.SetAttributes(path, FileAttributes.Normal);
+        // Both receipt checks run while OneDrive may still be downloading.
         VideoArchiveProcessingService next = Service(includeOnlineOnly: false);
         await next.AdvanceOnceAsync(_coverage, CancellationToken.None);
-        if (completesLate) await next.AdvanceOnceAsync(_coverage, CancellationToken.None);
+        await Capacity().GetStorageSnapshotAsync();
+        Assert.Equal((1L, 0), (await OpenReceiptsAsync(), _platform.Releases));
+
+        // The download completes afterwards: it is used, then made online-only again.
+        File.SetAttributes(path, FileAttributes.Normal);
+        Assert.True(await next.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal("video-faces-published", next.LastResult);
         Assert.True(IsOnlineOnly(path));
-        Assert.Equal(completesLate ? 1 : 0, _platform.Releases);
+        await next.AdvanceOnceAsync(_coverage, CancellationToken.None);
+        Assert.Equal((1, 1), (_platform.Downloads, _platform.Releases));
         Assert.Equal(0L, await OpenReceiptsAsync());
-        Assert.Equal(0L, await FaceJobsAsync());
+    }
+
+    [Fact]
+    public async Task Unfinished_downloads_do_not_block_the_release_of_a_finished_one()
+    {
+        if (!await StartAsync()) return;
+        for (int i = 0; i < 5; i++) await SeedAsync($"stuck{i}.mp4", playable: true);
+        string finished = await SeedAsync("zz-finished.mp4", playable: true, onlineOnly: false);
+        await ExecuteAsync("""
+            INSERT INTO asset_revision_managed_hydrations(asset_revision_id, requested_at_utc)
+            SELECT revision.id, @now + CASE WHEN asset.source_key = 'videos/zz-finished.mp4'
+                THEN interval '1 hour' ELSE interval '0' END
+            FROM asset_revisions revision JOIN assets asset ON asset.id = revision.asset_id;
+            """);
+
+        Assert.Equal(1, await Coordinator().ReleaseIdleBatchAsync(4));
+
+        Assert.True(IsOnlineOnly(finished));
+        Assert.Equal(1, _platform.Releases);
     }
 
     [Theory]
@@ -198,27 +221,31 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
                 ["PhotoIdentity:VideoProcessing:FfprobePath"] = ffprobe,
                 ["PhotoIdentity:VideoProcessing:FfprobeSha256"] = Sha256(ffprobe),
             }).Build();
-        var hydrations = new PostgresArchiveHydrationRepository(_database);
-        var sourceHydrations = new PostgresArchiveSourceHydrationRepository(_database);
-        var capacity = new ArchiveHydrationCapacityService(
-            hydrations, sourceHydrations,
-            new PostgresArchiveCoverageRepository(_database),
-            new PostgresArchiveStorageRepository(_database),
-            new PostgresArchiveAvailabilityRepository(_database),
-            _platform, new FreeSpace(),
-            new ArchiveHydrationPolicyConfiguration(0, 1L << 30, 1),
-            new ReviewProxyServingConfiguration(null, null), TimeProvider.System);
         return new VideoArchiveProcessingService(
             _database,
             new VideoProcessingPreferencesStore(Path.Combine(_work, "missing-preferences.json"),
                 new VideoProcessingPreferences(true, includeOnlineOnly)),
             configuration, _platform,
-            new VideoManagedHydrationCoordinator(
-                _database, hydrations, sourceHydrations, capacity, _platform, TimeProvider.System),
-            new VideoManagedHydrationRecovery(hydrations, _platform, TimeProvider.System),
+            Coordinator(),
+            new VideoManagedHydrationRecovery(
+                new PostgresArchiveHydrationRepository(_database), _platform, TimeProvider.System),
             new ArchiveOperatorConfiguration(Path.Combine(_work, "output"), RepositoryRoot(), Models),
             NullLogger<VideoArchiveProcessingService>.Instance);
     }
+
+    private VideoManagedHydrationCoordinator Coordinator() => new(
+        _database, new PostgresArchiveHydrationRepository(_database),
+        new PostgresArchiveSourceHydrationRepository(_database), Capacity(), _platform, TimeProvider.System);
+
+    private ArchiveHydrationCapacityService Capacity() => new(
+        new PostgresArchiveHydrationRepository(_database),
+        new PostgresArchiveSourceHydrationRepository(_database),
+        new PostgresArchiveCoverageRepository(_database),
+        new PostgresArchiveStorageRepository(_database),
+        new PostgresArchiveAvailabilityRepository(_database),
+        _platform, new FreeSpace(),
+        new ArchiveHydrationPolicyConfiguration(0, 1L << 30, 1),
+        new ReviewProxyServingConfiguration(null, null), TimeProvider.System);
 
     /// <summary>False when the tools are missing. Otherwise a catalogue with one included folder.</summary>
     private async Task<bool> StartAsync()
