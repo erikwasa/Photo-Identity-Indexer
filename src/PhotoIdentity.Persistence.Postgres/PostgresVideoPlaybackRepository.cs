@@ -11,16 +11,31 @@ public sealed record VideoPlaybackFace(
     double X, double Y, double Width, double Height);
 
 /// <summary>
-/// Owns an immutable read handle and the source-row authorization lock for
-/// the full browser response. Disposal releases both on seek completion or
-/// client cancellation; no original file is ever opened.
+/// Owns an immutable read handle and the source-row authorization lock.
+/// Disposal releases both, unless <see cref="ReleaseSourceLockAsync"/> already
+/// gave up the lock; no original file is ever opened.
 /// </summary>
 public sealed class VideoPlaybackLease(
     FileStream stream, NpgsqlTransaction transaction, NpgsqlConnection connection,
     AssetRevisionId revisionId)
     : IAsyncDisposable
 {
+    private bool _lockReleased;
+
     public FileStream Stream { get; } = stream;
+
+    /// <summary>
+    /// Give up the lock and its connection but keep the verified read handle. A browser
+    /// can take minutes to read a video, and every edit of the source needs the lock.
+    /// The catalogue members of this lease can't be used afterwards.
+    /// </summary>
+    public async ValueTask ReleaseSourceLockAsync()
+    {
+        if (_lockReleased) return;
+        _lockReleased = true;
+        await transaction.DisposeAsync();
+        await connection.DisposeAsync();
+    }
 
     /// <summary>
     /// Skip re-rendering an already registered still. This read is performed
@@ -140,8 +155,7 @@ public sealed class VideoPlaybackLease(
     public async ValueTask DisposeAsync()
     {
         await Stream.DisposeAsync();
-        await transaction.DisposeAsync();
-        await connection.DisposeAsync();
+        await ReleaseSourceLockAsync();
     }
 }
 
@@ -257,8 +271,8 @@ public sealed class PostgresVideoPlaybackRepository(PostgresCatalogueDatabase da
                 throw new FileNotFoundException("The retained video proxy is unavailable.");
 
             // FileShare.Read denies normal writers/evictors on Windows while
-            // ranges are served; source lock fences exclusion and revision
-            // changes for the same duration.
+            // ranges are served. The source lock fences exclusion and revision
+            // changes until the lease is disposed or gives the lock up.
             stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                 FileShare.Read, 65536,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);

@@ -33,6 +33,10 @@ public sealed class VideoDetailsLayoutContractTests
         Assert.Contains("VideoListFilter.ApiQuery(PlayableOnly, FacesToReviewOnly)", details);
         Assert.Contains("NavigateTo($\"/videos/{NextId}{FilterQuery}\")", details);
         Assert.DoesNotContain("Video library · catalogue only", details);
+        // Save results belong to the edited panel, not the header a phone has scrolled away.
+        Assert.DoesNotContain("video-details-notice", details[..details.IndexOf("</header>", StringComparison.Ordinal)]);
+        foreach (string panel in new[] { "RecordingTime", "Place", "People" })
+            Assert.Contains($"@EditResult(EditPanel.{panel})", details);
         // The only media the page loads: the poster and the playable version.
         Assert.Equal(2, details.Split("src=\"").Length - 1);
         Assert.Contains("src=\"@(Url + \"/play\")\"", details);

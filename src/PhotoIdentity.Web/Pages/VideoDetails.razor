@@ -8,14 +8,6 @@
 <div class="video-details-page">
 <header class="video-details-header">
     <h1>Video details</h1>
-    @if (!string.IsNullOrWhiteSpace(Notice))
-    {
-        <span class="video-details-notice" role="status" aria-live="polite">@Notice</span>
-    }
-    @if (!string.IsNullOrWhiteSpace(Error) && Details is not null)
-    {
-        <span class="video-details-notice error" role="alert">@Error</span>
-    }
     <a href="@("/videos" + FilterQuery)" class="button secondary">Back to videos</a>
     <button class="button primary" disabled="@(Busy || Loading || NextId is null)" title="@NextHint"
             @onclick='() => Navigation.NavigateTo($"/videos/{NextId}{FilterQuery}")'>Next video</button>
@@ -122,6 +114,7 @@ else
                             @onclick="SetCaptureAsync">Save recording time</button>
                     <button class="button secondary" disabled="@Busy" @onclick="ClearCaptureAsync">Use extracted time</button>
                 </div>
+                @EditResult(EditPanel.RecordingTime)
             </section>
 
             <section class="video-details-panel">
@@ -148,6 +141,7 @@ else
                             disabled="@(Busy || Details.ManualPlaceOverride || Details.Latitude is null || Details.Longitude is null)"
                             @onclick="ResolvePlaceAsync">Look up Place from GPS</button>
                 </div>
+                @EditResult(EditPanel.Place)
             </section>
 
             <section class="video-details-panel">
@@ -169,6 +163,7 @@ else
                         }
                     </ul>
                 }
+                @EditResult(EditPanel.People)
                 @if (PeopleError is not null)
                 {
                     <p role="status">@PeopleError</p>
@@ -230,6 +225,7 @@ else
     private int ActiveMatch;
     private string? NextId;
     private string? NextHint;
+    private EditPanel LastEdit;
     private string? Notice;
     private string? Error;
     private string? PeopleError;
@@ -240,6 +236,20 @@ else
     private bool PlaybackFailed;
     // Counts page loads, so an answer for a video the user has left is dropped.
     private int LoadId;
+
+    private enum EditPanel { RecordingTime, Place, People }
+
+    // Shown in the panel that was edited: on a phone the page header is far out of view.
+    private RenderFragment EditResult(EditPanel panel) => @<text>
+        @if (panel == LastEdit && !string.IsNullOrWhiteSpace(Error))
+        {
+            <p class="video-details-notice error" role="alert">@Error</p>
+        }
+        else if (panel == LastEdit && !string.IsNullOrWhiteSpace(Notice))
+        {
+            <p class="video-details-notice" role="status">@Notice</p>
+        }
+    </text>;
 
     private string Url => $"/api/videos/{Uri.EscapeDataString(RevisionId)}";
     private bool HasPoster => !PosterFailed && StepDone("poster");
@@ -332,10 +342,11 @@ else
         return Task.CompletedTask;
     }
 
-    private async Task ChangeAsync(Func<Task<HttpResponseMessage>> request, string success)
+    private async Task ChangeAsync(EditPanel panel, Func<Task<HttpResponseMessage>> request, string success)
     {
         if (Busy) return;
         int load = LoadId;
+        LastEdit = panel;
         Busy = true;
         Error = null;
         Notice = null;
@@ -373,7 +384,7 @@ else
     // The recording time decides the video's position in the list.
     private async Task ChangeCaptureAsync(Func<Task<HttpResponseMessage>> request, string success)
     {
-        await ChangeAsync(request, success);
+        await ChangeAsync(EditPanel.RecordingTime, request, success);
         await LoadNextAsync();
     }
 
@@ -382,6 +393,7 @@ else
         if (!VideoDetailsPresentation.TryParseLocalRecordingTime(
                 CaptureInput, TimeZoneInfo.Local, out DateTimeOffset instant, out string? error))
         {
+            LastEdit = EditPanel.RecordingTime;
             Error = error;
             return Task.CompletedTask;
         }
@@ -395,17 +407,21 @@ else
         () => Http.DeleteAsync(Url + "/capture-time"), "Extracted recording time restored.");
 
     private Task SetPlaceAsync() => ChangeAsync(
+        EditPanel.Place,
         () => Http.PutAsJsonAsync(Url + "/place", new VideoDetailsPlaceRequest(PlaceInput.Trim())),
         "Manual Place saved.");
 
     private Task ClearPlaceAsync() => ChangeAsync(
+        EditPanel.Place,
         () => Http.DeleteAsync(Url + "/place"), "Manual Place cleared.");
 
     private Task ResolvePlaceAsync() => ChangeAsync(
+        EditPanel.Place,
         () => Http.PostAsync(Url + "/resolve-place", null),
         "Place resolved from embedded GPS.");
 
     private Task RestoreGpsPlaceAsync() => ChangeAsync(
+        EditPanel.Place,
         () => Http.PostAsync(Url + "/restore-gps-place", null),
         "Previous GPS-resolved Place restored without a provider request.");
 
@@ -414,11 +430,13 @@ else
         if (Busy) return;
         PersonSearch = "";
         await ChangeAsync(
+            EditPanel.People,
             () => Http.PostAsJsonAsync(Url + "/people", new VideoDetailsPersonRequest(personId)),
             "Person tagged in video.");
     }
 
     private Task RemovePersonAsync(string personId) => ChangeAsync(
+        EditPanel.People,
         () => Http.DeleteAsync(Url + "/people/" + Uri.EscapeDataString(personId)),
         "Manual person tag removed.");
 }

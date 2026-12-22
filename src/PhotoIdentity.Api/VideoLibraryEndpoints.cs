@@ -154,10 +154,12 @@ public static class VideoLibraryEndpoints
         public async Task ExecuteAsync(HttpContext context)
         {
             // Results.File implements standard GET/HEAD + single-byte-range
-            // 206/416 semantics on a seekable stream. Hold the source-row
-            // lock until ASP.NET has finished streaming or aborted.
+            // 206/416 semantics on a seekable stream. The bytes are verified, so
+            // only the read handle is kept while streaming: a paused player must
+            // not block edits. An exclusion applies from the next request.
             await using (lease)
             {
+                await lease.ReleaseSourceLockAsync();
                 await Results.File(lease.Stream, "video/mp4",
                     enableRangeProcessing: true).ExecuteAsync(context);
             }
