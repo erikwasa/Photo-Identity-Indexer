@@ -283,7 +283,8 @@ public sealed class PostgresArchiveStatusQueryEquivalenceTests
                     asset.id AS asset_id,
                     asset.source_key,
                     asset.deleted_at_utc,
-                    COALESCE(availability.availability, 'local') AS availability,
+                    COALESCE(availability.availability,
+                        CASE WHEN asset.media_kind = 'video' THEN 'unknown' ELSE 'local' END) AS availability,
                     revision.id AS revision_id,
                     COALESCE(
                         source_observation.verification_state,

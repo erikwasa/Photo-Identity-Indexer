@@ -94,7 +94,7 @@ public static class VideoDetailsPresentation
         string step, string state, DateTimeOffset? atUtc, string? reason, int? faceCount)
     {
         if (state == "skipped")
-            return reason == "no-gps" ? "No GPS in the video" : $"Skipped ({reason ?? "unknown"})";
+            return reason == "no-gps" ? "No GPS in the video" : $"Skipped ({FormatSkipReason(reason)})";
         if (state == "failed") return $"Failed, attempts used up ({reason ?? "unknown"})";
         if (state != "done") return "Not done yet";
         string text = atUtc is DateTimeOffset date
@@ -105,6 +105,14 @@ public static class VideoDetailsPresentation
         if (step == "location" && reason == "manual") text += " · set manually";
         return text;
     }
+
+    /// <summary>The size and duration limits in plain words (#1067); other reason codes as they are.</summary>
+    public static string FormatSkipReason(string? reason) => reason switch
+    {
+        "too-large" => "over the 256 MB size limit",
+        "too-long" => "over the 10-minute limit",
+        _ => reason ?? "unknown",
+    };
 
     public static string ProcessingMarkerGlyph(string state) => state switch
     {

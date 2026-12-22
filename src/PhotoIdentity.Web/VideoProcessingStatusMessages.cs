@@ -19,13 +19,19 @@ public static class VideoProcessingStatusMessages
     };
 
     /// <summary>The latest Archive video step, in plain words.</summary>
-    public static string DescribeResult(string? code) => code switch
+    public static string DescribeResult(string? code, int onlineOnlyLeft = 0) => code switch
     {
         null or "" or "not-run" => "Not run since the app started",
         "disabled" => "Video processing is off",
         "photos-first" => "Waiting for photo work to finish",
         "paused" => "Paused",
         "no-eligible-video" => "No eligible video left",
+        "online-only-left" => (onlineOnlyLeft == 1
+                ? "1 video is left because it is online-only"
+                : $"{onlineOnlyLeft} videos are left because they are online-only") +
+            ". Turn on \"Include online-only videos\" in Settings to process " +
+            (onlineOnlyLeft == 1 ? "it" : "them"),
+        "video-job-running" => "Waiting for another video job to finish",
         "published" => "Made a playable version",
         "video-inspected" => "Inspected a video",
         "video-inspected-unsupported" => "Inspected a video that can't be processed",
@@ -81,7 +87,7 @@ public static class VideoProcessingStatusMessages
         {
             "done" => $"{name}: done",
             "skipped" when reason == "no-gps" => $"{name}: skipped (no GPS)",
-            "skipped" or "failed" => $"{name}: {state} ({reason ?? "unknown"})",
+            "skipped" or "failed" => $"{name}: {state} ({VideoDetailsPresentation.FormatSkipReason(reason)})",
             _ => $"{name}: not done",
         };
     }

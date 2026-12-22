@@ -25,13 +25,18 @@ public sealed partial class VideoArchiveProcessingService(
     ArchiveOperatorConfiguration operatorConfiguration,
     ILogger<VideoArchiveProcessingService> logger)
 {
-    private const long MaxSourceBytes = 256L * 1024 * 1024;
+    private const long MaxSourceBytes = VideoInputLimits.MaximumSourceBytes;
     private const long ReservationBytes = 512L * 1024 * 1024;
     private readonly object _activeLock = new();
     private CancellationTokenSource? _active;
     private string _lastResult = "not-run";
     private string _lastActivityResult = "not-run";
     private VideoAttemptFailureDiagnostic? _lastAttemptFailure;
+    private int _onlineOnlyLeft;
+    /// <summary>How long one OneDrive download may take; tests shorten it.</summary>
+    internal TimeSpan DownloadTimeout { get; set; } = TimeSpan.FromMinutes(5);
+    /// <summary>With LastResult "online-only-left": videos that only the setting can process.</summary>
+    public int OnlineOnlyLeft => Volatile.Read(ref _onlineOnlyLeft);
     public string LastResult => Volatile.Read(ref _lastResult);
     // Last substantive outcome is not cleared by a later empty Archive scan.
     // This is in-memory operator feedback; durable job history is PostgreSQL.
@@ -175,6 +180,22 @@ public sealed partial class VideoArchiveProcessingService(
             await new PostgresVideoProcessingJobRepository(database)
                 .RecoverExpiredAsync(token);
 
+            // Captions no longer wait for faces, so the background lane can hold the one
+            // video job slot. Wait for it before selecting or downloading anything (#1067).
+            var inspector = new PostgresVideoProcessingQueueInspector(database);
+            while (await inspector.GetOverviewAsync(token) is { } queue &&
+                   queue.Running > queue.ExpiredLeases)
+            {
+                Volatile.Write(ref _lastResult, "video-job-running");
+                if ((await new PostgresVideoPhotoPriorityProbe(database)
+                        .GetAsync(token)).PhotoWorkActive)
+                {
+                    Volatile.Write(ref _lastResult, "photos-first");
+                    return false;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(1), token);
+            }
+
             // A bounded operator-started recovery pass handles source-level
             // provisional video leases left by cancellation or a crash.
             await managedHydration.ReconcileUninspectedAsync(token);
@@ -211,9 +232,11 @@ public sealed partial class VideoArchiveProcessingService(
             string? facesBlocked = null;
             if (candidate is null && discovery == VideoDiscoveryOutcome.None)
             {
-                // No proxy work this cycle: suggest faces for one local video.
-                string? faces = await TryProcessNextFacesAsync(
+                // No proxy work this cycle: suggest faces for one video.
+                (bool found, string? faces) = await TryProcessNextFacesAsync(
                     coverage, ffmpeg, ffmpegHash, token);
+                if (found && faces is null)
+                    return false; // The original could not be made local; the result says why.
                 if (VideoFaceReadiness.IsBlocked(faces))
                     facesBlocked = faces; // reported instead of no-eligible-video
                 else if (faces is not null)
@@ -235,6 +258,14 @@ public sealed partial class VideoArchiveProcessingService(
                     Volatile.Write(ref _lastActivityResult,
                         discovery == VideoDiscoveryOutcome.Unsupported
                             ? "video-inspected-unsupported" : "video-inspected");
+                int onlineOnlyLeft = 0;
+                if (releaseRequests == 0 && facesBlocked is null &&
+                    discovery == VideoDiscoveryOutcome.None &&
+                    !preferences.Current.IncludeOnlineOnly)
+                    onlineOnlyLeft = await CountOnlineOnlyLeftAsync(
+                        coverage, quality.Version, fullRangeConversion.Version,
+                        hlgConversion.Version, ffmpegHash, token);
+                Volatile.Write(ref _onlineOnlyLeft, onlineOnlyLeft);
                 Volatile.Write(ref _lastResult,
                     releaseRequests > 0
                         ? "video-managed-release-requested"
@@ -242,6 +273,7 @@ public sealed partial class VideoArchiveProcessingService(
                             ? "video-inspected-unsupported"
                         : discovery == VideoDiscoveryOutcome.Supported
                             ? "video-inspected"
+                        : onlineOnlyLeft > 0 ? "online-only-left"
                         : facesBlocked ?? "no-eligible-video");
                 return discovery != VideoDiscoveryOutcome.None || releaseRequests > 0;
             }
@@ -250,91 +282,24 @@ public sealed partial class VideoArchiveProcessingService(
             VideoProxyEncodingProfile encodingProfile =
                 VideoProxyEncodingProfiles.ResolveForInput(
                     quality.Key, candidate.Input);
-            bool ownedHydration = false;
-            string? ownedPath = null;
-            try
+            return await WithLocalOriginalAsync(candidate, async (local, owned) =>
             {
-                Guid selectedJobId = candidate.JobId ?? Guid.Empty;
-                if (candidate is not null)
-                {
-                    var source = new OneDriveVideoAssetSource(
-                        SourceId.From(candidate.SourceId), candidate.Root);
-                    var reference = new SourceAssetReference(
-                        source.SourceId, candidate.Key);
-                    AssetAvailability availability =
-                        await source.GetAvailabilityAsync(reference, token);
-                    if (availability != AssetAvailability.Local)
-                    {
-                        if (!preferences.Current.IncludeOnlineOnly ||
-                            availability != AssetAvailability.OnlineOnly)
-                        {
-                            Volatile.Write(ref _lastResult,
-                                "online-only-skipped");
-                            return false;
-                        }
-                        // The source is a DB-vetted archive entry, never a
-                        // caller path. No duplicate archive downloads.
-                        ownedPath = ResolveOwnedSourcePath(
-                            candidate.Root, candidate.Key);
-                        // Reserve headroom on the SOURCE volume, which may
-                        // differ from the private derivative cache volume.
-                        VideoScratchCapacityGuard.EnsureCapacity(
-                            candidate.Root, candidate.Size);
-                        if (oneDrive.GetSyncClientAvailability() ==
-                            OneDriveSyncClientAvailability.Unavailable)
-                            throw new InvalidOperationException(
-                                "OneDrive is unavailable for video hydration.");
-                        // Use the same durable revision receipt and capacity/
-                        // concurrent-operation gate as photo hydration. No
-                        // video request may bypass configured storage limits.
-                        using CancellationTokenSource hydrationTimeout =
-                            CancellationTokenSource.CreateLinkedTokenSource(token);
-                        hydrationTimeout.CancelAfter(TimeSpan.FromMinutes(5));
-                        await managedHydration.RequestForSelectedAsync(
-                            candidate, ownedPath, hydrationTimeout.Token);
-                        ownedHydration = true;
-                        while (await source.GetAvailabilityAsync(
-                            reference, hydrationTimeout.Token) != AssetAvailability.Local)
-                        {
-                            if ((await new PostgresVideoPhotoPriorityProbe(database)
-                                    .GetAsync(hydrationTimeout.Token)).PhotoWorkActive)
-                                return false;
-                            await Task.Delay(TimeSpan.FromSeconds(2),
-                                hydrationTimeout.Token);
-                        }
-                    }
-                    else
-                    {
-                        // If a prior authorized Archive attempt hydrated
-                        // this source, recover its durable ownership after a
-                        // pause, worker crash or queued derivative retry.
-                        // Ordinary pre-existing local videos have no receipt
-                        // and are NEVER made app-owned by this lookup.
-                        ownedPath = ResolveOwnedSourcePath(
-                            candidate.Root, candidate.Key);
-                        ownedHydration = await managedHydration
-                            .ResumeIfManagedLocalAsync(
-                                candidate, ownedPath, token);
-                    }
+                if (new FileInfo(local).Length != candidate.Size)
+                    return false;
 
-                    string local = source.GetLocalPath(reference);
-                    if (new FileInfo(local).Length != candidate.Size)
-                        return false;
-
-                    var identity = new VideoDerivativeJobIdentity(
-                        AssetRevisionId.From(candidate.RevisionId),
-                        VideoDerivativeKind.PlayableProxy, "wi0188-v1",
-                        encodingProfile.Version, ffmpegHash);
-                    var admission = new VideoProcessingCandidate(
-                        IsCurrentRevision: true, IsExcluded: false,
-                        IsLocallyAvailable: true, HasSupportedInspection: true,
-                        SourceBytes: candidate.Size,
-                        ExpectedTemporaryBytes: candidate.Size + 256L * 1024 * 1024,
-                        RequestedFrames: 0);
-                    if (candidate.JobId is null)
-                        selectedJobId = await new PostgresVideoProcessingJobRepository(database)
-                            .EnqueueAsync(identity, JobBudget, admission, token);
-                }
+                var identity = new VideoDerivativeJobIdentity(
+                    AssetRevisionId.From(candidate.RevisionId),
+                    VideoDerivativeKind.PlayableProxy, "wi0188-v1",
+                    encodingProfile.Version, ffmpegHash);
+                var admission = new VideoProcessingCandidate(
+                    IsCurrentRevision: true, IsExcluded: false,
+                    IsLocallyAvailable: true, HasSupportedInspection: true,
+                    SourceBytes: candidate.Size,
+                    ExpectedTemporaryBytes: candidate.Size + 256L * 1024 * 1024,
+                    RequestedFrames: 0);
+                Guid selectedJobId = candidate.JobId ??
+                    await new PostgresVideoProcessingJobRepository(database)
+                        .EnqueueAsync(identity, JobBudget, admission, token);
 
                 var adapter = new VideoExperimentalProxyAdapter(
                     database, ffmpeg, ffprobe, ffprobeHash, cache, ToolBudget,
@@ -349,64 +314,18 @@ public sealed partial class VideoArchiveProcessingService(
                 if (result.Failure is not null)
                     Volatile.Write(ref _lastAttemptFailure,
                         VideoAttemptFailureDiagnostics.Sanitize(result.Failure));
-                return result.Claimed || candidate is not null ||
-                    discovery != VideoDiscoveryOutcome.None;
-            }
-            finally
-            {
-                // A video worker may not clear an app/user pin simply because
-                // its attempt completed. Check current source eligibility and
-                // dependent jobs through a fresh database read, as well as
-                // current Files On-Demand state and photo priority.
-                //
-                // New video hydration does not +p. If the user pins the
-                // original meanwhile (or a legacy app +p receipt exists),
-                // its pin is never cleared by video cleanup.
-                // Pre-existing user-local originals remain unowned.
-                if (ownedHydration && ownedPath is not null)
+
+                // One download serves both steps: look for faces before the
+                // downloaded original is made online-only again (#1067).
+                if (owned && result.Published &&
+                    await TryProcessFacesOfAsync(
+                        candidate.RevisionId, ffmpeg, ffmpegHash, token) is { } faces)
                 {
-                    try
-                    {
-                        using CancellationTokenSource cleanup =
-                            new(TimeSpan.FromSeconds(15));
-                        // Retain persistent ownership across Archive cycles
-                        // and process restarts, even if the video job fails.
-                        await managedHydration.TouchAsync(
-                            candidate.RevisionId, cleanup.Token);
-                        var availability = oneDrive.GetState(ownedPath);
-                        (bool current, bool dependents) =
-                            await ReadVideoReleaseEvidenceAsync(
-                                database, candidate.RevisionId, cleanup.Token);
-                        bool photoWork = (await new PostgresVideoPhotoPriorityProbe(
-                                database).GetAsync(cleanup.Token)).PhotoWorkActive;
-                        string decision = VideoHydrationReleaseGuard.Evaluate(
-                            ownedHydration, availability, current,
-                            dependents, photoWork);
-                        if (decision == VideoHydrationReleaseGuard.ReleaseAllowed)
-                        {
-                            // Never clear +p. Transient, unpinned app
-                            // hydrations are offered back with +u only.
-                            // The committed release admission is serialized
-                            // with new queued/restarted derivative jobs.
-                            await managedHydration.ReleaseIfIdleAsync(
-                                candidate, ownedPath, cleanup.Token);
-                        }
-                        else
-                        {
-                            logger.LogInformation(
-                                "Managed video source retained under WI-0207 safety guard: {ReasonCode}.",
-                                decision);
-                        }
-                    }
-                    catch (Exception)
-                    {
-                        // Do not undo successful playable MP4 publication and
-                        // never log private source paths or platform errors.
-                        logger.LogWarning(
-                            "Managed video source release check failed; original retained.");
-                    }
+                    Volatile.Write(ref _lastResult, faces);
+                    Volatile.Write(ref _lastActivityResult, faces);
                 }
-            }
+                return true;
+            }, token);
         }
         catch (OperationCanceledException) when (active.IsCancellationRequested)
         {
@@ -437,6 +356,147 @@ public sealed partial class VideoArchiveProcessingService(
                 _active = null;
             }
             active.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Runs one video step while its original is local. An online-only original is downloaded
+    /// first, only with the opt-in and through the shared managed limits, and made online-only
+    /// again afterwards. An original that was already local has no receipt and is never released.
+    /// </summary>
+    /// <param name="work">Gets the local path and whether we own the download.</param>
+    /// <returns>The step's answer, or false (with the reason in LastResult) when it did not run.</returns>
+    private async Task<bool> WithLocalOriginalAsync(
+        VideoArchiveCandidate candidate, Func<string, bool, Task<bool>> work,
+        CancellationToken token)
+    {
+        bool ownedHydration = false;
+        string? ownedPath = null;
+        try
+        {
+            var source = new OneDriveVideoAssetSource(
+                SourceId.From(candidate.SourceId), candidate.Root);
+            var reference = new SourceAssetReference(
+                source.SourceId, candidate.Key);
+            AssetAvailability availability =
+                await source.GetAvailabilityAsync(reference, token);
+            if (availability != AssetAvailability.Local)
+            {
+                if (!preferences.Current.IncludeOnlineOnly ||
+                    availability != AssetAvailability.OnlineOnly)
+                {
+                    Volatile.Write(ref _lastResult,
+                        "online-only-skipped");
+                    return false;
+                }
+                // The source is a DB-vetted archive entry, never a
+                // caller path. No duplicate archive downloads.
+                ownedPath = ResolveOwnedSourcePath(
+                    candidate.Root, candidate.Key);
+                // Reserve headroom on the SOURCE volume, which may
+                // differ from the private derivative cache volume.
+                VideoScratchCapacityGuard.EnsureCapacity(
+                    candidate.Root, candidate.Size);
+                if (oneDrive.GetSyncClientAvailability() ==
+                    OneDriveSyncClientAvailability.Unavailable)
+                    throw new InvalidOperationException(
+                        "OneDrive is unavailable for video hydration.");
+                // Use the same durable revision receipt and capacity/
+                // concurrent-operation gate as photo hydration. No
+                // video request may bypass configured storage limits.
+                using CancellationTokenSource hydrationTimeout =
+                    CancellationTokenSource.CreateLinkedTokenSource(token);
+                hydrationTimeout.CancelAfter(DownloadTimeout);
+                await managedHydration.RequestForSelectedAsync(
+                    candidate, ownedPath, hydrationTimeout.Token);
+                ownedHydration = true;
+                while (await source.GetAvailabilityAsync(
+                    reference, hydrationTimeout.Token) != AssetAvailability.Local)
+                {
+                    if ((await new PostgresVideoPhotoPriorityProbe(database)
+                            .GetAsync(hydrationTimeout.Token)).PhotoWorkActive)
+                    {
+                        Volatile.Write(ref _lastResult, "photos-first");
+                        return false;
+                    }
+                    await Task.Delay(TimeSpan.FromSeconds(2),
+                        hydrationTimeout.Token);
+                }
+            }
+            else
+            {
+                // If a prior authorized Archive attempt hydrated
+                // this source, recover its durable ownership after a
+                // pause, worker crash or queued derivative retry.
+                // Ordinary pre-existing local videos have no receipt
+                // and are NEVER made app-owned by this lookup.
+                ownedPath = ResolveOwnedSourcePath(
+                    candidate.Root, candidate.Key);
+                ownedHydration = await managedHydration
+                    .ResumeIfManagedLocalAsync(
+                        candidate, ownedPath, token);
+            }
+
+            return await work(source.GetLocalPath(reference), ownedHydration);
+        }
+        finally
+        {
+            // A video worker may not clear an app/user pin simply because
+            // its attempt completed. Check current source eligibility and
+            // dependent jobs through a fresh database read, as well as
+            // current Files On-Demand state and photo priority.
+            //
+            // New video hydration does not +p. If the user pins the
+            // original meanwhile (or a legacy app +p receipt exists),
+            // its pin is never cleared by video cleanup.
+            // Pre-existing user-local originals remain unowned.
+            //
+            // A download that timed out, was paused or yielded to photos can still finish
+            // in OneDrive. Its receipt stays open without a release request, so a later
+            // advance uses the file or makes it online-only again.
+            if (ownedHydration && ownedPath is not null)
+            {
+                try
+                {
+                    using CancellationTokenSource cleanup =
+                        new(TimeSpan.FromSeconds(15));
+                    // Retain persistent ownership across Archive cycles
+                    // and process restarts, even if the video job fails.
+                    await managedHydration.TouchAsync(
+                        candidate.RevisionId, cleanup.Token);
+                    var availability = oneDrive.GetState(ownedPath);
+                    (bool current, bool dependents) =
+                        await ReadVideoReleaseEvidenceAsync(
+                            database, candidate.RevisionId, cleanup.Token);
+                    bool photoWork = (await new PostgresVideoPhotoPriorityProbe(
+                            database).GetAsync(cleanup.Token)).PhotoWorkActive;
+                    string decision = VideoHydrationReleaseGuard.Evaluate(
+                        ownedHydration, availability, current,
+                        dependents, photoWork);
+                    if (decision == VideoHydrationReleaseGuard.ReleaseAllowed)
+                    {
+                        // Never clear +p. Transient, unpinned app
+                        // hydrations are offered back with +u only.
+                        // The committed release admission is serialized
+                        // with new queued/restarted derivative jobs.
+                        await managedHydration.ReleaseIfIdleAsync(
+                            candidate, ownedPath, cleanup.Token);
+                    }
+                    else
+                    {
+                        logger.LogInformation(
+                            "Managed video source retained under WI-0207 safety guard: {ReasonCode}.",
+                            decision);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Do not undo successful playable MP4 publication and
+                    // never log private source paths or platform errors.
+                    logger.LogWarning(
+                        "Managed video source release check failed; original retained.");
+                }
+            }
         }
     }
 
@@ -573,6 +633,104 @@ public sealed partial class VideoArchiveProcessingService(
     private enum VideoDiscoveryOutcome { None, Supported, Unsupported }
 
     /// <summary>
+    /// Visits the not-yet-inspected videos of the included folders, from file metadata only,
+    /// until <paramref name="visit"/> returns false.
+    /// </summary>
+    private async Task ScanUninspectedAsync(
+        ArchiveCoverageState coverage, OneDriveVideoAssetSource videos,
+        bool includeOnlineOnly, Func<SourceAsset, bool> visit, CancellationToken token)
+    {
+        HashSet<string> inspected = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> excluded = new(StringComparer.OrdinalIgnoreCase);
+        await using (NpgsqlConnection db = await database.OpenConnectionAsync(token))
+        await using (NpgsqlCommand known = db.CreateCommand())
+        {
+            known.CommandText = """
+                SELECT asset.source_key FROM assets asset
+                JOIN asset_revisions revision ON revision.asset_id=asset.id
+                JOIN video_revision_metadata metadata
+                  ON metadata.asset_revision_id=revision.id
+                WHERE asset.source_id=@source AND asset.media_kind='video'
+                  AND asset.deleted_at_utc IS NULL
+                  AND revision.media_kind='video';
+                """;
+            known.Parameters.AddWithValue("source", videos.SourceId.Value);
+            await using NpgsqlDataReader reader = await known.ExecuteReaderAsync(token);
+            while (await reader.ReadAsync(token))
+                inspected.Add(reader.GetString(0));
+        }
+        await using (NpgsqlConnection db = await database.OpenConnectionAsync(token))
+        await using (NpgsqlCommand exclusions = db.CreateCommand())
+        {
+            exclusions.CommandText = """
+                SELECT source_key FROM source_copy_exclusions WHERE source_id=@source;
+                """;
+            exclusions.Parameters.AddWithValue("source", videos.SourceId.Value);
+            await using NpgsqlDataReader reader =
+                await exclusions.ExecuteReaderAsync(token);
+            while (await reader.ReadAsync(token))
+                excluded.Add(reader.GetString(0));
+        }
+
+        foreach (string folder in coverage.IncludedFolders)
+        {
+            try
+            {
+                await foreach (SourceAsset video in videos.EnumerateAsync(
+                    new SourceScanOptions(folder), token))
+                {
+                    if (VideoFirstInspectionAdmission.CanDiscover(
+                            video,
+                            inspected.Contains(video.Reference.ItemKey),
+                            excluded.Contains(video.Reference.ItemKey),
+                            includeOnlineOnly) &&
+                        !visit(video))
+                        return;
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // Missing included folders never authorize unrelated sources.
+            }
+        }
+    }
+
+    /// <summary>
+    /// How many videos still need inspection, a playable version or faces and are online-only.
+    /// Live file attributes only; nothing is opened or downloaded (#1067).
+    /// </summary>
+    private async Task<int> CountOnlineOnlyLeftAsync(
+        ArchiveCoverageState coverage, string sdrPresetVersion,
+        string fullRangePresetVersion, string hlgPresetVersion,
+        string toolSha256, CancellationToken token)
+    {
+        HashSet<string> left = new(StringComparer.OrdinalIgnoreCase);
+        VideoArchiveCandidate[] candidates =
+        [
+            .. await ReadQueuedAsync(sdrPresetVersion, fullRangePresetVersion,
+                hlgPresetVersion, toolSha256, token),
+            .. await ReadPendingAsync(toolSha256, sdrPresetVersion,
+                fullRangePresetVersion, hlgPresetVersion, token),
+            .. await ReadFaceCandidatesAsync(database, toolSha256, token),
+        ];
+        foreach (VideoArchiveCandidate candidate in candidates)
+        {
+            if (VideoArchiveCandidateSelector.IsIncluded(coverage, candidate) &&
+                await ReadAvailabilityAsync(candidate, token) == AssetAvailability.OnlineOnly)
+                left.Add(candidate.Key);
+        }
+        await ScanUninspectedAsync(coverage,
+            new OneDriveVideoAssetSource(coverage.Source.SourceId, coverage.Source.RootLocator),
+            includeOnlineOnly: true, video =>
+            {
+                if (video.Availability == AssetAvailability.OnlineOnly)
+                    left.Add(video.Reference.ItemKey);
+                return true;
+            }, token);
+        return left.Count;
+    }
+
+    /// <summary>
     /// One bounded local-first video inspection. A never-inspected online-only
     /// video enters the same Archive cycle only with the separate opt-in,
     /// durable provisional SOURCE ownership, and shared hydration admission.
@@ -591,69 +749,15 @@ public sealed partial class VideoArchiveProcessingService(
         var videos = new OneDriveVideoAssetSource(
             sourceState.SourceId, sourceState.RootLocator);
 
-        HashSet<string> inspected = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> excluded = new(StringComparer.OrdinalIgnoreCase);
-        await using (NpgsqlConnection db = await database.OpenConnectionAsync(token))
-        await using (NpgsqlCommand known = db.CreateCommand())
-        {
-            known.CommandText = """
-                SELECT asset.source_key FROM assets asset
-                JOIN asset_revisions revision ON revision.asset_id=asset.id
-                JOIN video_revision_metadata metadata
-                  ON metadata.asset_revision_id=revision.id
-                WHERE asset.source_id=@source AND asset.media_kind='video'
-                  AND asset.deleted_at_utc IS NULL
-                  AND revision.media_kind='video';
-                """;
-            known.Parameters.AddWithValue("source", sourceState.SourceId.Value);
-            await using NpgsqlDataReader reader = await known.ExecuteReaderAsync(token);
-            while (await reader.ReadAsync(token))
-                inspected.Add(reader.GetString(0));
-        }
-        await using (NpgsqlConnection db = await database.OpenConnectionAsync(token))
-        await using (NpgsqlCommand exclusions = db.CreateCommand())
-        {
-            exclusions.CommandText = """
-                SELECT source_key FROM source_copy_exclusions WHERE source_id=@source;
-                """;
-            exclusions.Parameters.AddWithValue("source", sourceState.SourceId.Value);
-            await using NpgsqlDataReader reader =
-                await exclusions.ExecuteReaderAsync(token);
-            while (await reader.ReadAsync(token))
-                excluded.Add(reader.GetString(0));
-        }
-
+        bool includeOnlineOnly = preferences.Current.IncludeOnlineOnly;
         SourceAsset? localCandidate = null;
         SourceAsset? onlineCandidate = null;
-        foreach (string folder in coverage.IncludedFolders)
+        await ScanUninspectedAsync(coverage, videos, includeOnlineOnly, video =>
         {
-            try
-            {
-                await foreach (SourceAsset video in videos.EnumerateAsync(
-                    new SourceScanOptions(folder), token))
-                {
-                    if (!VideoFirstInspectionAdmission.CanDiscover(
-                            video,
-                            inspected.Contains(video.Reference.ItemKey),
-                            excluded.Contains(video.Reference.ItemKey),
-                            preferences.Current.IncludeOnlineOnly))
-                        continue;
-                    if (video.Availability == AssetAvailability.Local)
-                    {
-                        localCandidate ??= video;
-                        break;
-                    }
-                    if (preferences.Current.IncludeOnlineOnly &&
-                        video.Availability == AssetAvailability.OnlineOnly)
-                        onlineCandidate ??= video;
-                }
-            }
-            catch (DirectoryNotFoundException)
-            {
-                // Missing included folders never authorize unrelated sources.
-            }
-            if (localCandidate is not null) break;
-        }
+            if (video.Availability == AssetAvailability.Local) localCandidate = video;
+            else onlineCandidate ??= video;
+            return localCandidate is null;
+        }, token);
 
         SourceAsset? selected = localCandidate ?? onlineCandidate;
         if (selected is null) return VideoDiscoveryOutcome.None;
@@ -885,6 +989,14 @@ public sealed partial class VideoArchiveProcessingService(
     private async Task<VideoArchiveCandidate?> FindOldestQueuedAsync(
         ArchiveCoverageState coverage, bool includeOnlineOnly,
         string sdrPresetVersion, string fullRangePresetVersion,
+        string hlgPresetVersion, string toolSha256, CancellationToken token) =>
+        await VideoArchiveCandidateSelector.SelectAsync(
+            coverage, await ReadQueuedAsync(sdrPresetVersion, fullRangePresetVersion,
+                hlgPresetVersion, toolSha256, token),
+            includeOnlineOnly, ReadAvailabilityAsync, token);
+
+    private async Task<IReadOnlyList<VideoArchiveCandidate>> ReadQueuedAsync(
+        string sdrPresetVersion, string fullRangePresetVersion,
         string hlgPresetVersion, string toolSha256, CancellationToken token)
     {
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
@@ -937,13 +1049,21 @@ public sealed partial class VideoArchiveProcessingService(
                     reader.GetString(4), reader.GetInt64(5), reader.GetGuid(0),
                     InputClass(reader, 6)));
         }
-        return await VideoArchiveCandidateSelector.SelectAsync(
-            coverage, candidates, includeOnlineOnly, ReadAvailabilityAsync, token);
+        return candidates;
     }
 
     private async Task<VideoArchiveCandidate?> FindPendingAsync(
         ArchiveCoverageState coverage, string toolSha256,
         bool includeOnlineOnly, string sdrPresetVersion,
+        string fullRangePresetVersion, string hlgPresetVersion,
+        CancellationToken token) =>
+        await VideoArchiveCandidateSelector.SelectAsync(
+            coverage, await ReadPendingAsync(toolSha256, sdrPresetVersion,
+                fullRangePresetVersion, hlgPresetVersion, token),
+            includeOnlineOnly, ReadAvailabilityAsync, token);
+
+    private async Task<IReadOnlyList<VideoArchiveCandidate>> ReadPendingAsync(
+        string toolSha256, string sdrPresetVersion,
         string fullRangePresetVersion, string hlgPresetVersion,
         CancellationToken token)
     {
@@ -978,6 +1098,7 @@ public sealed partial class VideoArchiveProcessingService(
                   WHEN metadata.pixel_format='yuvj420p' THEN @fullrange
                   ELSE @preset END) AND job.tool_sha256=@tool
                     AND job.policy_version='wi0188-v1')
+              {{NotReleasingPredicate}}
             ORDER BY metadata.duration_seconds, revision.id;
             """;
         query.Parameters.AddWithValue("max", MaxSourceBytes);
@@ -994,9 +1115,17 @@ public sealed partial class VideoArchiveProcessingService(
                     reader.GetString(3), reader.GetInt64(4), null,
                     InputClass(reader, 5)));
         }
-        return await VideoArchiveCandidateSelector.SelectAsync(
-            coverage, candidates, includeOnlineOnly, ReadAvailabilityAsync, token);
+        return candidates;
     }
+
+    // A video that is being made online-only again is not started until that is confirmed.
+    private const string NotReleasingPredicate = """
+        AND NOT EXISTS (
+            SELECT 1 FROM asset_revision_managed_hydrations managed
+            WHERE managed.asset_revision_id=revision.id
+              AND managed.release_requested_at_utc IS NOT NULL
+              AND managed.released_at_utc IS NULL)
+        """;
 
     private static VideoProxyInputClass InputClass(NpgsqlDataReader reader, int first) =>
         VideoProxyEncodingProfiles.InputClassOf(
@@ -1026,7 +1155,7 @@ public static class VideoFirstInspectionAdmission
     {
         ArgumentNullException.ThrowIfNull(source);
         if (alreadyInspected || excluded ||
-            source.SizeBytes is < 1 or > 256L * 1024 * 1024 ||
+            source.SizeBytes is < 1 or > VideoInputLimits.MaximumSourceBytes ||
             source.MediaType is not ("video/mp4" or "video/quicktime") ||
             Path.GetExtension(source.Reference.ItemKey).ToLowerInvariant()
                 is not (".mov" or ".mp4"))

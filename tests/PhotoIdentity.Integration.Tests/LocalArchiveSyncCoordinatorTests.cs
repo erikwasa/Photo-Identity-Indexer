@@ -8,6 +8,73 @@ namespace PhotoIdentity_Integration_Tests;
 public sealed class LocalArchiveSyncCoordinatorTests
 {
     [Fact]
+    public async Task Sync_records_video_availability_from_attributes_without_opening_the_file()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string root = Path.Combine(directory, "archive");
+            Directory.CreateDirectory(Path.Combine(root, "in"));
+            Directory.CreateDirectory(Path.Combine(root, "out"));
+            string[] keys = ["in/local.mp4", "in/online.mov", "in/missing.mp4", "in/excluded.mp4", "out/other.mp4"];
+            foreach (string key in keys.Where(key => key != "in/missing.mp4"))
+                await File.WriteAllBytesAsync(Path.Combine(root, key), [1]);
+            if (OperatingSystem.IsWindows())
+                File.SetAttributes(Path.Combine(root, "in/online.mov"), FileAttributes.Offline);
+
+            PostgresTestCatalogueDatabase database = new(Path.Combine(directory, "catalogue"));
+            await database.InitializeAsync();
+            var source = await new PostgresLocalBatchRepository(database)
+                .GetOrCreateLocalFolderSourceAsync(root, Utc(10));
+            await using (var connection = await database.OpenConnectionAsync())
+            await using (var seed = connection.CreateCommand())
+            {
+                seed.CommandText = """
+                    INSERT INTO assets(id, source_id, source_key, media_kind, created_at_utc)
+                    SELECT gen_random_uuid(), @source, k, 'video', now() FROM unnest(@keys) AS t(k);
+                    """;
+                seed.Parameters.AddWithValue("source", source.Id.Value);
+                seed.Parameters.AddWithValue("keys", keys);
+                await seed.ExecuteNonQueryAsync();
+            }
+            await new PostgresSourceCopyExclusionRepository(database)
+                .ExcludeAsync(source.Id, "in/excluded.mp4", Utc(10));
+            LocalArchiveSyncCoordinator coordinator = new(
+                new ArchiveSourceCatalogueScanner(database, new PostgresArchiveSourceScanBatchRepository(database)),
+                availability: new PostgresArchiveAvailabilityRepository(database));
+
+            // Exclusive locks: any attempt to open a video would fail.
+            using (new FileStream(Path.Combine(root, "in/local.mp4"), FileMode.Open, FileAccess.Read, FileShare.None))
+            using (new FileStream(Path.Combine(root, "in/online.mov"), FileMode.Open, FileAccess.Read, FileShare.None))
+                await coordinator.SyncAsync(
+                    new LocalFolderAssetSource(source.Id, root),
+                    new ArchiveCatalogueSource(source.Id, source.Kind, source.RootLocator, source.CreatedAtUtc),
+                    ["in"], Utc(10));
+
+            List<string> recorded = [];
+            await using (var connection = await database.OpenConnectionAsync())
+            await using (var read = connection.CreateCommand())
+            {
+                read.CommandText = """
+                    SELECT asset.source_key || ' ' || state.availability
+                    FROM archive_asset_availability state JOIN assets asset ON asset.id = state.asset_id
+                    ORDER BY asset.source_key;
+                    """;
+                await using var reader = await read.ExecuteReaderAsync();
+                while (await reader.ReadAsync()) recorded.Add(reader.GetString(0));
+            }
+            Assert.Equal(
+                ["in/local.mp4 local", "in/missing.mp4 unavailable",
+                    OperatingSystem.IsWindows() ? "in/online.mov online-only" : "in/online.mov local"],
+                recorded);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(directory);
+        }
+    }
+
+    [Fact]
     public async Task Expanding_month_folders_to_year_reuses_existing_assets_and_discovers_new_children()
     {
         string directory = CreateTemporaryDirectory();

@@ -16,8 +16,8 @@ public sealed record VideoEnrichmentFailure(
 
 /// <summary>
 /// #1033 background enrichment queue, derived from rows the catalogue already keeps.
-/// A candidate is a current, non-deleted, non-excluded video whose Analysis is done
-/// (#1031) and that has a published playable copy. Source availability is deliberately
+/// A candidate is a current, non-deleted, non-excluded video that has a published playable
+/// copy, with or without finished faces (#1067). Source availability is deliberately
 /// not a filter: enrichment reads only the playable copy and stored GPS.
 /// </summary>
 public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase database)
@@ -110,10 +110,6 @@ public sealed class PostgresVideoEnrichmentRepository(PostgresCatalogueDatabase 
                 AND job.derivative_kind = 'PlayableProxy'
                 AND job.policy_version = 'wi0188-v1'
                 AND job.preset_version IN {{VideoColourSignal.PlayableProxyPresetsSql}})
-          -- Analysis is done (#1031): with a playable copy, that leaves faces.
-          AND EXISTS (
-              SELECT 1 FROM video_face_evidence_batches faces
-              WHERE faces.asset_revision_id = revision.id)
         """;
 
     private static readonly string PosterDueSql = StepDueSql(PosterStep, PosterDoneSql);

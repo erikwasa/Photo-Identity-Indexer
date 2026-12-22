@@ -179,7 +179,8 @@ public static class VideoProcessingEndpoints
                         .Select(step => new VideoProgressStepResponse(step.Step, step.State, step.Reason))
                         .ToArray()
                     : null))
-                .ToArray()));
+                .ToArray(),
+            processor.OnlineOnlyLeft));
     }
 
     private static async Task<IResult> UpdateAsync(

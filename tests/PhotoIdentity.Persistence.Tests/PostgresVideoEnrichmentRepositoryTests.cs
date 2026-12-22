@@ -12,12 +12,12 @@ public sealed class PostgresVideoEnrichmentRepositoryTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
 
-    // 0 ready (online-only original), 1 no faces yet, 2 deleted, 3 excluded,
+    // 0 ready (online-only original), 1 ready without faces (#1067), 2 deleted, 3 excluded,
     // 4 no playable copy, 5 poster + manual place done, 6 superseded by a newer revision.
-    private const int Ready = 0, Done = 5, Stale = 6;
+    private const int Ready = 0, NoFaces = 1, Done = 5, Stale = 6;
 
     [Fact]
-    public async Task Candidates_are_analysed_current_videos_with_a_playable_copy_whatever_the_original()
+    public async Task Candidates_are_current_videos_with_a_playable_copy_whatever_the_original_or_faces()
     {
         await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
         await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
@@ -34,13 +34,21 @@ public sealed class PostgresVideoEnrichmentRepositoryTests
         next = await queue.FindNextAsync(Now, poster: false, location: true);
         Assert.Equal((false, true), (next!.PosterDue, next.LocationDue));
         Assert.Null(await queue.FindNextAsync(Now, poster: false, location: false));
-        Assert.Equal(new VideoEnrichmentCounts(1, 0), await queue.CountAsync(Now, true, true));
+        Assert.Equal(new VideoEnrichmentCounts(2, 0), await queue.CountAsync(Now, true, true));
 
         // Nothing else is ever offered, so it can't be enriched by mistake.
         await queue.RecordFailureAsync(AssetRevisionId.From(revisions[Ready]), "poster", "timeout", Now);
         await queue.RecordFailureAsync(AssetRevisionId.From(revisions[Ready]), "location", "no-result", Now);
+        next = await queue.FindNextAsync(Now, poster: true, location: true, captions: true,
+            captionsSkipped: [revisions[Ready]]);
+        Assert.Equal(revisions[NoFaces], next!.RevisionId.Value);
+        Assert.True(next.PosterDue && next.LocationDue && next.CaptionsDue);
+        Assert.Equal(new VideoEnrichmentCounts(1, 1), await queue.CountAsync(Now, true, true));
+        await FinishNoFacesAsync(queue, revisions);
         Assert.Null(await queue.FindNextAsync(Now, true, true));
-        Assert.Equal(new VideoEnrichmentCounts(0, 1), await queue.CountAsync(Now, true, true));
+        Assert.Equal(new VideoEnrichmentCounts(0, 2), await queue.CountAsync(Now, true, true));
+        await queue.ClearFailureAsync(AssetRevisionId.From(revisions[NoFaces]), "poster");
+        await queue.ClearFailureAsync(AssetRevisionId.From(revisions[NoFaces]), "location");
 
         // Every failure on an eligible video is listed for Retry; a superseded one is not.
         await queue.RecordFailureAsync(AssetRevisionId.From(revisions[Stale]), "poster", "timeout", Now.AddMinutes(5));
@@ -60,6 +68,7 @@ public sealed class PostgresVideoEnrichmentRepositoryTests
         (_, Guid[] revisions) = await SeedAsync(database);
         var queue = new PostgresVideoEnrichmentRepository(database);
         AssetRevisionId ready = AssetRevisionId.From(revisions[Ready]);
+        await FinishNoFacesAsync(queue, revisions);
 
         await queue.RecordFailureAsync(ready, "poster", "timeout", Now);
         VideoEnrichmentCandidate? next = await queue.FindNextAsync(Now.AddMinutes(1), true, true);
@@ -106,6 +115,14 @@ public sealed class PostgresVideoEnrichmentRepositoryTests
         Assert.Equal(0L, await count.ExecuteScalarAsync());
     }
 
+    /// <summary>Leaves only the Ready video due: three failures stop a step for good.</summary>
+    private static async Task FinishNoFacesAsync(PostgresVideoEnrichmentRepository queue, Guid[] revisions)
+    {
+        foreach (string step in new[] { "poster", "location" })
+            for (int attempt = 0; attempt < 3; attempt++)
+                await queue.RecordFailureAsync(AssetRevisionId.From(revisions[NoFaces]), step, "timeout", Now);
+    }
+
     private static (string State, string? Reason) Find(IReadOnlyList<VideoProcessingStep> steps, string step) =>
         steps.Where(s => s.Step == step).Select(s => (s.State, s.Reason)).Single();
 
@@ -133,9 +150,9 @@ public sealed class PostgresVideoEnrichmentRepositoryTests
                 observed_at_utc, media_type, media_kind)
             VALUES (@newer, @a6, repeat('9', 64), 100, @now + interval '1 day', 'video/mp4', 'video');
             INSERT INTO video_revision_metadata(asset_revision_id, inspection_status,
-                color_transfer, pixel_format, gps_latitude, gps_longitude,
+                color_transfer, pixel_format, duration_seconds, gps_latitude, gps_longitude,
                 inspected_at_utc, tool_sha256, inspection_profile_id)
-            SELECT r, 'supported', 'bt709', 'yuv420p', 59.3, 18.1, @now, repeat('e', 64), 'synthetic'
+            SELECT r, 'supported', 'bt709', 'yuv420p', 10, 59.3, 18.1, @now, repeat('e', 64), 'synthetic'
             FROM unnest(@revisions || @newer) AS t(r);
             INSERT INTO archive_asset_availability(asset_id, availability, checked_at_utc)
             VALUES (@a0, 'online-only', @now);

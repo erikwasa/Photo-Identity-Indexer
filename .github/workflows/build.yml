@@ -155,7 +155,7 @@ jobs:
           Start-Service -Name $service.Name
           $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
           $env:PHOTOIDENTITY_TEST_POSTGRES_ADMIN_CONNECTION_STRING = 'Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=root;Pooling=false'
-          dotnet test tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~VideoFaceGeneratedClipTests|FullyQualifiedName~VideoFaceCloseup|FullyQualifiedName~VideoHlgGeneratedClipTests|FullyQualifiedName~VideoEnrichmentLaneTests" --logger "console;verbosity=detailed" 2>&1 | Tee-Object -FilePath video-face-tests.log
+          dotnet test tests/PhotoIdentity.Integration.Tests/PhotoIdentity.Integration.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~VideoFaceGeneratedClipTests|FullyQualifiedName~VideoFaceCloseup|FullyQualifiedName~VideoHlgGeneratedClipTests|FullyQualifiedName~VideoEnrichmentLaneTests|FullyQualifiedName~VideoOnlineOnlyFacesTests" --logger "console;verbosity=detailed" 2>&1 | Tee-Object -FilePath video-face-tests.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $timing = Select-String -Path video-face-tests.log -Pattern 'VIDEO-FACE-4K-TIMING: .*' | Select-Object -First 1
           if ($null -eq $timing) { throw 'The 4K clip test did not run.' }

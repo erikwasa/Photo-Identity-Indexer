@@ -28,6 +28,83 @@ public sealed class PostgresArchiveVideoItemsTests
         ("mix/v7-missing.mp4", "missing"),
     ];
 
+    // #1067: the same colour rules, playable presets and limits as the video step.
+    private static readonly (string Key, string Analysis)[] ExpectedColourAndLimits =
+    [
+        ("colour/c0-hlg-no-playable.mp4", "pending"),
+        ("colour/c1-hlg-no-faces.mp4", "pending"),
+        ("colour/c2-hlg-done.mp4", "analysed"),
+        ("colour/c3-unmarked-8bit.mp4", "pending"),
+        ("colour/c4-unmarked-10bit.mp4", "analysed"),
+        ("colour/c5-pq.mp4", "analysed"),
+        ("colour/c6-too-large-uninspected.mp4", "analysed"),
+        ("colour/c7-too-large.mp4", "analysed"),
+    ];
+
+    [Fact]
+    public async Task Analysis_uses_the_video_steps_colour_rules_presets_and_limits()
+    {
+        await using PostgresTestDatabaseLease lease = await PostgresTestContainer.CreateDatabaseAsync();
+        await using PostgresCatalogueDatabase database = new(lease.ConnectionString);
+        Assert.Null((await database.TryInitializeAsync()).Error);
+        SourceId source = SourceId.New();
+        DateTimeOffset now = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
+        await using (NpgsqlCommand seed = connection.CreateCommand())
+        {
+            seed.CommandText = """
+                INSERT INTO sources(id, kind, root_locator, created_at_utc)
+                VALUES (@source, 'local-folder', 'synthetic-root', @now);
+                INSERT INTO assets(id, source_id, source_key, media_kind, created_at_utc)
+                SELECT gen_random_uuid(), @source, k, 'video', @now FROM unnest(@keys) AS t(k);
+                INSERT INTO asset_revisions(id, asset_id, content_sha256, size_bytes,
+                    observed_at_utc, media_type, media_kind)
+                SELECT gen_random_uuid(), id, md5(source_key) || md5(source_key),
+                    CASE WHEN source_key LIKE '%too-large%' THEN 268435457 ELSE 100 END,
+                    @now, 'video/mp4', 'video' FROM assets;
+                CREATE TEMP TABLE clip ON COMMIT PRESERVE ROWS AS
+                SELECT revision.id, substring(asset.source_key from 'c[0-9]') AS name
+                FROM assets asset JOIN asset_revisions revision ON revision.asset_id = asset.id;
+                INSERT INTO video_revision_metadata(asset_revision_id, inspection_status,
+                    color_transfer, pixel_format, inspected_at_utc, tool_sha256, inspection_profile_id)
+                SELECT id, 'supported',
+                    CASE WHEN name IN ('c0','c1','c2') THEN 'arib-std-b67'
+                         WHEN name = 'c5' THEN 'smpte2084' WHEN name = 'c7' THEN 'bt709' END,
+                    CASE WHEN name IN ('c3','c7') THEN 'yuv420p' ELSE 'yuv420p10le' END,
+                    @now, repeat('e', 64), 'synthetic'
+                FROM clip WHERE name <> 'c6';
+                INSERT INTO video_processing_jobs(id, asset_revision_id, idempotency_key,
+                    derivative_kind, policy_version, preset_version, tool_sha256, source_bytes,
+                    reserved_temporary_bytes, requested_frames, status, attempt_count, completed_at_utc)
+                SELECT gen_random_uuid(), id, md5(name) || md5(name), 'PlayableProxy', 'wi0188-v1',
+                    @hlg, repeat('f', 64), 100, 100, 0, 'succeeded', 1, @now
+                FROM clip WHERE name IN ('c1', 'c2');
+                INSERT INTO video_published_derivatives(job_id, asset_revision_id,
+                    artifact_relative_path, content_sha256, encoded_bytes, created_at_utc)
+                SELECT id, asset_revision_id, 'video-derivatives/' || replace(id::text, '-', '') ||
+                    '/' || repeat('b', 32) || '.mp4', repeat('c', 64), 10, @now
+                FROM video_processing_jobs;
+                INSERT INTO video_face_evidence_batches(id, asset_revision_id, source_sha256,
+                    payload_sha256, producer_version, detector_model_id, detector_model_hash,
+                    sface_model_id, sface_model_hash, alignment_protocol, observation_count, created_at_utc)
+                SELECT gen_random_uuid(), id, repeat('1', 64), repeat('2', 64), 'synthetic', 'synthetic',
+                    repeat('3', 64), 'synthetic', repeat('4', 64), 'synthetic', 0, @now
+                FROM clip WHERE name = 'c2';
+                """;
+            seed.Parameters.AddWithValue("source", source.Value);
+            seed.Parameters.AddWithValue("now", now);
+            seed.Parameters.AddWithValue("keys", ExpectedColourAndLimits.Select(video => video.Key).ToArray());
+            seed.Parameters.AddWithValue("hlg", "wi1037-hlg-tonemap-sdr-720p-v1");
+            await seed.ExecuteNonQueryAsync();
+        }
+
+        CatalogueArchiveItemPage page = await new PostgresArchiveStatusRepository(database).GetItemsAsync(
+            source, "colour", new Sha256Digest(new string('a', 64)), "unknown", "all", "all", 0, 50, "video");
+        Assert.Equal(ExpectedColourAndLimits, page.Items.Select(item => (item.RelativePath, item.AnalysisState)));
+        // Nothing recorded their availability, so they are unknown, not local.
+        Assert.All(page.Items, item => Assert.Equal("unknown", item.Availability));
+    }
+
     [Fact]
     public async Task Items_and_status_include_videos_with_type_filter()
     {

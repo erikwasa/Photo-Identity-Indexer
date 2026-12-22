@@ -10,9 +10,10 @@ namespace PhotoIdentity.Api;
 
 /// <summary>
 /// Face suggestions for one video per Archive cycle (#971), run when the
-/// playable-proxy lane has nothing to do. Only videos whose original is
-/// already local are used: online-only videos are skipped and never
-/// downloaded. Faces are suggestions for review; nothing is assigned.
+/// playable-proxy lane has nothing to do, or right after a downloaded video got
+/// its playable version. Local originals come first; online-only ones are used only
+/// with "Include online-only videos" on (#1067). Faces are suggestions for review;
+/// nothing is assigned.
 /// </summary>
 public sealed partial class VideoArchiveProcessingService
 {
@@ -28,17 +29,49 @@ public sealed partial class VideoArchiveProcessingService
 
     private string? _facesBlocked;
 
-    /// <returns>A fixed result code, or null when no video needs faces.
-    /// A <see cref="VideoFaceReadiness"/> blocked code means a video waits
-    /// but the models or the analysis configuration are missing.</returns>
-    private async Task<string?> TryProcessNextFacesAsync(
+    /// <returns>Found is false when no video needs faces. The code is a fixed result code;
+    /// a <see cref="VideoFaceReadiness"/> blocked code means a video waits but the models or
+    /// the analysis configuration are missing, and null that its original could not be
+    /// made local.</returns>
+    private async Task<(bool Found, string? Code)> TryProcessNextFacesAsync(
         ArchiveCoverageState coverage, string ffmpeg, string ffmpegHash,
         CancellationToken token)
     {
-        VideoArchiveCandidate? video = await FindNextFaceCandidateAsync(
-            coverage, ffmpegHash, token);
-        if (video is null) return null;
+        VideoArchiveCandidate? video = await VideoArchiveCandidateSelector.SelectAsync(
+            coverage, await ReadFaceCandidatesAsync(database, ffmpegHash, token),
+            preferences.Current.IncludeOnlineOnly, ReadAvailabilityAsync, token);
+        if (video is null) return (false, null);
 
+        // Before any download: a video is not fetched for faces that cannot run.
+        FaceModels models = await ResolveFaceModelsAsync(token);
+        if (models.Blocked is not null) return (true, models.Blocked);
+        string? code = null;
+        await WithLocalOriginalAsync(video, async (_, _) =>
+        {
+            code = await RunFacesAsync(video, models, ffmpeg, ffmpegHash, token);
+            return true;
+        }, token);
+        return (true, code);
+    }
+
+    /// <summary>Faces for one video whose original is local now.</summary>
+    /// <returns>A result code, or null when it needs none or the models are missing.</returns>
+    private async Task<string?> TryProcessFacesOfAsync(
+        Guid revisionId, string ffmpeg, string ffmpegHash, CancellationToken token)
+    {
+        VideoArchiveCandidate? video =
+            (await ReadFaceCandidatesAsync(database, ffmpegHash, token))
+            .FirstOrDefault(candidate => candidate.RevisionId == revisionId);
+        if (video is null) return null;
+        FaceModels models = await ResolveFaceModelsAsync(token);
+        return models.Blocked is null
+            ? await RunFacesAsync(video, models, ffmpeg, ffmpegHash, token) : null;
+    }
+
+    private sealed record FaceModels(string? Blocked, string Manifests, string Directory);
+
+    private async Task<FaceModels> ResolveFaceModelsAsync(CancellationToken token)
+    {
         bool configured = operatorConfiguration.TryResolveAnalysisConfiguration(
             out ArchiveAnalysisConfiguration? models, out _) && models is not null;
         string manifests = configured
@@ -51,8 +84,13 @@ public sealed partial class VideoArchiveProcessingService
         if (VideoFaceReadiness.ShouldWarn(previous, blocked))
             logger.LogWarning(
                 "Video faces cannot run: {Code}. See Settings > Video processing.", blocked);
-        if (blocked is not null) return blocked;
+        return new(blocked, manifests, models?.ModelDirectory ?? "");
+    }
 
+    private async Task<string> RunFacesAsync(
+        VideoArchiveCandidate video, FaceModels models, string ffmpeg, string ffmpegHash,
+        CancellationToken token)
+    {
         int frames = VideoFaceEvidenceLeaseIdentity.FrameTimestamps(
             video.DurationMilliseconds).Count;
         var identity = new VideoDerivativeJobIdentity(
@@ -71,7 +109,7 @@ public sealed partial class VideoArchiveProcessingService
         string scratch = PrepareFaceScratch();
         var producer = new VideoFaceNativeEvidenceProducer(database,
             new VideoFaceNativeProducerOptions(
-                scratch, ffmpeg, ffmpegHash, manifests, models!.ModelDirectory));
+                scratch, ffmpeg, ffmpegHash, models.Manifests, models.Directory));
         VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
             .RunOneAsync(FaceJobBudget,
                 new VideoFaceEvidenceWorkerAdapter(database, producer),
@@ -106,13 +144,6 @@ public sealed partial class VideoArchiveProcessingService
         }
         return VideoFrameEvidenceScratchGuard.Validate(root);
     }
-
-    private async Task<VideoArchiveCandidate?> FindNextFaceCandidateAsync(
-        ArchiveCoverageState coverage, string toolSha256, CancellationToken token) =>
-        // includeOnlineOnly: false — only already-local originals qualify.
-        await VideoArchiveCandidateSelector.SelectAsync(
-            coverage, await ReadFaceCandidatesAsync(database, toolSha256, token),
-            includeOnlineOnly: false, ReadAvailabilityAsync, token);
 
     /// <summary>
     /// Current supported SDR or HLG videos without a face batch and without a
@@ -157,6 +188,7 @@ public sealed partial class VideoArchiveProcessingService
                     AND NOT (job.status='queued' AND job.attempt_count<3
                              AND job.cancellation_requested_at_utc IS NULL
                              AND job.available_at_utc<=now()))
+              {{NotReleasingPredicate}}
             ORDER BY metadata.duration_seconds, revision.id;
             """;
         query.Parameters.AddWithValue("max", MaxSourceBytes);

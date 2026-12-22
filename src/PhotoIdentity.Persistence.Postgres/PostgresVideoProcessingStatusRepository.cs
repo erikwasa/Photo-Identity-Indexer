@@ -58,7 +58,9 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
                    (SELECT failure.failure_code FROM video_enrichment_failures failure
                     WHERE failure.asset_revision_id = revision.id AND failure.step = 'poster'),
                    (SELECT failure.failure_code FROM video_enrichment_failures failure
-                    WHERE failure.asset_revision_id = revision.id AND failure.step = 'location')
+                    WHERE failure.asset_revision_id = revision.id AND failure.step = 'location'),
+                   revision.size_bytes, m.duration_seconds,
+                   m.video_codec, m.video_profile, m.coded_width, m.coded_height
             FROM asset_revisions revision
             JOIN assets asset ON asset.id = revision.asset_id
             LEFT JOIN video_revision_metadata m ON m.asset_revision_id = revision.id
@@ -104,6 +106,12 @@ public sealed class PostgresVideoProcessingStatusRepository(PostgresCatalogueDat
             {
                 PosterFailureCode = Text(reader, 19),
                 LocationFailureCode = Text(reader, 20),
+                SizeBytes = reader.GetInt64(21),
+                DurationSeconds = reader.IsDBNull(22) ? null : reader.GetDecimal(22),
+                SupportedFormat = VideoInputLimits.IsSupportedFormat(
+                    Text(reader, 23), Text(reader, 24),
+                    reader.IsDBNull(25) ? null : reader.GetInt32(25),
+                    reader.IsDBNull(26) ? null : reader.GetInt32(26)),
             };
         }
         return facts;

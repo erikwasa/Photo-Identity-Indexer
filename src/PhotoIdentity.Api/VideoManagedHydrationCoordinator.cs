@@ -135,7 +135,7 @@ public sealed class VideoManagedHydrationCoordinator(
     {
         ArgumentNullException.ThrowIfNull(observation);
         ValidateProvisionalPath(observation, sourcePath);
-        if (observation.ObservedSizeBytes is < 1 or > 256L * 1024 * 1024 ||
+        if (observation.ObservedSizeBytes is < 1 or > PhotoIdentity.Video.VideoInputLimits.MaximumSourceBytes ||
             observation.MediaType is not ("video/mp4" or "video/quicktime"))
             throw new InvalidOperationException("Uninspected video exceeds admission bounds.");
 
@@ -546,11 +546,14 @@ public sealed class VideoManagedHydrationCoordinator(
     {
         if (maximum is < 1 or > 8)
             throw new ArgumentOutOfRangeException(nameof(maximum));
-        var idle = await ownership.GetIdleVideoHydrationsAsync(maximum, token);
+        // Look past receipts whose download never finished: they stay open and online-only,
+        // and must not keep a finished one out of the batch.
+        var idle = await ownership.GetIdleVideoHydrationsAsync(16, token);
         int requested = 0;
         foreach (ArchiveManagedHydrationLeaseState lease in idle)
         {
             token.ThrowIfCancellationRequested();
+            if (requested == maximum) break;
             string? path = VideoManagedHydrationRecovery.TryResolveMetadataPath(
                 lease.RootLocator, lease.SourceKey);
             if (path is null) continue;
