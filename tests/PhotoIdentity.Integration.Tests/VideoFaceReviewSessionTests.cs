@@ -42,7 +42,7 @@ public sealed class VideoFaceReviewSessionTests
                     DecisionStatus == HttpStatusCode.OK
                         ? new PersistedVideoFaceDecisionOutcome(true, "tagged") : null,
                 _ when path.EndsWith("/next-with-faces", StringComparison.Ordinal) =>
-                    new NextVideoWithFacesResponse(Next),
+                    new NextVideoResponse(Next),
                 _ when path.EndsWith("/face-review", StringComparison.Ordinal) => Current,
                 _ => null
             };

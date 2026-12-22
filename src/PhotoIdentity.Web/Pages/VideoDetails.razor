@@ -1,18 +1,17 @@
 @page "/videos/{RevisionId}"
 @using System.Globalization
-@using System.Net
 @inject HttpClient Http
+@inject NavigationManager Navigation
 
 <PageTitle>Video details · Photo Identity</PageTitle>
 
-<section class="hero">
-    <div>
-        <p class="eyebrow">Video library · catalogue only</p>
-        <h1>Video details</h1>
-        <p>Recording information, location and manually tagged people. Opening this page never opens or downloads the original video.</p>
-    </div>
+<div class="video-details-page">
+<header class="video-details-header">
+    <h1>Video details</h1>
     <a href="@("/videos" + FilterQuery)" class="button secondary">Back to videos</a>
-</section>
+    <button class="button primary" disabled="@(Busy || Loading || NextId is null)" title="@NextHint"
+            @onclick='() => Navigation.NavigateTo($"/videos/{NextId}{FilterQuery}")'>Next video</button>
+</header>
 
 @if (Loading)
 {
@@ -27,176 +26,184 @@ else if (Details is null)
 }
 else
 {
-    <section class="video-details-overview" aria-label="Video metadata">
-        <h2>@Details.FileName</h2>
-        <p class="video-details-muted">@(Details.InspectionStatus ?? "Not inspected") · @FormatDuration(Details.DurationSeconds)</p>
-        <dl class="video-details-facts">
-            <dt>Recorded (local time)</dt>
-            <dd>@FormatLocalTime(Details.EffectiveCaptureAtUtc)
-                @if (Details.CaptureSource == "manual")
-                {
-                    <small>(manually corrected)</small>
-                }
-            </dd>
-            @if (Details.CaptureSource == "manual")
-            {
-                <dt>Original recording time (local)</dt>
-                <dd>@FormatLocalTime(Details.ExtractedCaptureAtUtc)</dd>
-            }
-            <dt>Device make</dt><dd>@(Details.CameraMake ?? "Unknown")</dd>
-            <dt>Camera / model</dt><dd>@(Details.CameraModel ?? "Unknown")</dd>
-            <dt>Display resolution</dt><dd>@FormatResolution(Details)</dd>
-            <dt>Frame rate</dt><dd>@VideoDetailsPresentation.FormatFrameRate(Details.AverageFrameRate)</dd>
-            <dt>Orientation</dt><dd>@FormatOrientation(Details)</dd>
-            <dt>Video codec</dt><dd>@FormatVideoCodec(Details.VideoCodec)</dd>
-            <dt>Video bitrate</dt><dd>@VideoDetailsPresentation.FormatVideoBitrate(Details.VideoBitrateBps)</dd>
-            <dt>Audio</dt><dd>@VideoDetailsPresentation.FormatAudioDetails(Details.AudioCodec, Details.AudioChannels, Details.AudioChannelLayout, Details.AudioSampleRateHz)</dd>
-            <dt>Bit depth</dt><dd>@FormatBitDepth(Details.PixelFormat)</dd>
-            <dt>HDR / transfer</dt><dd>@FormatTransfer(Details.ColorTransfer)</dd>
-            <dt>Embedded GPS</dt>
-            <dd>@(Details.Latitude is double lat && Details.Longitude is double lon
-                ? $"{lat.ToString("F6", CultureInfo.InvariantCulture)}, {lon.ToString("F6", CultureInfo.InvariantCulture)}"
-                : "Not provided")</dd>
-            <dt>Named Place</dt>
-            <dd>@(Details.Place?.Value ?? (Details.ManualPlaceOverride ? "Manually cleared" : "Unknown"))
-                @if (Details.Place is not null)
-                {
-                    <small>(@Details.Place.Source)</small>
-                }
-            </dd>
-        </dl>
-        @if (!string.IsNullOrWhiteSpace(Details.Description))
-        {
-            <h3>What happens</h3>
-            <p class="video-details-description">@Details.Description</p>
-            <p class="video-details-muted">Written by the caption service from @(Details.DescriptionFrameCount) stills of the playable copy, in time order.</p>
-        }
-        @if (Processing is { Count: > 0 })
-        {
-            <h3>Processing</h3>
-            <dl class="video-details-facts video-details-processing">
-                @foreach (VideoProcessingStepResponse step in Processing)
-                {
-                    <dt>@VideoDetailsPresentation.FormatProcessingStepName(step.Step)</dt>
-                    <dd data-state="@step.State">@VideoDetailsPresentation.FormatProcessingStep(step.Step, step.State, step.AtUtc, step.Reason, step.FaceCount)</dd>
-                }
-            </dl>
-        }
-        @if (FaceReviewAvailable)
-        {
-            <p><a class="button secondary" href="@($"/videos/{RevisionId}/faces{FilterQuery}")">Review sampled faces · manual decisions</a></p>
-        }
-    </section>
-
-    <section class="video-details-editors" aria-label="Video catalogue edits">
-        <div class="video-details-panel">
-            <h2>Recording date and time</h2>
-            <p>Change the catalogue value without rewriting the video. Enter YYYY-MM-DD HH:MM in your browser's local time zone. The original recording time remains visible after an override.</p>
-            <label>
-                <span class="field-label">Override recording time</span>
-                <input type="text" inputmode="numeric" maxlength="16"
-                       placeholder="YYYY-MM-DD HH:MM" autocomplete="off"
-                       @bind="CaptureInput" @bind:event="oninput" disabled="@Busy" />
-            </label>
-            <div class="video-details-actions">
-                <button class="button primary" disabled="@(Busy || string.IsNullOrWhiteSpace(CaptureInput))"
-                        @onclick="SetCaptureAsync">Save recording time</button>
-                <button class="button secondary" disabled="@Busy" @onclick="ClearCaptureAsync">Use extracted time</button>
-            </div>
-        </div>
-
-        <div class="video-details-panel">
-            <h2>Place</h2>
-            <p>Choose an existing Place or enter a hierarchical location. Manually selected or cleared Places take precedence over GeoNames.</p>
-            <label>
-                <span class="field-label">Place hierarchy</span>
-                <input type="text" maxlength="500" @bind="PlaceInput"
-                       placeholder="Sweden/Stockholm region/Norrtälje" disabled="@Busy" />
-            </label>
-            <details>
-                <summary>Choose an existing Place</summary>
-                <PlacePicker Label="Existing location"
-                             Value="@PlaceInput"
-                             ValueChanged="SelectPlaceAsync"
-                             Disabled="@Busy" />
-            </details>
-            <div class="video-details-actions">
-                <button class="button primary" disabled="@(Busy || string.IsNullOrWhiteSpace(PlaceInput))"
-                        @onclick="SetPlaceAsync">Save Place</button>
-                <button class="button secondary" disabled="@Busy" @onclick="ClearPlaceAsync">Clear Place (manual)</button>
-                @if (Details.ManualPlaceOverride && Details.LastGpsResolvedPlace is not null)
-                {
-                    <button class="button secondary" disabled="@Busy" @onclick="RestoreGpsPlaceAsync">Restore previous GPS Place</button>
-                }
-                <button class="button secondary"
-                        disabled="@(Busy || Details.ManualPlaceOverride || Details.Latitude is null || Details.Longitude is null)"
-                        @onclick="ResolvePlaceAsync">Look up Place from GPS</button>
-            </div>
-            @if (Details.ManualPlaceOverride)
-            {
-                <small>The manually saved or cleared Place takes precedence. Use Restore previous GPS Place to reinstate the last saved result, if available, without contacting GeoNames.</small>
-            }
-            <small>GPS lookup is an explicit, configured GeoNames request. Viewing details does not contact GeoNames.</small>
-        </div>
-
-        <div class="video-details-panel">
-            <h2>People appearing in this video</h2>
-            <p>Manual presence means the person appears somewhere in the clip. It does not detect a face or establish a timestamped identity.</p>
-            @if (Details.People.Count == 0)
-            {
-                <p>No manually tagged people.</p>
-            }
-            else
-            {
-                <ul class="video-details-people">
-                    @foreach (VideoDetailsPersonResponse person in Details.People)
+    var facts = VideoDetailsPresentation.Facts(Details);
+    string? missing = VideoDetailsPresentation.MissingMedia(HasPoster, HasPlayable, PlaybackFailed);
+    <div class="video-details-columns">
+        <div class="video-details-column">
+            <section class="video-details-panel" aria-label="Video">
+                @* Poster and playable version only: neither route ever opens the original. *@
+                <div class="video-details-stage" @key="RevisionId">
+                    @if (HasPlayable)
                     {
-                        <li @key="person.Id">
-                            <span>@person.DisplayName <small>Manual</small></span>
-                            <button class="button secondary" disabled="@Busy"
-                                    @onclick="() => RemovePersonAsync(person.Id)">Remove</button>
-                        </li>
+                        <video controls playsinline preload="@(HasPoster ? "none" : "metadata")" aria-label="Video playback"
+                               poster="@(HasPoster ? Url + "/poster" : null)" src="@(Url + "/play")"
+                               @onerror="() => PlaybackFailed = true">Your browser can't play this video.</video>
                     }
-                </ul>
-            }
-            <label>
-                <span class="field-label">Find a canonical person</span>
-                <input type="search" @bind="PersonSearch" @bind:event="oninput"
-                       placeholder="Search existing people" maxlength="100" disabled="@Busy" />
-            </label>
-            @if (PeopleError is not null)
-            {
-                <p role="status">@PeopleError</p>
-            }
-            else if (People.Count > 0)
-            {
-                <div class="video-details-person-options" aria-label="Matching known people">
-                    @foreach (VideoDetailsPersonPickerEntry person in MatchingPeople.Take(20))
+                    else if (HasPoster)
                     {
-                        <button class="button secondary" disabled="@Busy"
-                                @key="person.Id"
-                                @onclick="() => AddPersonAsync(person.Id)">
-                            Add @person.DisplayName
-                        </button>
+                        <img alt="Video poster" src="@(Url + "/poster")" @onerror="() => PosterFailed = true" />
                     }
-                    @if (MatchingPeople.Count > 20)
+                    else
                     {
-                        <small>Showing the first 20 matches. Narrow the search.</small>
+                        <p role="status">@missing</p>
                     }
                 </div>
+                <h2>@Details.FileName</h2>
+                <p class="video-details-muted">
+                    @(Details.InspectionStatus ?? "Not inspected") · @VideoDetailsPresentation.FormatDuration(Details.DurationSeconds)
+                    @if (missing is not null && (HasPoster || HasPlayable))
+                    {
+                        <span role="status">· @missing</span>
+                    }
+                </p>
+            </section>
+            @if (!string.IsNullOrWhiteSpace(Details.Description))
+            {
+                <section class="video-details-panel">
+                    <h2 title="@($"Written by the caption service from {Details.DescriptionFrameCount} stills of the playable copy, in time order.")">What happens</h2>
+                    <p>@Details.Description</p>
+                </section>
             }
         </div>
-    </section>
-}
 
-@if (!string.IsNullOrWhiteSpace(Notice))
-{
-    <p class="notice" role="status" aria-live="polite">@Notice</p>
+        <div class="video-details-column">
+            <section class="video-details-panel">
+                <h2>Facts</h2>
+                <dl class="video-details-facts">
+                    @foreach ((string label, string value) in facts.Known)
+                    {
+                        <dt>@label</dt>
+                        <dd>@value</dd>
+                    }
+                </dl>
+                @if (facts.Unknown.Count > 0)
+                {
+                    <p class="video-details-muted">Not known: @string.Join(", ", facts.Unknown)</p>
+                }
+            </section>
+            @if (Processing is { Count: > 0 } || FaceReviewAvailable)
+            {
+                <section class="video-details-panel">
+                    <h2>Processing</h2>
+                    <dl class="video-details-facts">
+                        @foreach (VideoProcessingStepResponse step in Processing ?? [])
+                        {
+                            <dt>@VideoDetailsPresentation.FormatProcessingStepName(step.Step)</dt>
+                            <dd data-state="@step.State">@VideoDetailsPresentation.FormatProcessingStep(step.Step, step.State, step.AtUtc, step.Reason, step.FaceCount)</dd>
+                        }
+                    </dl>
+                    @if (FaceReviewAvailable)
+                    {
+                        <a class="button secondary" href="@($"/videos/{RevisionId}/faces{FilterQuery}")">Review faces</a>
+                    }
+                </section>
+            }
+        </div>
+
+        <div class="video-details-column">
+            <section class="video-details-panel">
+                <h2 title="Changes the catalogue only, never the video file. The original recording time stays visible.">Recording time</h2>
+                <label>
+                    <span class="video-details-muted">Your local time, YYYY-MM-DD HH:MM</span>
+                    <input type="text" inputmode="numeric" maxlength="16"
+                           placeholder="YYYY-MM-DD HH:MM" autocomplete="off"
+                           @bind="CaptureInput" @bind:event="oninput" disabled="@Busy" />
+                </label>
+                <div class="video-details-actions">
+                    <button class="button primary" disabled="@(Busy || string.IsNullOrWhiteSpace(CaptureInput))"
+                            @onclick="SetCaptureAsync">Save recording time</button>
+                    <button class="button secondary" disabled="@Busy" @onclick="ClearCaptureAsync">Use extracted time</button>
+                </div>
+                @EditResult(EditPanel.RecordingTime)
+            </section>
+
+            <section class="video-details-panel">
+                <h2 title="A Place you save or clear here takes precedence over the GPS lookup.">Place</h2>
+                <input type="text" maxlength="500" aria-label="Place hierarchy" @bind="PlaceInput"
+                       placeholder="Sweden/Stockholm region/Norrtälje" disabled="@Busy" />
+                <details>
+                    <summary>Choose an existing Place</summary>
+                    <PlacePicker Label="Existing location"
+                                 Value="@PlaceInput"
+                                 ValueChanged="SelectPlaceAsync"
+                                 Disabled="@Busy" />
+                </details>
+                <div class="video-details-actions">
+                    <button class="button primary" disabled="@(Busy || string.IsNullOrWhiteSpace(PlaceInput))"
+                            @onclick="SetPlaceAsync">Save Place</button>
+                    <button class="button secondary" disabled="@Busy" @onclick="ClearPlaceAsync">Clear Place</button>
+                    @if (Details.ManualPlaceOverride && Details.LastGpsResolvedPlace is not null)
+                    {
+                        <button class="button secondary" disabled="@Busy" @onclick="RestoreGpsPlaceAsync"
+                                title="Brings back the last saved GPS result without contacting GeoNames.">Restore previous GPS Place</button>
+                    }
+                    <button class="button secondary" title="Asks GeoNames. Viewing this page never does."
+                            disabled="@(Busy || Details.ManualPlaceOverride || Details.Latitude is null || Details.Longitude is null)"
+                            @onclick="ResolvePlaceAsync">Look up Place from GPS</button>
+                </div>
+                @EditResult(EditPanel.Place)
+            </section>
+
+            <section class="video-details-panel">
+                <h2 title="Manual presence means the person appears somewhere in the clip. It does not detect a face.">People in this video</h2>
+                @if (Details.People.Count == 0)
+                {
+                    <p class="video-details-muted">Nobody tagged yet.</p>
+                }
+                else
+                {
+                    <ul class="video-details-people">
+                        @foreach (VideoDetailsPersonResponse person in Details.People)
+                        {
+                            <li @key="person.Id">
+                                @person.DisplayName
+                                <button disabled="@Busy" title="Remove" aria-label="Remove @person.DisplayName"
+                                        @onclick="() => RemovePersonAsync(person.Id)">×</button>
+                            </li>
+                        }
+                    </ul>
+                }
+                @EditResult(EditPanel.People)
+                @if (PeopleError is not null)
+                {
+                    <p role="status">@PeopleError</p>
+                }
+                else
+                {
+                    IReadOnlyList<VideoDetailsPersonPickerEntry> matches = Matches;
+                    <input type="search" role="combobox" aria-label="Add a person" placeholder="Search for a person to add"
+                           maxlength="100" autocomplete="off" aria-autocomplete="list" aria-controls="video-details-matches"
+                           aria-expanded="@(matches.Count > 0 ? "true" : "false")"
+                           aria-activedescendant="@(matches.Count > 0 ? $"video-details-match-{ActiveMatch}" : null)"
+                           value="@PersonSearch" @oninput="SearchPeople" @onkeydown="PersonKeyAsync" />
+                    @if (matches.Count > 0)
+                    {
+                        <ul id="video-details-matches" class="video-details-matches" role="listbox" aria-label="Matching people">
+                            @for (int i = 0; i < Math.Min(matches.Count, VideoDetailsPresentation.MaximumPersonMatches); i++)
+                            {
+                                int index = i;
+                                VideoDetailsPersonPickerEntry person = matches[i];
+                                <li id="video-details-match-@index" @key="person.Id" role="option"
+                                    aria-selected="@(index == ActiveMatch ? "true" : "false")"
+                                    @onmouseenter="() => ActiveMatch = index" @onmousedown:preventDefault
+                                    @onclick="() => AddPersonAsync(person.Id)">@person.DisplayName</li>
+                            }
+                        </ul>
+                        @if (matches.Count > VideoDetailsPresentation.MaximumPersonMatches)
+                        {
+                            <p class="video-details-muted">More people match. Type more of the name.</p>
+                        }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(PersonSearch))
+                    {
+                        <p class="video-details-muted" role="status">Nobody else matches.</p>
+                    }
+                }
+            </section>
+        </div>
+    </div>
 }
-@if (!string.IsNullOrWhiteSpace(Error) && Details is not null)
-{
-    <p class="notice error" role="alert">@Error</p>
-}
+</div>
 
 @code {
     [Parameter]
@@ -215,68 +222,118 @@ else
     private string CaptureInput = "";
     private string PlaceInput = "";
     private string PersonSearch = "";
+    private int ActiveMatch;
+    private string? NextId;
+    private string? NextHint;
+    private EditPanel LastEdit;
     private string? Notice;
     private string? Error;
     private string? PeopleError;
     private bool Loading;
     private bool Busy;
     private bool FaceReviewAvailable;
+    private bool PosterFailed;
+    private bool PlaybackFailed;
+    // Counts page loads, so an answer for a video the user has left is dropped.
+    private int LoadId;
+
+    private enum EditPanel { RecordingTime, Place, People }
+
+    // Shown in the panel that was edited: on a phone the page header is far out of view.
+    private RenderFragment EditResult(EditPanel panel) => @<text>
+        @if (panel == LastEdit && !string.IsNullOrWhiteSpace(Error))
+        {
+            <p class="video-details-notice error" role="alert">@Error</p>
+        }
+        else if (panel == LastEdit && !string.IsNullOrWhiteSpace(Notice))
+        {
+            <p class="video-details-notice" role="status">@Notice</p>
+        }
+    </text>;
 
     private string Url => $"/api/videos/{Uri.EscapeDataString(RevisionId)}";
-    private IReadOnlyList<VideoDetailsPersonPickerEntry> MatchingPeople => People
-        .Where(person =>
-            !Details!.People.Any(tagged => tagged.Id == person.Id) &&
-            (PersonSearch.Trim().Length == 0 ||
-             person.DisplayName.Contains(PersonSearch.Trim(), StringComparison.OrdinalIgnoreCase)))
-        .Take(21)
-        .ToArray();
+    private bool HasPoster => !PosterFailed && StepDone("poster");
+    private bool HasPlayable => !PlaybackFailed && StepDone("playable");
+    private IReadOnlyList<VideoDetailsPersonPickerEntry> Matches =>
+        VideoDetailsPresentation.MatchPeople(People, Details!.People, PersonSearch);
+
+    // Without the step list, try the file: a missing one shows the placeholder.
+    private bool StepDone(string name) =>
+        Processing is null || Processing.Any(step => step.Step == name && step.State == "done");
 
     protected override async Task OnParametersSetAsync()
     {
+        int load = ++LoadId;
         Loading = true;
-        Error = null;
-        Notice = null;
         Details = null;
-        FaceReviewAvailable = false;
-        Processing = null;
+        Error = Notice = PeopleError = NextId = NextHint = null;
+        PersonSearch = "";
+        PosterFailed = PlaybackFailed = false;
+
+        Task<VideoDetailsResponse?> details = TryGetAsync<VideoDetailsResponse>(Url + "/details");
+        Task<VideoProcessingStepResponse[]?> processing = TryGetAsync<VideoProcessingStepResponse[]>(Url + "/processing");
+        Task<VideoDetailsPersonPickerEntry[]?> people =
+            TryGetAsync<VideoDetailsPersonPickerEntry[]>(VideoFaceReviewSession.PeopleAddress);
+        Task<bool> faces = HasFaceReviewAsync();
+        Task next = LoadNextAsync();
+        await Task.WhenAll(details, processing, people, faces, next);
+        if (load != LoadId) return;
+
+        Details = await details;
+        Processing = await processing;
+        People = await people ?? [];
+        FaceReviewAvailable = await faces;
+        if (await people is null) PeopleError = "The people list couldn't be loaded.";
+        if (Details is null) Error = "Video details are unavailable, or this video is no longer included.";
+        CaptureInput = VideoDetailsPresentation.FormatLocalRecordingTimeInput(Details?.EffectiveCaptureAtUtc);
+        PlaceInput = Details?.Place?.Value ?? "";
+        Loading = false;
+    }
+
+    private async Task<T?> TryGetAsync<T>(string address) where T : class
+    {
+        try { return await Http.GetFromJsonAsync<T>(address); }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException) { return null; }
+    }
+
+    // 404 until this video has faces. Metadata only: never opens media or starts inference.
+    private async Task<bool> HasFaceReviewAsync()
+    {
         try
         {
-            Details = await Http.GetFromJsonAsync<VideoDetailsResponse>(Url + "/details");
-            CaptureInput = VideoDetailsPresentation.FormatLocalRecordingTimeInput(Details?.EffectiveCaptureAtUtc);
-            PlaceInput = Details?.Place?.Value ?? "";
-            try
-            {
-                Processing = await Http.GetFromJsonAsync<VideoProcessingStepResponse[]>(Url + "/processing");
-            }
-            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
-            {
-                Processing = null;
-            }
-            // The default-off face API returns 404 until explicitly enabled
-            // and current revision evidence exists. This metadata check never
-            // opens original media or starts inference.
-            try
-            {
-                using HttpResponseMessage evidence = await Http.GetAsync(
-                    Url + "/face-review", HttpCompletionOption.ResponseHeadersRead);
-                FaceReviewAvailable = evidence.IsSuccessStatusCode;
-            }
-            catch (HttpRequestException) { FaceReviewAvailable = false; }
-            try
-            {
-                People = await Http.GetFromJsonAsync<VideoDetailsPersonPickerEntry[]>(
-                    VideoFaceReviewSession.PeopleAddress) ?? [];
-            }
-            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
-            {
-                PeopleError = "The person picker is unavailable; video metadata is still accessible.";
-            }
+            using HttpResponseMessage evidence = await Http.GetAsync(
+                Url + "/face-review", HttpCompletionOption.ResponseHeadersRead);
+            return evidence.IsSuccessStatusCode;
         }
-        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
-        {
-            Error = "Video Details is unavailable or this revision is no longer included.";
-        }
-        finally { Loading = false; }
+        catch (HttpRequestException) { return false; }
+    }
+
+    private async Task LoadNextAsync()
+    {
+        int load = LoadId;
+        NextVideoResponse? next = await TryGetAsync<NextVideoResponse>(
+            $"{Url}/next?{VideoListFilter.ApiQuery(PlayableOnly, FacesToReviewOnly)}");
+        if (load != LoadId) return;
+        NextId = next?.RevisionId;
+        NextHint = next is null ? "The next video couldn't be found." : NextId is null ? "This is the last video." : null;
+    }
+
+    private void SearchPeople(ChangeEventArgs args)
+    {
+        PersonSearch = args.Value?.ToString() ?? "";
+        ActiveMatch = 0;
+    }
+
+    private async Task PersonKeyAsync(KeyboardEventArgs args)
+    {
+        IReadOnlyList<VideoDetailsPersonPickerEntry> matches = Matches;
+        int shown = Math.Min(matches.Count, VideoDetailsPresentation.MaximumPersonMatches);
+        if (args.Key is "ArrowDown" or "ArrowUp")
+            ActiveMatch = Math.Max(0, PlacePickerModel.MoveActiveIndex(ActiveMatch, shown, args.Key));
+        else if (args.Key == "Escape")
+            PersonSearch = "";
+        else if (args.Key == "Enter" && ActiveMatch < shown)
+            await AddPersonAsync(matches[ActiveMatch].Id);
     }
 
     private Task SelectPlaceAsync(string? value)
@@ -285,9 +342,11 @@ else
         return Task.CompletedTask;
     }
 
-    private async Task ChangeAsync(Func<Task<HttpResponseMessage>> request, string success)
+    private async Task ChangeAsync(EditPanel panel, Func<Task<HttpResponseMessage>> request, string success)
     {
         if (Busy) return;
+        int load = LoadId;
+        LastEdit = panel;
         Busy = true;
         Error = null;
         Notice = null;
@@ -306,8 +365,10 @@ else
                 catch (System.Text.Json.JsonException) { }
                 throw new InvalidOperationException(message);
             }
-            Details = await response.Content.ReadFromJsonAsync<VideoDetailsResponse>()
+            VideoDetailsResponse updated = await response.Content.ReadFromJsonAsync<VideoDetailsResponse>()
                 ?? throw new InvalidDataException("The server returned no updated video details.");
+            if (load != LoadId) return;
+            Details = updated;
             CaptureInput = VideoDetailsPresentation.FormatLocalRecordingTimeInput(Details.EffectiveCaptureAtUtc);
             PlaceInput = Details.Place?.Value ?? "";
             Notice = success;
@@ -315,9 +376,16 @@ else
         catch (Exception e) when (e is HttpRequestException or InvalidOperationException or
                                      InvalidDataException or System.Text.Json.JsonException)
         {
-            Error = e.Message;
+            if (load == LoadId) Error = e.Message;
         }
         finally { Busy = false; }
+    }
+
+    // The recording time decides the video's position in the list.
+    private async Task ChangeCaptureAsync(Func<Task<HttpResponseMessage>> request, string success)
+    {
+        await ChangeAsync(EditPanel.RecordingTime, request, success);
+        await LoadNextAsync();
     }
 
     private Task SetCaptureAsync()
@@ -325,97 +393,50 @@ else
         if (!VideoDetailsPresentation.TryParseLocalRecordingTime(
                 CaptureInput, TimeZoneInfo.Local, out DateTimeOffset instant, out string? error))
         {
+            LastEdit = EditPanel.RecordingTime;
             Error = error;
             return Task.CompletedTask;
         }
-        return ChangeAsync(
+        return ChangeCaptureAsync(
             () => Http.PutAsJsonAsync(Url + "/capture-time",
                 new VideoDetailsCaptureTimeRequest(instant.ToString("O", CultureInfo.InvariantCulture))),
             "Recording time saved.");
     }
 
-    private Task ClearCaptureAsync() => ChangeAsync(
+    private Task ClearCaptureAsync() => ChangeCaptureAsync(
         () => Http.DeleteAsync(Url + "/capture-time"), "Extracted recording time restored.");
 
     private Task SetPlaceAsync() => ChangeAsync(
+        EditPanel.Place,
         () => Http.PutAsJsonAsync(Url + "/place", new VideoDetailsPlaceRequest(PlaceInput.Trim())),
         "Manual Place saved.");
 
     private Task ClearPlaceAsync() => ChangeAsync(
+        EditPanel.Place,
         () => Http.DeleteAsync(Url + "/place"), "Manual Place cleared.");
 
     private Task ResolvePlaceAsync() => ChangeAsync(
+        EditPanel.Place,
         () => Http.PostAsync(Url + "/resolve-place", null),
         "Place resolved from embedded GPS.");
 
     private Task RestoreGpsPlaceAsync() => ChangeAsync(
+        EditPanel.Place,
         () => Http.PostAsync(Url + "/restore-gps-place", null),
         "Previous GPS-resolved Place restored without a provider request.");
 
-    private Task AddPersonAsync(string personId) => ChangeAsync(
-        () => Http.PostAsJsonAsync(Url + "/people", new VideoDetailsPersonRequest(personId)),
-        "Person tagged in video.");
+    private async Task AddPersonAsync(string personId)
+    {
+        if (Busy) return;
+        PersonSearch = "";
+        await ChangeAsync(
+            EditPanel.People,
+            () => Http.PostAsJsonAsync(Url + "/people", new VideoDetailsPersonRequest(personId)),
+            "Person tagged in video.");
+    }
 
     private Task RemovePersonAsync(string personId) => ChangeAsync(
+        EditPanel.People,
         () => Http.DeleteAsync(Url + "/people/" + Uri.EscapeDataString(personId)),
         "Manual person tag removed.");
-
-    private static string FormatLocalTime(DateTimeOffset? instant) =>
-        instant?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "Unknown";
-
-    private static string FormatOrientation(VideoDetailsResponse details)
-    {
-        if (details.Width is not int w || details.Height is not int h) return "Unknown";
-        if (details.RotationDegrees is int rotation && Math.Abs(rotation % 180) == 90)
-            (w, h) = (h, w);
-        return h > w ? "Portrait" : w > h ? "Landscape" : "Square";
-    }
-
-    private static string FormatVideoCodec(string? codec) => codec?.ToLowerInvariant() switch
-    {
-        "h264" => "H.264",
-        "hevc" => "H.265 / HEVC",
-        "av1" => "AV1",
-        "vp9" => "VP9",
-        "mpeg4" => "MPEG-4",
-        null or "" => "Unknown",
-        _ => codec ?? "Unknown"
-    };
-
-    private static string FormatBitDepth(string? pixelFormat)
-    {
-        if (string.IsNullOrWhiteSpace(pixelFormat)) return "Unknown";
-        string fmt = pixelFormat.ToLowerInvariant();
-        foreach (int depth in new[] { 16, 14, 12, 10 })
-            if (fmt.Contains("p" + depth, StringComparison.Ordinal) ||
-                fmt.StartsWith("p0" + depth, StringComparison.Ordinal))
-                return depth + "-bit";
-        return fmt is "yuv420p" or "yuvj420p" or "yuv422p" or "yuv444p" or "nv12"
-            ? "8-bit" : "Unknown";
-    }
-
-    private static string FormatTransfer(string? transfer) => transfer?.ToLowerInvariant() switch
-    {
-        "arib-std-b67" => "HDR (HLG)",
-        "smpte2084" => "HDR (PQ)",
-        "bt709" => "SDR (BT.709)",
-        null or "" => "Unknown",
-        _ => transfer
-    };
-
-    private static string FormatResolution(VideoDetailsResponse details)
-    {
-        if (details.Width is not int w || details.Height is not int h)
-            return "Unknown";
-        if (details.RotationDegrees is int rotation && Math.Abs(rotation % 180) == 90)
-            (w, h) = (h, w);
-        return $"{w} × {h}";
-    }
-
-    private static string FormatDuration(decimal? seconds)
-    {
-        if (seconds is null || seconds < 0 || seconds > 86400) return "Unknown";
-        TimeSpan span = TimeSpan.FromSeconds((double)seconds.Value);
-        return span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"m\:ss");
-    }
 }

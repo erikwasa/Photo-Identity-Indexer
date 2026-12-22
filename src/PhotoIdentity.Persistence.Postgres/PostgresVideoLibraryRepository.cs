@@ -168,8 +168,22 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
     /// The next video with faces to review after this one in library order, wrapping round
     /// (#1068). Null when no other video has any. Works from a video no longer listed.
     /// </summary>
-    public async Task<AssetRevisionId?> NextWithFacesToReviewAsync(
-        AssetRevisionId after, CancellationToken token = default)
+    public Task<AssetRevisionId?> NextWithFacesToReviewAsync(
+        AssetRevisionId after, CancellationToken token = default) =>
+        NextAsync(after, playableOnly: false, facesToReviewOnly: true, wrapRound: true, token);
+
+    /// <summary>
+    /// The video listed after this one with the same filters as <see cref="ListAsync(int, int, bool, bool, CancellationToken)"/>
+    /// (#1069). Null on the last one. This video itself need not match the filters any more.
+    /// </summary>
+    public Task<AssetRevisionId?> NextAsync(
+        AssetRevisionId after, bool playableOnly, bool facesToReviewOnly,
+        CancellationToken token = default) =>
+        NextAsync(after, playableOnly, facesToReviewOnly, wrapRound: false, token);
+
+    private async Task<AssetRevisionId?> NextAsync(
+        AssetRevisionId after, bool playableOnly, bool facesToReviewOnly, bool wrapRound,
+        CancellationToken token)
     {
         await _exclusions.EnsureReadyAsync(token);
         await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
@@ -179,12 +193,21 @@ public sealed class PostgresVideoLibraryRepository(PostgresCatalogueDatabase dat
             SELECT video.id
             FROM catalogue video
             LEFT JOIN catalogue here ON here.id = @after
-            WHERE video.faces_to_review > 0 AND video.id <> @after
-            ORDER BY COALESCE((video.sort_at, video.id) < (here.sort_at, here.id), FALSE) DESC,
+            CROSS JOIN LATERAL (
+                SELECT COALESCE((video.sort_at, video.id) < (here.sort_at, here.id), FALSE) AS later
+            ) place
+            WHERE video.id <> @after
+              AND (NOT @playable_only OR video.has_playable_proxy)
+              AND (NOT @faces_to_review_only OR video.faces_to_review > 0)
+              AND (@wrap_round OR place.later)
+            ORDER BY place.later DESC,
                      video.sort_at DESC, video.id DESC
             LIMIT 1;
             """;
         command.Parameters.AddWithValue("after", after.Value);
+        command.Parameters.AddWithValue("playable_only", playableOnly);
+        command.Parameters.AddWithValue("faces_to_review_only", facesToReviewOnly);
+        command.Parameters.AddWithValue("wrap_round", wrapRound);
         return await command.ExecuteScalarAsync(token) is Guid next
             ? AssetRevisionId.From(next) : null;
     }

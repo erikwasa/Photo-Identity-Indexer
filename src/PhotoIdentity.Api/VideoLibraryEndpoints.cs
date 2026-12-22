@@ -14,6 +14,7 @@ public static class VideoLibraryEndpoints
         endpoints.MapGet("/api/videos/coverage", GetCoverageAsync);
         endpoints.MapGet("/api/videos/{revisionId}/poster", GetPosterAsync);
         endpoints.MapGet("/api/videos/{revisionId}/next-with-faces", GetNextWithFacesAsync);
+        endpoints.MapGet("/api/videos/{revisionId}/next", GetNextAsync);
         endpoints.MapMethods("/api/videos/{revisionId}/play",
             ["GET", "HEAD"], GetPlaybackAsync);
         return endpoints;
@@ -83,16 +84,27 @@ public static class VideoLibraryEndpoints
             coverage.Unsupported, coverage.NotSdr, coverage.Failed));
     }
 
-    private static async Task<IResult> GetNextWithFacesAsync(
+    private static Task<IResult> GetNextWithFacesAsync(
         string revisionId, PostgresVideoLibraryRepository videos,
-        IConfiguration settings, HttpContext context, CancellationToken token)
+        IConfiguration settings, HttpContext context, CancellationToken token) =>
+        NextAsync(revisionId, settings, context, id => videos.NextWithFacesToReviewAsync(id, token));
+
+    private static Task<IResult> GetNextAsync(
+        string revisionId, bool? playableOnly, bool? facesToReview,
+        PostgresVideoLibraryRepository videos,
+        IConfiguration settings, HttpContext context, CancellationToken token) =>
+        NextAsync(revisionId, settings, context, id => videos.NextAsync(
+            id, playableOnly ?? false, facesToReview ?? false, token));
+
+    private static async Task<IResult> NextAsync(
+        string revisionId, IConfiguration settings, HttpContext context,
+        Func<AssetRevisionId, Task<AssetRevisionId?>> find)
     {
         DisableCaching(context);
         if (!Enabled(settings) || !Guid.TryParseExact(revisionId, "D", out Guid guid) ||
             guid == Guid.Empty)
             return Results.NotFound();
-        return Results.Ok(new NextVideoWithFacesResponse(
-            (await videos.NextWithFacesToReviewAsync(AssetRevisionId.From(guid), token))?.ToString()));
+        return Results.Ok(new NextVideoResponse((await find(AssetRevisionId.From(guid)))?.ToString()));
     }
 
     private static string ProxyRoot(IConfiguration settings) =>
@@ -142,10 +154,12 @@ public static class VideoLibraryEndpoints
         public async Task ExecuteAsync(HttpContext context)
         {
             // Results.File implements standard GET/HEAD + single-byte-range
-            // 206/416 semantics on a seekable stream. Hold the source-row
-            // lock until ASP.NET has finished streaming or aborted.
+            // 206/416 semantics on a seekable stream. The bytes are verified, so
+            // only the read handle is kept while streaming: a paused player must
+            // not block edits. An exclusion applies from the next request.
             await using (lease)
             {
+                await lease.ReleaseSourceLockAsync();
                 await Results.File(lease.Stream, "video/mp4",
                     enableRangeProcessing: true).ExecuteAsync(context);
             }

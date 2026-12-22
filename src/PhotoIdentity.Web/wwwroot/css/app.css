@@ -130,6 +130,12 @@ a.button {
   padding: clamp(1.25rem, 3vw, 2.75rem) clamp(1rem, 4vw, 3rem) 3rem;
 }
 
+/* The video details page uses the whole window width (#1069). */
+.content:has(> .video-details-page) {
+  width: 100%;
+  padding: 0.75rem clamp(0.8rem, 2vw, 2rem);
+}
+
 .footer {
   padding: 1.1rem clamp(1rem, 4vw, 3rem)
     calc(1.1rem + env(safe-area-inset-bottom));
