@@ -106,6 +106,7 @@ public sealed class VideoDetailsPresentationTests
     [InlineData("playable", "not-done", null, null, "Not done yet")]
     [InlineData("playable", "skipped", "online-only", null, "Skipped (online-only)")]
     [InlineData("faces", "failed", "attempt-limit", null, "Failed, attempts used up (attempt-limit)")]
+    [InlineData("poster", "failed", "no-frame", null, "Failed: no picture could be taken from the video")]
     [InlineData("location", "skipped", "no-gps", null, "No GPS in the video")]
     [InlineData("faces", "done", null, 0, " · no faces in the checked frames")]
     [InlineData("faces", "done", null, 3, " · 3 faces found")]

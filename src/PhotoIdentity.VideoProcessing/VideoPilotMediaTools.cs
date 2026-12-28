@@ -424,7 +424,12 @@ public sealed class VideoPilotMediaTools
         {
             if (started && !process.HasExited)
             {
-                try { process.Kill(entireProcessTree: true); }
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                    // Its open files can't be deleted until it is gone.
+                    process.WaitForExit(5000);
+                }
                 catch (InvalidOperationException) { }
             }
         }

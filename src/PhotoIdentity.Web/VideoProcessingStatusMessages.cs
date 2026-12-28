@@ -87,7 +87,8 @@ public static class VideoProcessingStatusMessages
         {
             "done" => $"{name}: done",
             "skipped" when reason == "no-gps" => $"{name}: skipped (no GPS)",
-            "skipped" or "failed" => $"{name}: {state} ({VideoDetailsPresentation.FormatSkipReason(reason)})",
+            "failed" => $"{name}: failed ({VideoDetailsPresentation.FormatFailureReason(step, reason)})",
+            "skipped" => $"{name}: skipped ({VideoDetailsPresentation.FormatSkipReason(reason)})",
             _ => $"{name}: not done",
         };
     }

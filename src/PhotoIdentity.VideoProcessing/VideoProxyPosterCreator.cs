@@ -9,11 +9,24 @@ using PhotoIdentity.Video;
 
 namespace PhotoIdentity.VideoProcessing;
 
+/// <summary>A poster that could not be made. The code is safe to store, log and show.</summary>
+public sealed class VideoPosterException(string code) : Exception("Video poster failed: " + code)
+{
+    public const string PlayableDamaged = "playable-damaged", InputCheckFailed = "input-check-failed",
+        NoFrame = "no-frame", OutputCheckFailed = "output-check-failed",
+        DestinationExists = "destination-exists";
+
+    public string Code { get; } = code;
+}
+
 /// <summary>Creates and publishes a still poster from a verified, published video proxy.</summary>
 public static class VideoProxyPosterCreator
 {
     public const string Profile = "wi0211-proxy-still-v1";
     private const long MaximumJpegBytes = 8L * 1024 * 1024;
+    private const double MinimumBrightness = 24;
+    // Where to look after the first moment, as fractions of the video.
+    private static readonly decimal[] LaterMoments = [0.5m, 0.8m, 0.35m, 0.65m];
 
     public static string RelativePosterPath(AssetRevisionId revision, string ffmpegHash)
     {
@@ -23,25 +36,33 @@ public static class VideoProxyPosterCreator
         return $"video-posters/{Profile}/{revision.Value:D}/{ffmpegHash}.jpg";
     }
 
-    public static IReadOnlyList<string> BuildRenderArguments(
-        string trustedProxyCopy, string outputJpeg, decimal seconds)
+    /// <summary>The fixed moments to try, in order. The first seeks past blank opening
+    /// slates where possible; the others are only used when it is too dark.</summary>
+    public static IReadOnlyList<decimal> Moments(decimal seconds)
     {
         if (seconds is <= 0 or > 7200)
             throw new ArgumentOutOfRangeException(nameof(seconds));
-        // Seek past blank opening slates where possible, then select a
-        // representative frame from the next short, bounded window.
-        decimal seek = Math.Max(0m, Math.Min(seconds * 0.2m, seconds - 1m));
         return [
+            Math.Max(0m, Math.Min(seconds * 0.2m, seconds - 1m)),
+            .. LaterMoments.Select(fraction => seconds * fraction),
+        ];
+    }
+
+    /// <summary>Selects a representative frame from a short window starting at <paramref name="seek"/>.
+    /// Without <paramref name="sampled"/> every frame counts, which a window under a second needs:
+    /// two frames per second can leave it with none.</summary>
+    public static IReadOnlyList<string> BuildRenderArguments(
+        string trustedProxyCopy, string outputJpeg, decimal seek, bool sampled) =>
+        [
             "-nostdin", "-hide_banner", "-loglevel", "error",
             "-protocol_whitelist", "file",
             "-ss", seek.ToString("0.000", CultureInfo.InvariantCulture),
             "-i", trustedProxyCopy,
             "-map", "0:v:0", "-frames:v", "1",
             "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
-            "-vf", "fps=2,thumbnail=n=8,scale=960:960:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuvj420p",
+            "-vf", (sampled ? "fps=2," : "") + "thumbnail=n=8,scale=960:960:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuvj420p",
             "-q:v", "4", "-f", "image2", "-y", outputJpeg
         ];
-    }
 
     public static IReadOnlyList<string> BuildBrightnessArguments(string jpeg) =>
     [
@@ -101,12 +122,21 @@ public static class VideoProxyPosterCreator
             ffprobePath, ffprobeSha256, attempt);
 
         var playback = new PostgresVideoPlaybackRepository(database);
-        await using VideoPlaybackLease? lease =
-            await playback.OpenCurrentAsync(revisionId, cache, attempt);
+        VideoPlaybackLease? opened;
+        try
+        {
+            opened = await playback.OpenCurrentAsync(revisionId, cache, attempt);
+        }
+        catch (InvalidDataException)
+        {
+            // Its size, digest or header no longer matches what was published.
+            throw new VideoPosterException(VideoPosterException.PlayableDamaged);
+        }
+        await using VideoPlaybackLease? lease = opened;
         if (lease is null) return false;
         if (await lease.HasRegisteredPosterAsync(attempt)) return false;
         // A retained MP4 may be 256 MiB. Reserve space for a full staged
-        // proxy copy + bounded JPEG plus the shared 512 MiB spare headroom.
+        // proxy copy + two bounded JPEGs plus the shared 512 MiB spare headroom.
         // Saving the switch alone performs no capacity/media checks.
         // Low or unusable scratch space is the machine's problem, not this video's:
         // report it like other environment problems (InvalidOperationException).
@@ -114,7 +144,7 @@ public static class VideoProxyPosterCreator
         {
             VideoScratchCapacityGuard.EnsureCapacity(
                 derivative,
-                PostgresVideoPlaybackRepository.MaximumPlaybackBytes + MaximumJpegBytes);
+                PostgresVideoPlaybackRepository.MaximumPlaybackBytes + 2 * MaximumJpegBytes);
         }
         catch (IOException)
         {
@@ -140,6 +170,8 @@ public static class VideoProxyPosterCreator
 
         string temporaryProxy = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp.mp4");
         string temporaryPoster = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp.jpg");
+        string temporaryFrame = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp.jpg");
+        string failedCheck = VideoPosterException.InputCheckFailed;
         bool published = false, moved = false, publicationAttempted = false;
         try
         {
@@ -162,15 +194,10 @@ public static class VideoProxyPosterCreator
                 input.DurationSeconds is not > 0 or > 7200)
                 throw new InvalidDataException("Published proxy failed independent input proof.");
 
-            await RunFfmpegAsync(ffmpeg, BuildRenderArguments(
-                temporaryProxy, temporaryPoster, (decimal)input.DurationSeconds.Value),
-                timeoutSeconds, token);
-            // Reject an all-black or near-black representative frame rather
-            // than registering an indistinguishable thumbnail.
-            string brightnessEvidence = await RunFfmpegAsync(
-                ffmpeg, BuildBrightnessArguments(temporaryPoster), timeoutSeconds, token);
-            if (ParseBrightness(brightnessEvidence) < 24)
-                throw new InvalidDataException("Representative video frame is too dark.");
+            failedCheck = VideoPosterException.OutputCheckFailed;
+            if (!await SelectFrameAsync(ffmpeg, temporaryProxy, temporaryFrame, temporaryPoster,
+                    (decimal)input.DurationSeconds.Value, timeoutSeconds, token))
+                throw new VideoPosterException(VideoPosterException.NoFrame);
             (int width, int height) = VideoPosterJpeg.ReadJpegDimensions(temporaryPoster);
             if (width > 960 || height > 960)
                 throw new InvalidDataException("Proxy poster dimensions exceeded bounds.");
@@ -197,7 +224,7 @@ public static class VideoProxyPosterCreator
                     .ToLowerInvariant();
             VideoDerivativeCacheGuard.AssertNoLinks(directory);
             if (File.Exists(target))
-                throw new InvalidDataException("Unregistered poster destination already exists.");
+                throw new VideoPosterException(VideoPosterException.DestinationExists);
             File.Move(temporaryPoster, target, overwrite: false);
             moved = true;
 
@@ -208,15 +235,61 @@ public static class VideoProxyPosterCreator
             if (!published && File.Exists(target)) File.Delete(target);
             return published;
         }
+        catch (InvalidDataException)
+        {
+            throw new VideoPosterException(failedCheck);
+        }
         finally
         {
             if (File.Exists(temporaryProxy)) File.Delete(temporaryProxy);
             if (File.Exists(temporaryPoster)) File.Delete(temporaryPoster);
+            if (File.Exists(temporaryFrame)) File.Delete(temporaryFrame);
             // An uncertain SQL commit (e.g. a lost connection after COMMIT)
             // must not erase a JPEG which might already have a durable row.
             // A confirmed no-op is cleaned above, while the source lock is held.
             if (moved && !published && !publicationAttempted && File.Exists(target))
                 File.Delete(target);
+        }
+    }
+
+    /// <summary>Leaves the first bright enough frame, or else the brightest one, in
+    /// <paramref name="best"/>. One time limit covers every attempt. False: no frame at all.</summary>
+    private static async Task<bool> SelectFrameAsync(
+        string ffmpeg, string proxy, string frame, string best,
+        decimal seconds, int timeoutSeconds, CancellationToken token)
+    {
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+        double brightest = -1;
+
+        async Task TryAsync(decimal seek, bool sampled)
+        {
+            string? rendered = await RunFfmpegAsync(
+                ffmpeg, BuildRenderArguments(proxy, frame, seek, sampled), deadline.Token);
+            // An unreadable or empty moment is skipped; another one may still work.
+            if (rendered is null || !File.Exists(frame) || new FileInfo(frame).Length == 0) return;
+            string evidence = await RunFfmpegAsync(ffmpeg, BuildBrightnessArguments(frame), deadline.Token)
+                ?? throw new InvalidDataException("Poster brightness could not be checked.");
+            double brightness = ParseBrightness(evidence);
+            if (brightness <= brightest) return;
+            File.Move(frame, best, overwrite: true);
+            brightest = brightness;
+        }
+
+        try
+        {
+            foreach (decimal seek in Moments(seconds))
+            {
+                await TryAsync(seek, sampled: seconds - seek >= 1m);
+                if (brightest >= MinimumBrightness) return true;
+            }
+            // The picture can be much shorter than the stated duration (longer audio).
+            if (brightest < 0) await TryAsync(0m, sampled: false);
+            return brightest >= 0;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new TimeoutException("Poster renderer exceeded its execution deadline.");
         }
     }
 
@@ -274,9 +347,9 @@ public static class VideoProxyPosterCreator
         return root;
     }
 
-    private static async Task<string> RunFfmpegAsync(
-        string ffmpeg, IReadOnlyList<string> arguments,
-        int timeoutSeconds, CancellationToken token)
+    /// <returns>The tool's diagnostics, or null when it reported a failure.</returns>
+    private static async Task<string?> RunFfmpegAsync(
+        string ffmpeg, IReadOnlyList<string> arguments, CancellationToken token)
     {
         ProcessStartInfo start = new()
         {
@@ -288,8 +361,6 @@ public static class VideoProxyPosterCreator
         };
         foreach (string arg in arguments) start.ArgumentList.Add(arg);
         using Process process = new() { StartInfo = start };
-        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
         bool started = false;
         try
         {
@@ -297,24 +368,23 @@ public static class VideoProxyPosterCreator
             if (!started) throw new IOException("Poster renderer did not start.");
             Task<string> stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
             Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
-            await process.WaitForExitAsync(deadline.Token);
-            string standardOutput = await stdout.WaitAsync(deadline.Token);
-            string standardError = await stderr.WaitAsync(deadline.Token);
+            await process.WaitForExitAsync(token);
+            string standardOutput = await stdout.WaitAsync(token);
+            string standardError = await stderr.WaitAsync(token);
             if (standardOutput.Length > 65536 || standardError.Length > 65536)
                 throw new InvalidDataException("Media tool diagnostic limit exceeded.");
-            if (process.ExitCode != 0)
-                throw new InvalidDataException("Verified proxy could not produce a poster.");
-            return standardOutput + "\n" + standardError;
-        }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            throw new TimeoutException("Poster renderer exceeded its execution deadline.");
+            return process.ExitCode == 0 ? standardOutput + "\n" + standardError : null;
         }
         finally
         {
             if (started && !process.HasExited)
             {
-                try { process.Kill(entireProcessTree: true); }
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                    // Its open files can't be deleted until it is gone.
+                    process.WaitForExit(5000);
+                }
                 catch (InvalidOperationException) { }
             }
         }

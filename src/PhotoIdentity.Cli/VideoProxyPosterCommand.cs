@@ -116,7 +116,7 @@ public static class VideoProxyPosterCommandRunner
                 else skipped++;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception error) when (error is IOException or InvalidDataException or
+            catch (Exception error) when (error is VideoPosterException or IOException or InvalidDataException or
                 TimeoutException or InvalidOperationException or UnauthorizedAccessException)
             {
                 // Never print private paths, source identifiers, FFmpeg stderr, or frames.

@@ -147,10 +147,119 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
 
         await lane.RunOnceAsync(CancellationToken.None);
 
-        Assert.Equal("invalid-output", await FailureAsync(database, revision, "poster"));
+        Assert.Equal("playable-damaged", await FailureAsync(database, revision, "poster"));
         Assert.Equal(0L, await CountAsync(database, "video_still_posters", revision));
         Assert.Equal(1L, await CountAsync(database, "video_place_actions", revision));
         Assert.Empty(Directory.EnumerateFiles(Posters, "*", SearchOption.AllDirectories));
+    }
+
+    /// <summary>#1077: levels are grey values; the wanted one is in the last 3 of 10 seconds.</summary>
+    [Theory]
+    [InlineData(0, 160)]  // dark start, bright later
+    [InlineData(5, 20)]   // dark throughout: the brightest moment is used
+    public async Task Dark_video_gets_the_first_bright_or_else_the_brightest_moment(int start, int end)
+    {
+        if (!FfmpegAvailable()) return;
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        string clip = await GenerateClipAsync(
+            $"color=c=0x{start:x2}{start:x2}{start:x2}:s=320x240:r=25:d=7[a];" +
+            $"color=c=0x{end:x2}{end:x2}{end:x2}:s=320x240:r=25:d=3[b];[a][b]concat=n=2:v=1:a=0");
+        Guid revision = await SeedVideoAsync(database, "a.mp4", clip, duration: 10);
+        (VideoEnrichmentHostedService lane, _) =
+            Lane(database, new FakeGeocoder(ReverseGeocodeStatus.Success), tools: true);
+        // Refused three times by the old check: only Retry brings it back.
+        var queue = new PostgresVideoEnrichmentRepository(database);
+        for (int attempt = 0; attempt < 3; attempt++)
+            await queue.RecordFailureAsync(AssetRevisionId.From(revision), "poster", "invalid-output", Now.AddDays(-1));
+        await lane.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(0L, await CountAsync(database, "video_still_posters", revision));
+
+        await queue.ClearFailureAsync(AssetRevisionId.From(revision), "poster");
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Null(await FailureAsync(database, revision, "poster"));
+        Assert.InRange(await BrightnessAsync(AssertOnlyPoster()), end - 4, end + 4);
+        Assert.False(Directory.Exists(MissingSourceRoot));
+    }
+
+    [Theory]
+    [InlineData("0.2")]
+    [InlineData("0.04")] // one frame
+    public async Task Very_short_clip_gets_a_poster(string seconds)
+    {
+        if (!FfmpegAvailable()) return;
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        string clip = await GenerateClipAsync($"testsrc2=size=320x240:rate=25:duration={seconds}");
+        Guid revision = await SeedVideoAsync(database, "a.mp4", clip, duration: 0.2m);
+        (VideoEnrichmentHostedService lane, _) =
+            Lane(database, new FakeGeocoder(ReverseGeocodeStatus.Success), tools: true);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Null(await FailureAsync(database, revision, "poster"));
+        AssertOnlyPoster();
+        Assert.False(Directory.Exists(MissingSourceRoot));
+    }
+
+    [Theory]
+    [InlineData("header", "input-check-failed")] // not readable as a video
+    [InlineData("pictures", "input-check-failed")] // header is fine, every picture is damaged
+    [InlineData("destination", "destination-exists")]
+    public async Task Poster_failure_has_a_specific_reason_and_leaves_no_scratch(string fault, string code)
+    {
+        if (!FfmpegAvailable()) return;
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        string clip = await GenerateProxyAsync();
+        byte[] bytes = await File.ReadAllBytesAsync(clip);
+        // +faststart: ftyp, moov, then the pictures in mdat.
+        int from = fault == "header" ? 32 : bytes.AsSpan().IndexOf("mdat"u8) + 4;
+        if (fault != "destination") bytes.AsSpan(from).Clear();
+        await File.WriteAllBytesAsync(clip, bytes);
+        Guid revision = await SeedVideoAsync(database, "a.mp4", clip);
+        string target = Path.Combine(Posters, VideoProxyPosterCreator.RelativePosterPath(
+            AssetRevisionId.From(revision), Sha256(Ffmpeg!)));
+        if (fault == "destination")
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await File.WriteAllTextAsync(target, "kept");
+        }
+        (VideoEnrichmentHostedService lane, _) =
+            Lane(database, new FakeGeocoder(ReverseGeocodeStatus.Success), tools: true);
+
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(code, await FailureAsync(database, revision, "poster"));
+        Assert.Contains($"Video poster failed ({code}).", _log.Warnings);
+        Assert.Equal(0L, await CountAsync(database, "video_still_posters", revision));
+        if (fault == "destination") Assert.Equal("kept", await File.ReadAllTextAsync(target));
+        Assert.Equal(fault == "destination" ? 1 : 0,
+            Directory.EnumerateFiles(Posters, "*", SearchOption.AllDirectories).Count());
+        Assert.False(Directory.Exists(MissingSourceRoot));
+    }
+
+    [Theory]
+    [InlineData(true)]  // the limit covers all attempts together, so none may be left when it is used up
+    [InlineData(false)] // a renderer that makes nothing at any moment
+    public async Task Poster_timeout_or_no_frame_leaves_no_scratch(bool timeout)
+    {
+        if (!FfmpegAvailable()) return;
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid revision = await SeedVideoAsync(database, "a.mp4", await GenerateProxyAsync());
+        await using VideoPlaybackLease lease = (await new PostgresVideoPlaybackRepository(database)
+            .OpenCurrentAsync(AssetRevisionId.From(revision), Cache))!;
+        string ffprobe = Path.Combine(Path.GetDirectoryName(Ffmpeg!)!, "ffprobe.exe");
+        var probe = new VideoPilotMediaTools(ffprobe, TimeSpan.FromSeconds(60));
+
+        // FFprobe refuses the render arguments, so it stands in for a renderer without output.
+        Task Create() => VideoProxyPosterCreator.ProcessOneAsync(
+            lease, AssetRevisionId.From(revision), Posters, timeout ? Ffmpeg! : ffprobe,
+            Sha256(Ffmpeg!), probe, timeoutSeconds: timeout ? 0 : 60, CancellationToken.None);
+        if (timeout) await Assert.ThrowsAsync<TimeoutException>(Create);
+        else Assert.Equal("no-frame", (await Assert.ThrowsAsync<VideoPosterException>(Create)).Code);
+
+        Assert.Empty(Directory.EnumerateFiles(Posters, "*", SearchOption.AllDirectories));
+        Assert.Equal(0L, await CountAsync(database, "video_still_posters", revision));
+        Assert.False(Directory.Exists(MissingSourceRoot));
     }
 
     [Fact]
@@ -661,6 +770,34 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
         await process.WaitForExitAsync();
         Assert.Equal(0, process.ExitCode);
         return clip;
+    }
+
+    private async Task<string> GenerateClipAsync(string graph)
+    {
+        string clip = Path.Combine(_work, "clip.mp4");
+        using Process process = Process.Start(new ProcessStartInfo(Ffmpeg!,
+        [
+            "-nostdin", "-hide_banner", "-loglevel", "error", "-filter_complex",
+            graph + ",setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[v]",
+            "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y", clip,
+        ])
+        { UseShellExecute = false, CreateNoWindow = true })!;
+        await process.WaitForExitAsync();
+        Assert.Equal(0, process.ExitCode);
+        return clip;
+    }
+
+    private string AssertOnlyPoster() =>
+        Assert.Single(Directory.EnumerateFiles(Posters, "*", SearchOption.AllDirectories));
+
+    private static async Task<double> BrightnessAsync(string jpeg)
+    {
+        using Process process = Process.Start(new ProcessStartInfo(
+            Ffmpeg!, VideoProxyPosterCreator.BuildBrightnessArguments(jpeg))
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!;
+        string diagnostics = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return VideoProxyPosterCreator.ParseBrightness(diagnostics);
     }
 
     /// <summary>Three scenes: red 2 s, blue 7 s, a moving test pattern 3 s.</summary>

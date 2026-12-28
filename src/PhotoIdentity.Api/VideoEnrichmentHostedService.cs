@@ -169,7 +169,7 @@ public sealed class VideoEnrichmentHostedService(
             code = exception switch
             {
                 TimeoutException or OperationCanceledException => "timeout",
-                InvalidDataException => "invalid-output",
+                VideoPosterException poster => poster.Code,
                 IOException => "proxy-unavailable",
                 _ => "worker-error",
             };
