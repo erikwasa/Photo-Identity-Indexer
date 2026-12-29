@@ -166,7 +166,7 @@ else
                                 <tr>
                                     <td><a href="@($"/videos/{failure.RevisionId}")"><code>@failure.RelativePath</code></a></td>
                                     <td>@failure.Step</td>
-                                    <td><code>@failure.FailureCode</code> · attempt @failure.AttemptCount of 3 · @failure.FailedAtUtc.ToLocalTime().ToString("g")</td>
+                                    <td>@VideoDetailsPresentation.FormatFailureReason(failure.Step, failure.FailureCode) · attempt @failure.AttemptCount of 3 · @failure.FailedAtUtc.ToLocalTime().ToString("g")</td>
                                     <td><button class="button secondary" disabled="@Busy" @onclick="() => RetryEnrichmentAsync(failure.RevisionId, failure.Step)">Retry @failure.Step</button></td>
                                 </tr>
                             }

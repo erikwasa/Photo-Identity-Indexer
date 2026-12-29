@@ -95,7 +95,9 @@ public static class VideoDetailsPresentation
     {
         if (state == "skipped")
             return reason == "no-gps" ? "No GPS in the video" : $"Skipped ({FormatSkipReason(reason)})";
-        if (state == "failed") return $"Failed, attempts used up ({reason ?? "unknown"})";
+        if (state == "failed")
+            return step == "poster" ? $"Failed: {FormatFailureReason(step, reason)}"
+                : $"Failed, attempts used up ({reason ?? "unknown"})";
         if (state != "done") return "Not done yet";
         string text = atUtc is DateTimeOffset date
             ? "Done " + date.ToLocalTime().ToString(LocalRecordingTimePattern, CultureInfo.InvariantCulture)
@@ -112,6 +114,23 @@ public static class VideoDetailsPresentation
         "too-large" => "over the 256 MB size limit",
         "too-long" => "over the 10-minute limit",
         _ => reason ?? "unknown",
+    };
+
+    /// <summary>Why a poster could not be made, in plain words (#1077); other steps' codes as they are.</summary>
+    public static string FormatFailureReason(string step, string? code) => (step, code) switch
+    {
+        ("poster", "playable-damaged") => "the playable version is damaged",
+        ("poster", "input-check-failed") => "the playable version could not be read as a video",
+        ("poster", "no-frame") => "no picture could be taken from the video",
+        ("poster", "output-check-failed") => "the finished picture did not pass its check",
+        ("poster", "destination-exists") => "an unregistered poster file is in the way",
+        ("poster", "timeout") => "it took too long",
+        ("poster", "proxy-unavailable") => "a needed file could not be read or written",
+        ("poster", "not-current") => "the video changed or already has a poster",
+        ("poster", "worker-error") => "an unexpected error",
+        // Recorded before #1077, when a dark or very short video was refused.
+        ("poster", "invalid-output") => "an older check refused the picture; Retry on the Archive page",
+        _ => FormatSkipReason(code),
     };
 
     public static string ProcessingMarkerGlyph(string state) => state switch

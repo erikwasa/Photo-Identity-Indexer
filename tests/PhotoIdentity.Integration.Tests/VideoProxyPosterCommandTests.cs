@@ -54,7 +54,7 @@ public sealed class VideoProxyPosterCommandTests
     public void Renderer_reads_only_trusted_staged_local_mp4_and_outputs_one_jpeg()
     {
         IReadOnlyList<string> args = VideoProxyPosterCreator.BuildRenderArguments(
-            "C:\\derived\\verified.mp4", "C:\\derived\\poster.jpg", 20m);
+            "C:\\derived\\verified.mp4", "C:\\derived\\poster.jpg", 4m, sampled: true);
         Assert.Equal("4.000", args[args.ToList().IndexOf("-ss") + 1]);
         Assert.Equal("C:\\derived\\verified.mp4", args[args.ToList().IndexOf("-i") + 1]);
         Assert.Equal("C:\\derived\\poster.jpg", args[^1]);
@@ -66,8 +66,9 @@ public sealed class VideoProxyPosterCommandTests
         Assert.Contains(args, a => a.Contains("thumbnail=n=8", StringComparison.Ordinal));
         Assert.DoesNotContain("-filter_complex", args);
         Assert.DoesNotContain("http", args);
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            VideoProxyPosterCreator.BuildRenderArguments("a.mp4", "b.jpg", 0));
+        Assert.Equal([4m, 10m, 16m, 7m, 13m], VideoProxyPosterCreator.Moments(20m));
+        Assert.Equal(0m, VideoProxyPosterCreator.Moments(0.2m)[0]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => VideoProxyPosterCreator.Moments(0));
     }
 
     [Fact]

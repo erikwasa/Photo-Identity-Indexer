@@ -159,6 +159,9 @@ public sealed class ArchivePageLayoutContractTests
             VideoProcessingStatusMessages.DescribeStep("playable", "skipped", "online-only"));
         Assert.Equal("Faces: failed (attempt-limit)",
             VideoProcessingStatusMessages.DescribeStep("faces", "failed", "attempt-limit"));
+        Assert.Equal("Poster: failed (the playable version is damaged)",
+            VideoProcessingStatusMessages.DescribeStep("poster", "failed", "playable-damaged"));
+        Assert.Contains("FormatFailureReason(failure.Step, failure.FailureCode)", Page());
         Assert.Equal("Location: skipped (no GPS)",
             VideoProcessingStatusMessages.DescribeStep("location", "skipped", "no-gps"));
         Assert.Equal("Poster: not done", VideoProcessingStatusMessages.DescribeStep("poster", "not-done", null));
