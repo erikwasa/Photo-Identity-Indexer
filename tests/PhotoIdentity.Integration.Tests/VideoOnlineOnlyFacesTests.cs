@@ -15,7 +15,7 @@ using Xunit;
 namespace PhotoIdentity_Integration_Tests;
 
 /// <summary>
-/// #1067: the real Advance archive video step on generated clips and a disposable PostgreSQL
+/// #1067, #1078: the real Advance archive video step on generated clips and a disposable PostgreSQL
 /// catalogue. No real media and no OneDrive: the Windows Offline attribute stands in for an
 /// online-only placeholder, and a fake platform sets and clears it. Needs
 /// PHOTOIDENTITY_TEST_FFMPEG (with ffprobe.exe next to it) and
@@ -182,6 +182,9 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
 
         Assert.Equal("no-eligible-video", service.LastResult);
+        Assert.Equal((null, false), await GpsAsync("excluded.mp4"));
+        Assert.Equal(0L, await CountAsync(
+            "SELECT count(*) FROM video_revision_metadata WHERE gps_checked_at_utc IS NOT NULL"));
         Assert.Equal(0, _platform.Downloads);
         Assert.Equal(0L, await FaceJobsAsync());
     }
@@ -205,6 +208,138 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         Assert.True(IsOnlineOnly(path));
         Assert.Equal(0L, await FaceJobsAsync());
         // A further step does not download while photos are still working.
+        Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal(1, _platform.Downloads);
+    }
+
+    [Theory]
+    [InlineData("+59.3250+18.0650/", 59.325)]
+    [InlineData("-33.1234-070.6500/", -33.1234)]
+    [InlineData(null, null)]
+    public async Task Gps_of_an_inspected_video_is_read_once(string? location, double? latitude)
+    {
+        if (!await StartAsync()) return;
+        string path = await SeedAsync("gps.mp4", playable: true, location: location, facesDone: true);
+        VideoArchiveProcessingService service = Service();
+
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+
+        Assert.Equal(latitude is null ? "video-gps-none" : "video-gps-found", service.LastResult);
+        Assert.Equal((latitude, true), await GpsAsync("gps.mp4"));
+        Assert.Equal((1, 1), (_platform.Downloads, _platform.Releases));
+        Assert.True(IsOnlineOnly(path));
+        // Not read or downloaded again, also after a restart.
+        Assert.False(await Service().AdvanceOnceAsync(_coverage, CancellationToken.None));
+        VideoArchiveProcessingService next = Service();
+        Assert.False(await next.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal("no-eligible-video", next.LastResult);
+        Assert.Equal(1, _platform.Downloads);
+    }
+
+    [Fact]
+    public async Task Gps_check_downloads_nothing_with_the_setting_off()
+    {
+        if (!await StartAsync()) return;
+        await SeedAsync("online.mp4", playable: true, location: "+59.3250+18.0650/", facesDone: true);
+        await SeedAsync("local.mp4", playable: true, onlineOnly: false,
+            location: "+59.3250+18.0650/", facesDone: true);
+        VideoArchiveProcessingService service = Service(includeOnlineOnly: false);
+
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal("video-gps-found", service.LastResult);
+        Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+
+        Assert.Equal(("online-only-left", 1), (service.LastResult, service.OnlineOnlyLeft));
+        Assert.Equal((59.325, true), await GpsAsync("local.mp4"));
+        Assert.Equal((null, false), await GpsAsync("online.mp4"));
+        Assert.Equal((0, 0), (_platform.Downloads, _platform.Releases));
+    }
+
+    [Fact]
+    public async Task One_download_serves_faces_and_gps()
+    {
+        if (!await StartAsync()) return;
+        await SeedAsync("both.mp4", playable: true, location: "+59.3250+18.0650/");
+        VideoArchiveProcessingService service = Service();
+
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+
+        Assert.Equal("video-faces-published", service.LastResult);
+        Assert.Equal((59.325, true), await GpsAsync("both.mp4"));
+        Assert.Equal((1, 1), (_platform.Downloads, _platform.Releases));
+    }
+
+    [Fact]
+    public async Task Gps_of_a_changed_file_is_not_saved_and_other_videos_go_on()
+    {
+        if (!await StartAsync()) return;
+        string changed = await SeedAsync("changed.mp4", playable: true, onlineOnly: false,
+            location: "+59.3250+18.0650/", facesDone: true);
+        await SeedAsync("good.mp4", playable: true, onlineOnly: false,
+            location: "+59.3250+18.0650/", facesDone: true);
+        await using (FileStream file = new(changed, FileMode.Open, FileAccess.ReadWrite))
+        {
+            file.Position = file.Length / 2; // same size, other content
+            int value = file.ReadByte();
+            file.Position--;
+            file.WriteByte((byte)(value ^ 1));
+        }
+        VideoArchiveProcessingService service = Service();
+
+        List<string> results = [];
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+            results.Add(service.LastResult);
+        }
+
+        Assert.Equal(["video-gps-failed", "video-gps-found"], results.Order());
+        Assert.Equal((null, false), await GpsAsync("changed.mp4"));
+        Assert.Equal((59.325, true), await GpsAsync("good.mp4"));
+        // The failed one is not tried again in this session.
+        Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Gps_check_of_a_refused_download_goes_after_the_others()
+    {
+        if (!await StartAsync()) return;
+        await SeedAsync("one.mp4", playable: true, location: "+59.3250+18.0650/", facesDone: true);
+        await SeedAsync("two.mp4", playable: true, location: "+59.3250+18.0650/", facesDone: true);
+        VideoArchiveProcessingService service = Service();
+
+        _platform.IsPinned = true; // refuses the first one
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal(("video-gps-failed", 0), (service.LastResult, _platform.Downloads));
+        _platform.IsPinned = false;
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal("video-gps-found", service.LastResult);
+        // The refused one ends this run, and a later one reads it.
+        Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+
+        Assert.Equal((59.325, true), await GpsAsync("one.mp4"));
+        Assert.Equal((59.325, true), await GpsAsync("two.mp4"));
+        Assert.Equal((2, 2), (_platform.Downloads, _platform.Releases));
+    }
+
+    [Fact]
+    public async Task Gps_check_whose_download_times_out_saves_nothing_and_others_go_on()
+    {
+        if (!await StartAsync()) return;
+        await SeedAsync("slow.mp4", playable: true, location: "+59.3250+18.0650/", facesDone: true);
+        _platform.NeverCompletes = true;
+        VideoArchiveProcessingService service = Service();
+        service.DownloadTimeout = TimeSpan.FromSeconds(1);
+
+        Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+
+        Assert.Equal("source-timeout", service.LastResult);
+        Assert.Equal((null, false), await GpsAsync("slow.mp4"));
+        await SeedAsync("local.mp4", playable: true, onlineOnly: false,
+            location: "+59.3250+18.0650/", facesDone: true);
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal((59.325, true), await GpsAsync("local.mp4"));
         Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
         Assert.Equal(1, _platform.Downloads);
     }
@@ -259,17 +394,11 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         await File.WriteAllTextAsync(Path.Combine(cache, VideoDerivativeFilePublisher.CacheMarker),
             VideoDerivativeFilePublisher.CacheMarkerContents);
         Directory.CreateDirectory(Path.Combine(Root, "videos"));
-        using Process process = Process.Start(new ProcessStartInfo(Ffmpeg!,
-        [
-            "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+        await RunFfmpegAsync("-f", "lavfi",
             "-i", "testsrc2=size=320x240:rate=10:duration=2",
             "-vf", "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
             "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-y",
-            Path.Combine(_work, "clip.mp4"),
-        ])
-        { UseShellExecute = false, CreateNoWindow = true })!;
-        await process.WaitForExitAsync();
-        Assert.Equal(0, process.ExitCode);
+            Path.Combine(_work, "clip.mp4"));
         ArchiveCatalogueSource source = await new PostgresCatalogueSourceRepository(_database)
             .GetOrCreateLocalFolderSourceAsync(Root, Now);
         _source = source.SourceId;
@@ -278,18 +407,32 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         return true;
     }
 
-    private string AddOriginal(string name, bool onlineOnly)
+    private static async Task RunFfmpegAsync(params string[] arguments)
+    {
+        using Process process = Process.Start(new ProcessStartInfo(Ffmpeg!,
+            ["-nostdin", "-hide_banner", "-loglevel", "error", .. arguments])
+        { UseShellExecute = false, CreateNoWindow = true })!;
+        await process.WaitForExitAsync();
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    private string AddOriginal(string name, bool onlineOnly, string clip = "clip.mp4")
     {
         string path = Path.Combine(Root, "videos", name);
-        File.Copy(Path.Combine(_work, "clip.mp4"), path);
+        File.Copy(Path.Combine(_work, clip), path);
         if (onlineOnly) File.SetAttributes(path, FileAttributes.Offline);
         return path;
     }
 
-    /// <summary>An inspected video without faces, with or without its playable version.</summary>
-    private async Task<string> SeedAsync(string name, bool playable, bool onlineOnly = true)
+    /// <summary>An inspected video without stored GPS, with or without its playable version and
+    /// faces. Its file has the given location tag, if any.</summary>
+    private async Task<string> SeedAsync(string name, bool playable, bool onlineOnly = true,
+        string? location = null, bool facesDone = false)
     {
-        string path = AddOriginal(name, onlineOnly);
+        if (location is not null)
+            await RunFfmpegAsync("-i", Path.Combine(_work, "clip.mp4"), "-c", "copy",
+                "-metadata", "location=" + location, "-y", Path.Combine(_work, "located.mp4"));
+        string path = AddOriginal(name, onlineOnly, location is null ? "clip.mp4" : "located.mp4");
         await ExecuteAsync("""
             INSERT INTO assets(id, source_id, source_key, media_kind, created_at_utc)
             VALUES (@asset, @source, @key, 'video', @now);
@@ -309,8 +452,18 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
             SELECT @job, @revision, md5(@job::text) || md5(@job::text), 'PlayableProxy', 'wi0188-v1',
                 'wi0188-sdr-h264-aac-720p-pilot-v1', @tool, @bytes, @bytes, 0, 'succeeded', 1, @now
             WHERE @playable;
+            INSERT INTO video_processing_jobs(id, asset_revision_id, idempotency_key,
+                derivative_kind, policy_version, preset_version, tool_sha256, source_bytes,
+                reserved_temporary_bytes, requested_frames, status, attempt_count, completed_at_utc)
+            SELECT @faces, @revision, md5(@faces::text) || md5(@faces::text), 'FaceEvidence', @faces_policy,
+                @faces_preset, @tool, @bytes, @bytes, 8, 'succeeded', 1, @now
+            WHERE @faces_done;
             """, command =>
         {
+            command.Parameters.AddWithValue("faces", Guid.NewGuid());
+            command.Parameters.AddWithValue("faces_policy", VideoFaceEvidenceLeaseIdentity.PolicyVersion);
+            command.Parameters.AddWithValue("faces_preset", VideoFaceEvidenceLeaseIdentity.PresetVersion);
+            command.Parameters.AddWithValue("faces_done", facesDone);
             command.Parameters.AddWithValue("asset", Guid.NewGuid());
             command.Parameters.AddWithValue("revision", Guid.NewGuid());
             command.Parameters.AddWithValue("job", Guid.NewGuid());
@@ -343,6 +496,23 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         await using NpgsqlCommand command = connection.CreateCommand();
         command.CommandText = sql;
         return (long)(await command.ExecuteScalarAsync())!;
+    }
+
+    private async Task<(double? Latitude, bool Checked)> GpsAsync(string name)
+    {
+        await using NpgsqlConnection connection = await _database.OpenConnectionAsync();
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT m.gps_latitude, m.gps_checked_at_utc IS NOT NULL
+            FROM video_revision_metadata m
+            JOIN asset_revisions revision ON revision.id = m.asset_revision_id
+            JOIN assets asset ON asset.id = revision.asset_id
+            WHERE asset.source_key = @key;
+            """;
+        command.Parameters.AddWithValue("key", "videos/" + name);
+        await using NpgsqlDataReader row = await command.ExecuteReaderAsync();
+        Assert.True(await row.ReadAsync());
+        return (row.IsDBNull(0) ? null : row.GetDouble(0), row.GetBoolean(1));
     }
 
     private Task<long> FaceJobsAsync() =>

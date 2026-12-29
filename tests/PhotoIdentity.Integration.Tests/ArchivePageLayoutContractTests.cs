@@ -149,6 +149,12 @@ public sealed class ArchivePageLayoutContractTests
             VideoProcessingStatusMessages.DescribeResult("video-faces-models-missing"));
         Assert.Equal("Faces step stopped (no local original)",
             VideoProcessingStatusMessages.DescribeResult("video-faces-no-local-original"));
+        Assert.Equal("Found GPS in a video inspected earlier",
+            VideoProcessingStatusMessages.DescribeResult("video-gps-found"));
+        Assert.Equal("Checked a video for GPS: it has none",
+            VideoProcessingStatusMessages.DescribeResult("video-gps-none"));
+        Assert.Equal("Could not check a video for GPS",
+            VideoProcessingStatusMessages.DescribeResult("video-gps-failed"));
         Assert.Equal("Video io failure", VideoProcessingStatusMessages.DescribeResult("video-io-failure"));
         Assert.Equal("Working on 2024/clip.mp4",
             VideoProcessingStatusMessages.DescribeEnrichment("working", null, "2024/clip.mp4"));

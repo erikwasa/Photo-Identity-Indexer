@@ -15,7 +15,13 @@ public sealed record VideoTechnicalMetadataRefreshTarget(
 public sealed record VideoTechnicalMetadataRefreshFacts(
     string? CameraMake, string? CameraModel, long? VideoBitrateBps,
     int? AudioSampleRateHz, int? AudioChannels, string? AudioChannelLayout,
-    string ToolSha256, string InspectionProfileId, DateTimeOffset InspectedAtUtc);
+    string ToolSha256, string InspectionProfileId, DateTimeOffset InspectedAtUtc)
+{
+    public double? GpsLatitude { get; init; }
+    public double? GpsLongitude { get; init; }
+    /// <summary>The file was read for GPS: with or without a result it is not read again (#1078).</summary>
+    public bool GpsChecked { get; init; }
+}
 
 public sealed class PostgresVideoTechnicalMetadataRefreshRepository(
     PostgresCatalogueDatabase database)
@@ -67,6 +73,10 @@ public sealed class PostgresVideoTechnicalMetadataRefreshRepository(
             facts.VideoBitrateBps is <= 0 or > 10_000_000_000 ||
             facts.AudioSampleRateHz is <= 0 or > 384000 ||
             facts.AudioChannels is <= 0 or > 32 ||
+            (facts.GpsLatitude is null) != (facts.GpsLongitude is null) ||
+            facts.GpsLatitude is < -90 or > 90 or double.NaN ||
+            facts.GpsLongitude is < -180 or > 180 or double.NaN ||
+            facts is { GpsLatitude: 0, GpsLongitude: 0 } ||
             InvalidCamera(facts.CameraMake) || InvalidCamera(facts.CameraModel) ||
             (facts.AudioChannelLayout is { } layout &&
              (layout.Length is < 1 or > 64 || layout.Any(char.IsControl))))
@@ -82,7 +92,8 @@ public sealed class PostgresVideoTechnicalMetadataRefreshRepository(
         inspect.Transaction = transaction;
         inspect.CommandText = """
             SELECT m.camera_make, m.camera_model, m.video_bitrate_bps,
-                   m.audio_sample_rate_hz, m.audio_channels, m.audio_channel_layout
+                   m.audio_sample_rate_hz, m.audio_channels, m.audio_channel_layout,
+                   m.gps_latitude
             FROM asset_revisions revision
             JOIN assets asset ON asset.id = revision.asset_id
             JOIN sources source ON source.id = asset.source_id
@@ -117,9 +128,11 @@ public sealed class PostgresVideoTechnicalMetadataRefreshRepository(
             if (reader.IsDBNull(3) && facts.AudioSampleRateHz is not null) changed.Add("audio_sample_rate_hz");
             if (reader.IsDBNull(4) && facts.AudioChannels is not null) changed.Add("audio_channels");
             if (reader.IsDBNull(5) && facts.AudioChannelLayout is not null) changed.Add("audio_channel_layout");
+            if (reader.IsDBNull(6) && facts.GpsLatitude is not null)
+                changed.AddRange(["gps_latitude", "gps_longitude"]);
         }
 
-        if (changed.Count == 0)
+        if (changed.Count == 0 && !facts.GpsChecked)
         {
             await transaction.CommitAsync(token);
             return 0;
@@ -135,7 +148,10 @@ public sealed class PostgresVideoTechnicalMetadataRefreshRepository(
                     video_bitrate_bps = COALESCE(video_bitrate_bps, @bitrate),
                     audio_sample_rate_hz = COALESCE(audio_sample_rate_hz, @sample_rate),
                     audio_channels = COALESCE(audio_channels, @channels),
-                    audio_channel_layout = COALESCE(audio_channel_layout, @layout)
+                    audio_channel_layout = COALESCE(audio_channel_layout, @layout),
+                    gps_latitude = COALESCE(gps_latitude, @latitude),
+                    gps_longitude = COALESCE(gps_longitude, @longitude),
+                    gps_checked_at_utc = COALESCE(gps_checked_at_utc, @gps_checked)
                 WHERE asset_revision_id = @revision;
                 """;
             Add(update, "revision", NpgsqlDbType.Uuid, revisionId.Value);
@@ -145,12 +161,17 @@ public sealed class PostgresVideoTechnicalMetadataRefreshRepository(
             Add(update, "sample_rate", NpgsqlDbType.Integer, facts.AudioSampleRateHz);
             Add(update, "channels", NpgsqlDbType.Integer, facts.AudioChannels);
             Add(update, "layout", NpgsqlDbType.Text, facts.AudioChannelLayout);
+            Add(update, "latitude", NpgsqlDbType.Double, facts.GpsLatitude);
+            Add(update, "longitude", NpgsqlDbType.Double, facts.GpsLongitude);
+            Add(update, "gps_checked", NpgsqlDbType.TimestampTz,
+                facts.GpsChecked ? facts.InspectedAtUtc.ToUniversalTime() : null);
             if (await update.ExecuteNonQueryAsync(token) != 1)
                 throw new InvalidOperationException("Refresh metadata row changed; no audit action recorded.");
         }
 
-        await using (NpgsqlCommand audit = connection.CreateCommand())
+        if (changed.Count > 0)
         {
+            await using NpgsqlCommand audit = connection.CreateCommand();
             audit.Transaction = transaction;
             audit.CommandText = """
                 INSERT INTO video_metadata_refresh_actions

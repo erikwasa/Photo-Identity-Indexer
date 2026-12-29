@@ -94,6 +94,41 @@ public sealed class VideoEnrichmentLaneTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Gps_filled_in_later_gives_a_place_and_keeps_a_manual_one()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        Guid filled = await SeedVideoAsync(database, "a.mp4", proxy: null);
+        Guid manual = await SeedVideoAsync(database, "b.mp4", proxy: null);
+        await using (NpgsqlConnection connection = await database.OpenConnectionAsync())
+        await using (NpgsqlCommand clear = connection.CreateCommand())
+        {
+            clear.CommandText = "UPDATE video_revision_metadata SET gps_latitude = NULL, gps_longitude = NULL;";
+            await clear.ExecuteNonQueryAsync();
+        }
+        await new PostgresVideoDetailsRepository(database, TimeProvider.System)
+            .SetPlaceAsync(AssetRevisionId.From(manual), "Manual place", "manual", "test");
+        var geocoder = new FakeGeocoder(ReverseGeocodeStatus.Success);
+        (VideoEnrichmentHostedService lane, _) = Lane(database, geocoder);
+        await lane.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(0, geocoder.Calls);
+
+        foreach ((Guid revision, string folder) in new[] { (filled, "a"), (manual, "b") })
+            Assert.Equal(2, await new PostgresVideoTechnicalMetadataRefreshRepository(database).FillMissingAsync(
+                AssetRevisionId.From(revision), Path.Combine(MissingSourceRoot, folder), new string('a', 64),
+                new(null, null, null, null, null, null, new string('e', 64), "synthetic", Now)
+                {
+                    GpsLatitude = 59.3,
+                    GpsLongitude = 18.1,
+                    GpsChecked = true,
+                }));
+        await lane.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(1, geocoder.Calls);
+        Assert.Equal(1L, await CountAsync(database, "video_place_actions", filled));
+        Assert.Equal(1L, await CountAsync(database, "video_place_actions", manual));
+    }
+
+    [Fact]
     public async Task Poster_setup_problem_records_nothing_and_location_continues_for_other_videos()
     {
         PostgresCatalogueDatabase database = await DatabaseAsync();

@@ -246,6 +246,19 @@ public sealed partial class VideoArchiveProcessingService(
                     return true;
                 }
             }
+            if (candidate is null && discovery == VideoDiscoveryOutcome.None)
+            {
+                // Inspected before GPS was read correctly: read it once more (#1078).
+                (bool found, string? gps) = await TryReadNextGpsAsync(coverage, token);
+                if (found && gps is null)
+                    return false; // The original could not be made local; the result says why.
+                if (gps is not null)
+                {
+                    Volatile.Write(ref _lastResult, gps);
+                    Volatile.Write(ref _lastActivityResult, gps);
+                    return true;
+                }
+            }
             if (candidate is null)
             {
                 // Release previously managed, no-longer-needed video
@@ -437,7 +450,12 @@ public sealed partial class VideoArchiveProcessingService(
                         candidate, ownedPath, token);
             }
 
-            return await work(source.GetLocalPath(reference), ownedHydration);
+            string local = source.GetLocalPath(reference);
+            bool result = await work(local, ownedHydration);
+            // One download serves every step: read missing GPS before the release (#1078).
+            if (ownedHydration)
+                await TryReadGpsOfAsync(candidate.RevisionId, local, token);
+            return result;
         }
         finally
         {
@@ -696,7 +714,7 @@ public sealed partial class VideoArchiveProcessingService(
     }
 
     /// <summary>
-    /// How many videos still need inspection, a playable version or faces and are online-only.
+    /// How many videos still need inspection, a playable version, faces or a GPS check and are online-only.
     /// Live file attributes only; nothing is opened or downloaded (#1067).
     /// </summary>
     private async Task<int> CountOnlineOnlyLeftAsync(
@@ -712,6 +730,7 @@ public sealed partial class VideoArchiveProcessingService(
             .. await ReadPendingAsync(toolSha256, sdrPresetVersion,
                 fullRangePresetVersion, hlgPresetVersion, token),
             .. await ReadFaceCandidatesAsync(database, toolSha256, token),
+            .. await ReadGpsCandidatesAsync(token),
         ];
         foreach (VideoArchiveCandidate candidate in candidates)
         {

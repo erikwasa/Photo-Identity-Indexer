@@ -174,6 +174,28 @@ public sealed class VideoTechnicalMetadataRefreshPostgresTests
             Assert.Equal(corrected,
                 (await annotations.GetAsync(revision))?.EffectiveCaptureAtUtc);
 
+            // #1078: a GPS check marks the video, fills only missing GPS and is audited.
+            VideoTechnicalMetadataRefreshFacts gps = new(
+                null, null, null, null, null, null,
+                approvedTool, "wi0212-ffprobe-metadata-v3", now.AddMinutes(1))
+            { GpsChecked = true };
+            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.FillMissingAsync(
+                revision, sourceRoot, new string('f', 64), gps));
+            foreach ((double? latitude, double? longitude) in
+                     new (double?, double?)[] { (59.3, null), (91, 18), (59.3, -181), (0, 0), (double.NaN, 18) })
+                await Assert.ThrowsAsync<ArgumentException>(() => repository.FillMissingAsync(
+                    revision, sourceRoot, contentHash,
+                    gps with { GpsLatitude = latitude, GpsLongitude = longitude }));
+            Assert.Equal((null, null, false, 0L), await ReadGpsAsync(database, revisionGuid));
+            Assert.Equal(0, await repository.FillMissingAsync(revision, sourceRoot, contentHash, gps));
+            Assert.Equal((null, null, true, 0L), await ReadGpsAsync(database, revisionGuid));
+            Assert.Equal(2, await repository.FillMissingAsync(revision, sourceRoot, contentHash,
+                gps with { GpsLatitude = -33.1, GpsLongitude = -70.6 }));
+            Assert.Equal(0, await repository.FillMissingAsync(revision, sourceRoot, contentHash,
+                gps with { GpsLatitude = 1, GpsLongitude = 2 }));
+            Assert.Equal((-33.1, -70.6, true, 1L), await ReadGpsAsync(database, revisionGuid));
+            Assert.Equal(corrected, (await annotations.GetAsync(revision))?.EffectiveCaptureAtUtc);
+
             // A new revision or explicit exclusion must invalidate any further
             // technical refresh of the historical or deleted source.
             Guid newer = Guid.NewGuid();
@@ -194,6 +216,8 @@ public sealed class VideoTechnicalMetadataRefreshPostgresTests
             Assert.Null(await repository.GetCurrentTargetAsync(revision, sourceRoot));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 repository.FillMissingAsync(revision, sourceRoot, contentHash, facts));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repository.FillMissingAsync(revision, sourceRoot, contentHash, gps));
             PostgresSourceCopyExclusionRepository exclusions = new(database);
             await exclusions.ExcludeAsync(SourceId.From(sourceId), "samples/phone.mp4", now.AddMinutes(3));
             Assert.Null(await repository.GetCurrentTargetAsync(
@@ -205,5 +229,23 @@ public sealed class VideoTechnicalMetadataRefreshPostgresTests
             drop.CommandText = $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE);";
             await drop.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task<(double? Latitude, double? Longitude, bool Checked, long Audits)> ReadGpsAsync(
+        PostgresCatalogueDatabase database, Guid revision)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync();
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = """
+            SELECT gps_latitude, gps_longitude, gps_checked_at_utc IS NOT NULL,
+                   (SELECT count(*) FROM video_metadata_refresh_actions
+                    WHERE changed_fields = 'gps_latitude,gps_longitude')
+            FROM video_revision_metadata WHERE asset_revision_id = @revision;
+            """;
+        query.Parameters.AddWithValue("revision", revision);
+        await using NpgsqlDataReader row = await query.ExecuteReaderAsync();
+        Assert.True(await row.ReadAsync());
+        return (row.IsDBNull(0) ? null : row.GetDouble(0), row.IsDBNull(1) ? null : row.GetDouble(1),
+            row.GetBoolean(2), row.GetInt64(3));
     }
 }
