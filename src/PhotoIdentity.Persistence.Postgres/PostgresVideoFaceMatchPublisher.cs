@@ -7,14 +7,15 @@ namespace PhotoIdentity.Persistence.Postgres;
 
 /// <summary>
 /// An individual YuNet-detected video face with an in-memory SFace vector.
-/// No frames, face images, file paths or embeddings are written to the catalogue.
+/// No frames, file paths or embeddings are written to the catalogue.
 /// Confidence is used only to choose the faces to review; it is not stored.
+/// The closeup JPEG goes to the private <see cref="VideoFaceCloseupStore"/> (#1076).
 /// </summary>
 public sealed record VideoFaceEmbeddingObservation(
     int FrameOrdinal, long TimestampMs, int FaceOrdinal,
     int FrameWidth, int FrameHeight,
     double X, double Y, double Width, double Height,
-    EmbeddingVector Embedding, double Confidence = 1)
+    EmbeddingVector Embedding, double Confidence = 1, byte[]? Closeup = null)
 {
     public double ShortestSidePixels =>
         Math.Min(Width * FrameWidth, Height * FrameHeight);
@@ -131,7 +132,7 @@ public sealed class PostgresVideoFaceMatchPublisher(
                 face.FrameWidth, face.FrameHeight,
                 face.X, face.Y, face.Width, face.Height,
                 scores[index].Select(lead => new VideoFaceRankedPerson(
-                    lead.PersonId, Math.Clamp(lead.Similarity, -1, 1))).ToArray()))
+                    lead.PersonId, Math.Clamp(lead.Similarity, -1, 1))).ToArray(), face.Closeup))
             .ToArray();
         return new VideoFaceEvidencePublication(
             proposal.RevisionId, proposal.SourceSha256, proposal.ProducerVersion,

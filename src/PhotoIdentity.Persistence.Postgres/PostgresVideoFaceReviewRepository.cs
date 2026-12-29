@@ -2,19 +2,22 @@ using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Npgsql;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Video;
 
 namespace PhotoIdentity.Persistence.Postgres;
 
-/// <summary>Internal producer contract: never accepts media paths, raw pixels or embeddings.</summary>
+/// <summary>Internal producer contract: never accepts media paths, raw pixels or embeddings.
+/// The closeup is stored as a private file, not in the catalogue or the payload digest.</summary>
 public sealed record VideoFaceRankedPerson(Guid PersonId, double Similarity);
 public sealed record VideoFaceProposedObservation(
     int FrameOrdinal, long TimestampMs, int FaceOrdinal,
     int FrameWidth, int FrameHeight,
     double X, double Y, double Width, double Height,
-    IReadOnlyList<VideoFaceRankedPerson> Suggestions);
+    IReadOnlyList<VideoFaceRankedPerson> Suggestions,
+    [property: JsonIgnore] byte[]? Closeup = null);
 public sealed record VideoFaceEvidencePublication(
     AssetRevisionId RevisionId, string SourceSha256, string ProducerVersion,
     string DetectorModelId, string DetectorModelHash,
@@ -36,6 +39,13 @@ public sealed record VideoFaceReviewBatch(
     string DetectorModelId, string SFaceModelId, string AlignmentProtocol,
     IReadOnlyList<VideoFaceReviewObservation> Observations);
 
+/// <summary>A stored face and where to cut its closeup in the original.</summary>
+public sealed record VideoFaceToCut(
+    Guid Id, long TimestampMs, int FrameWidth, int FrameHeight,
+    double X, double Y, double Width, double Height);
+public sealed record VideoFacesWithoutCloseup(
+    string SourceSha256, bool IsHlg, IReadOnlyList<VideoFaceToCut> Faces);
+
 /// <param name="Tag">tagged, already-tagged, untagged, or null when the tag did not change.</param>
 public sealed record VideoFaceDecisionOutcome(bool Changed, string? Tag);
 
@@ -43,11 +53,13 @@ public sealed record VideoFaceDecisionOutcome(bool Changed, string? Tag);
 /// Revision-fenced video-face evidence and human review actions.
 /// Publishing is INTERNAL ONLY. HTTP exposes read and human decision routes,
 /// never face-evidence injection or inference. Only a human confirmation tags.
+/// Without a closeup store, faces are saved without closeups.
 /// </summary>
 public sealed class PostgresVideoFaceReviewRepository(
-    PostgresCatalogueDatabase database, TimeProvider timeProvider)
+    PostgresCatalogueDatabase database, TimeProvider timeProvider,
+    VideoFaceCloseupStore? closeupStore = null)
 {
-    private const string CurrentVideo = """
+    internal const string CurrentVideo = """
         r.media_kind='video' AND a.media_kind='video'
         AND a.deleted_at_utc IS NULL AND s.kind='local-folder'
         AND metadata.inspection_status='supported'
@@ -294,9 +306,11 @@ public sealed class PostgresVideoFaceReviewRepository(
             await batch.ExecuteNonQueryAsync(token);
         }
 
+        Dictionary<Guid, byte[]> closeups = [];
         foreach (VideoFaceProposedObservation face in proposal.Observations)
         {
             Guid faceId = Guid.NewGuid();
+            if (face.Closeup is not null) closeups.Add(faceId, face.Closeup);
             await using (NpgsqlCommand insert = connection.CreateCommand())
             {
                 insert.Transaction = tx;
@@ -338,12 +352,64 @@ public sealed class PostgresVideoFaceReviewRepository(
                     throw new InvalidOperationException("Suggested canonical person has changed.");
             }
         }
+        if (closeupStore is not null)
+            await closeupStore.SaveAsync(connection, tx, proposal.RevisionId, closeups, token);
         if (lease is not null &&
             !await TryCompleteLeasedJobAsync(connection, tx, lease,
                 proposal.SourceSha256, token))
             return null; // Dispose transaction => roll back all observations.
         await tx.CommitAsync(token);
         return batchId;
+    }
+
+    /// <summary>The faces of a current, included video that have no saved closeup (#1076).
+    /// Null when the video has no faces or is no longer current or included.</summary>
+    public async Task<VideoFacesWithoutCloseup?> ReadFacesWithoutCloseupAsync(
+        AssetRevisionId revision, CancellationToken token = default)
+    {
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = $"""
+            SELECT r.content_sha256, metadata.color_transfer, face.id, face.timestamp_ms,
+                   face.frame_width, face.frame_height,
+                   face.face_x, face.face_y, face.face_width, face.face_height
+            FROM video_face_observations face
+            JOIN video_face_evidence_batches b ON b.id=face.batch_id
+            JOIN asset_revisions r ON r.id=b.asset_revision_id
+            JOIN assets a ON a.id=r.asset_id
+            JOIN sources s ON s.id=a.source_id
+            JOIN video_revision_metadata metadata ON metadata.asset_revision_id=r.id
+            WHERE r.id=@revision AND b.source_sha256=r.content_sha256
+              AND face.closeup_sha256 IS NULL AND {CurrentVideo}
+            ORDER BY face.timestamp_ms, face.face_ordinal;
+            """;
+        query.Parameters.AddWithValue("revision", revision.Value);
+        await using NpgsqlDataReader reader = await query.ExecuteReaderAsync(token);
+        VideoFacesWithoutCloseup? found = null;
+        List<VideoFaceToCut> faces = [];
+        while (await reader.ReadAsync(token))
+        {
+            found ??= new(reader.GetString(0), VideoColourSignal.IsHlg(
+                reader.IsDBNull(1) ? null : reader.GetString(1)), faces);
+            faces.Add(new(reader.GetGuid(2), reader.GetInt64(3), reader.GetInt32(4), reader.GetInt32(5),
+                reader.GetDouble(6), reader.GetDouble(7), reader.GetDouble(8), reader.GetDouble(9)));
+        }
+        return found;
+    }
+
+    /// <summary>Adds closeups to faces already stored, all or none. Faces, decisions, tags and
+    /// suggestions are not changed. Refuses a stale or excluded video or other source bytes.</summary>
+    public async Task AddCloseupsAsync(
+        AssetRevisionId revision, string sourceSha256,
+        IReadOnlyDictionary<Guid, byte[]> closeups, CancellationToken token = default)
+    {
+        if (closeupStore is null) throw new InvalidOperationException("No closeup store is configured.");
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
+        await using NpgsqlTransaction tx = await connection.BeginTransactionAsync(token);
+        if (await LockCurrentVideoAsync(connection, tx, revision, token) != sourceSha256)
+            throw new InvalidOperationException("The video changed or is no longer included.");
+        await closeupStore.SaveAsync(connection, tx, revision, closeups, token);
+        await tx.CommitAsync(token);
     }
 
     /// <summary>

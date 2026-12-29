@@ -155,6 +155,10 @@ public sealed class ArchivePageLayoutContractTests
             VideoProcessingStatusMessages.DescribeResult("video-gps-none"));
         Assert.Equal("Could not check a video for GPS",
             VideoProcessingStatusMessages.DescribeResult("video-gps-failed"));
+        Assert.Equal("Saved sharper face closeups for a video",
+            VideoProcessingStatusMessages.DescribeResult("video-closeups-saved"));
+        Assert.Equal("Could not save sharper face closeups for a video",
+            VideoProcessingStatusMessages.DescribeResult("video-closeups-failed"));
         Assert.Equal("Video io failure", VideoProcessingStatusMessages.DescribeResult("video-io-failure"));
         Assert.Equal("Working on 2024/clip.mp4",
             VideoProcessingStatusMessages.DescribeEnrichment("working", null, "2024/clip.mp4"));

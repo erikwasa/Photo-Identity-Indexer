@@ -7,6 +7,7 @@ using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
 using PhotoIdentity.Faces;
 using PhotoIdentity.Imaging.OpenCv;
+using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Recognition.Onnx.Models;
 using PhotoIdentity.Recognition.Onnx.SFace;
 using PhotoIdentity.Recognition.Onnx.YuNet;
@@ -87,6 +88,60 @@ public sealed class VideoFaceGeneratedClipTests(ITestOutputHelper output) : IDis
         AssertScratchEmpty();
     }
 
+    [Theory]
+    [InlineData("3840x2160", 0, .25, .25, .1, .2)]
+    [InlineData("3840x2160", 0, .9, .8, .1, .2)] // at the frame edge
+    [InlineData("1280x720", 90, .3, .1, .2, .1)]
+    public async Task Saved_closeup_keeps_the_native_pixels_of_the_face(
+        string size, int rotation, double x, double y, double width, double height)
+    {
+        if (!Available()) return;
+        string clip = await GenerateAsync("closeup.mp4", 2, size, rate: 5, rotation);
+        await AssertNativeCloseupAsync(Ffmpeg!, _scratch, clip, 2_000, toneMapHlg: false,
+            upright: rotation != 0, new NormalizedBoundingBox(x, y, width, height));
+        AssertScratchEmpty();
+    }
+
+    /// <summary>Runs the face step with one fixed face and compares its closeup, pixel by pixel,
+    /// with the same part of the full-size frame.</summary>
+    internal static async Task AssertNativeCloseupAsync(string ffmpeg, string scratch, string clip,
+        long durationMs, bool toneMapHlg, bool upright, NormalizedBoundingBox box)
+    {
+        string hash;
+        await using (FileStream tool = File.OpenRead(ffmpeg))
+            hash = Convert.ToHexString(await SHA256.HashDataAsync(tool)).ToLowerInvariant();
+        NormalizedPoint centre = new(box.X + box.Width / 2, box.Y + box.Height / 2);
+        var detector = new ScriptedDetector(_ => Task.FromResult<IReadOnlyList<DetectedFaceCandidate>>(
+            [new(box, new(centre, centre, centre, centre, centre), .95)]));
+        VideoFaceFrameRun run = await VideoFaceNativeEvidenceProducer.AnalyzeFramesAsync(
+            ffmpeg, hash, scratch, clip, durationMs,
+            new VideoFaceNativeFrameAnalyzer(detector, new PassAligner(), new FixedEmbedder()),
+            _ => Task.CompletedTask, VideoFaceNativeEvidenceProducer.FrameTimeout,
+            CancellationToken.None, toneMapHlg);
+
+        // The same face in every frame is kept once.
+        VideoFaceEmbeddingObservation face = Assert.Single(run.FacesToReview);
+        ImageFrame frame = Assert.IsType<ImageFrame>(await VideoFaceNativeEvidenceProducer.ExtractFrameAsync(
+            ffmpeg, hash, scratch, clip, face.TimestampMs, durationMs, toneMapHlg, CancellationToken.None));
+        Assert.Equal(upright, frame.Size.Height > frame.Size.Width);
+        Assert.Equal((frame.Size.Width, frame.Size.Height), (face.FrameWidth, face.FrameHeight));
+        VideoFaceCloseupBox part = VideoFaceCloseupRenderer.CalculateBox(
+            frame.Size.Width, frame.Size.Height, box.X, box.Y, box.Width, box.Height);
+        Assert.True(part.Width >= box.Width * frame.Size.Width);
+        using MemoryStream jpeg = new(Assert.IsType<byte[]>(face.Closeup));
+        ImageFrame closeup = await new OpenCvImageDecoder().DecodeAsync(
+            jpeg, new DecodeOptions(), CancellationToken.None);
+        Assert.Equal((part.Width, part.Height), (closeup.Size.Width, closeup.Size.Height));
+
+        byte[] whole = frame.ToArray(), cut = closeup.ToArray();
+        long difference = 0;
+        for (int row = 0; row < part.Height; row++)
+            for (int at = 0; at < part.Width * 3; at++)
+                difference += Math.Abs(cut[row * closeup.Stride + at] -
+                    whole[(part.Y + row) * frame.Stride + part.X * 3 + at]);
+        Assert.InRange((double)difference / cut.Length, 0, 8);
+    }
+
     [Fact]
     public async Task Clip_in_4K_runs_the_real_tiled_detector_and_reports_its_time()
     {
@@ -140,7 +195,7 @@ public sealed class VideoFaceGeneratedClipTests(ITestOutputHelper output) : IDis
     }
 
     private async Task<string> GenerateAsync(
-        string name, int seconds, string size, int rate = 25)
+        string name, int seconds, string size, int rate = 25, int rotation = 0)
     {
         string path = Path.Combine(_clips, name);
         using Process process = Process.Start(new ProcessStartInfo(Ffmpeg!)
@@ -159,7 +214,15 @@ public sealed class VideoFaceGeneratedClipTests(ITestOutputHelper output) : IDis
         string errors = await process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
         Assert.True(process.ExitCode == 0, errors);
-        return path;
+        if (rotation == 0) return path;
+        string rotated = Path.Combine(_clips, "rotated-" + name);
+        using Process turn = Process.Start(new ProcessStartInfo(Ffmpeg!,
+            ["-nostdin", "-loglevel", "error", "-display_rotation", $"{rotation}",
+                "-i", path, "-c", "copy", "-y", rotated])
+        { UseShellExecute = false })!;
+        await turn.WaitForExitAsync();
+        Assert.Equal(0, turn.ExitCode);
+        return rotated;
     }
 
     private void AssertScratchEmpty() =>
@@ -217,6 +280,24 @@ public sealed class VideoFaceGeneratedClipTests(ITestOutputHelper output) : IDis
         public Task<IReadOnlyList<DetectedFaceCandidate>> DetectAsync(
             ImageFrame image, CancellationToken token) =>
             detect(_calls++).WaitAsync(token);
+    }
+
+    private sealed class PassAligner : IFaceAligner
+    {
+        public Task<AlignedFace> AlignAsync(ImageFrame frame, DetectedFaceCandidate face,
+            AlignmentProtocolId protocol, CancellationToken token) =>
+            Task.FromResult(new AlignedFace(frame, protocol));
+    }
+
+    private sealed class FixedEmbedder : IFaceEmbedder
+    {
+        public ModelDescriptor Descriptor => new NoEmbedder().Descriptor;
+        public Task<EmbeddingVector> EmbedAsync(AlignedFace face, CancellationToken token)
+        {
+            float[] vector = new float[128];
+            vector[0] = 1;
+            return Task.FromResult(new EmbeddingVector(vector));
+        }
     }
 
     internal sealed class NoAligner : IFaceAligner

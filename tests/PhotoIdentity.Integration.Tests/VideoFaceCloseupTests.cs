@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using PhotoIdentity.Api;
+using PhotoIdentity.Catalog;
 using PhotoIdentity.Core.Geometry;
 using PhotoIdentity.Core.Identifiers;
 using PhotoIdentity.Core.Imaging;
@@ -62,7 +63,7 @@ public sealed class VideoFaceCloseupRendererTests
 }
 
 /// <summary>
-/// #1068 closeups end to end over HTTP: clips generated at test time and a disposable
+/// #1068 and #1076 closeups end to end over HTTP: clips generated at test time and a disposable
 /// PostgreSQL catalogue. The source root never exists, so opening an original would fail.
 /// Needs PHOTOIDENTITY_TEST_FFMPEG; CI sets it.
 /// </summary>
@@ -114,6 +115,117 @@ public sealed class VideoFaceCloseupTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Saved_closeup_is_served_without_ffmpeg_and_a_lost_one_falls_back()
+    {
+        if (!Available()) return;
+        string clip = await ClipAsync("clip.mp4", "1280x720", "null");
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        ImageSize size = new(1280, 720);
+        RedBox box = new(100, 100, 200, 200);
+        Seeded good = await SeedAsync(database, null, size, box);
+        Seeded damaged = await SeedAsync(database, clip, size, box);
+        Seeded missing = await SeedAsync(database, clip, size, box);
+        Seeded lost = await SeedAsync(database, null, size, box);
+        Seeded excluded = await SeedAsync(database, null, size, box);
+        Seeded stale = await SeedAsync(database, null, size, box);
+        byte[] saved = [.. Enumerable.Range(0, 200).Select(value => (byte)value)];
+        VideoFaceCloseupStore store = new(database, Cache);
+        PostgresVideoFaceReviewRepository repository = new(database, TimeProvider.System, store);
+        Task AddAsync(Seeded video, string? sha = null) => repository.AddCloseupsAsync(
+            AssetRevisionId.From(video.Revision), sha ?? new string('a', 64),
+            new Dictionary<Guid, byte[]> { [video.Face] = saved });
+        string PathOf(Seeded video) => VideoFaceCloseupStore.FilePath(Cache, video.Revision, video.Face);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AddAsync(good, new string('9', 64)));
+        Assert.False(File.Exists(PathOf(good)));
+        foreach (Seeded video in new[] { good, damaged, missing, lost, excluded, stale }) await AddAsync(video);
+        File.WriteAllBytes(PathOf(damaged), new byte[200]);
+        File.Delete(PathOf(missing));
+        File.Delete(PathOf(lost));
+
+        await using WebApplication app = await AppAsync();
+        await using WebApplication toolless = await AppAsync(("PhotoIdentity:VideoProcessing:FfmpegPath", ""));
+        async Task<byte[]?> GetAsync(Seeded video, WebApplication from)
+        {
+            using HttpResponseMessage response = await from.GetTestClient().GetAsync(Url(video.Revision, video.Face));
+            AssertNoStore(response);
+            return response.StatusCode == HttpStatusCode.OK
+                ? await response.Content.ReadAsByteArrayAsync() : null;
+        }
+        foreach (Seeded video in new[] { good, excluded, stale })
+            Assert.Equal(saved, await GetAsync(video, toolless));
+        foreach (Seeded video in new[] { damaged, missing })
+        {
+            byte[]? fallback = await GetAsync(video, app);
+            Assert.NotNull(fallback);
+            Assert.NotEqual(saved, fallback);
+        }
+        Assert.Null(await GetAsync(lost, app));
+
+        await ExcludeAsync(database, excluded);
+        await ReplaceAsync(database, stale);
+        Assert.Null(await GetAsync(excluded, app));
+        Assert.Null(await GetAsync(stale, app));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AddAsync(excluded));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AddAsync(stale));
+        Assert.Equal(2, await store.ReconcileAsync());
+        Assert.False(File.Exists(PathOf(excluded)));
+        Assert.False(File.Exists(PathOf(stale)));
+        Assert.Equal(saved, await GetAsync(good, app));
+
+        // The earlier version becomes current again: its deleted closeup is made again.
+        await ExecuteAsync(database,
+            "UPDATE asset_revisions SET observed_at_utc = observed_at_utc + interval '2 hours' WHERE id = @id;",
+            stale.Revision);
+        Assert.Equal(0, await store.ReconcileAsync());
+        VideoFacesWithoutCloseup? again =
+            await repository.ReadFacesWithoutCloseupAsync(AssetRevisionId.From(stale.Revision));
+        Assert.Equal(stale.Face, Assert.Single(again!.Faces).Id);
+        Assert.Null(await repository.ReadFacesWithoutCloseupAsync(AssetRevisionId.From(good.Revision)));
+        await AddAsync(stale);
+        Assert.Equal(saved, await GetAsync(stale, app));
+        Assert.False(Directory.Exists(SourceRoot));
+    }
+
+    [Fact]
+    public async Task Purge_removes_the_closeups_of_a_video_with_an_app_made_poster()
+    {
+        PostgresCatalogueDatabase database = await DatabaseAsync();
+        ImageSize size = new(1280, 720);
+        Seeded purged = await SeedAsync(database, null, size, new(100, 100, 200, 200));
+        Seeded other = await SeedAsync(database, null, size, new(100, 100, 200, 200));
+        PostgresVideoFaceReviewRepository repository = new(
+            database, TimeProvider.System, new VideoFaceCloseupStore(database, Cache));
+        foreach (Seeded video in new[] { purged, other })
+            await repository.AddCloseupsAsync(AssetRevisionId.From(video.Revision), new string('a', 64),
+                new Dictionary<Guid, byte[]> { [video.Face] = new byte[200] });
+        string posters = Path.Combine(_work, "posters");
+        string poster = Path.Combine(posters, "video-posters", "wi0211-proxy-still-v1",
+            purged.Revision.ToString("D"), new string('d', 64) + ".jpg");
+        Directory.CreateDirectory(Path.GetDirectoryName(poster)!);
+        await File.WriteAllBytesAsync(poster, new byte[200]);
+        await ExecuteAsync(database, """
+            INSERT INTO video_still_posters(asset_revision_id, poster_profile_id, tool_sha256, poster_sha256,
+                poster_relative_path, encoded_bytes, width, height, generated_at_utc)
+            VALUES (@id, 'wi0211-proxy-still-v1', repeat('d', 64), repeat('d', 64),
+                'video-posters/wi0211-proxy-still-v1/' || @id::text || '/' || repeat('d', 64) || '.jpg',
+                200, 10, 10, now());
+            """, purged.Revision);
+        await ExcludeAsync(database, purged);
+
+        SourceCopyPurgeCycleResult result = await new SourceCopyPurgeService(
+            new PostgresSourceCopyExclusionRepository(database), new PostgresSourceCopyPurgeRepository(database),
+            new SourceCopyPurgeRoots(Path.Combine(_work, "analysis"), null,
+                Path.Combine(_work, "detector"), posters, Cache),
+            new SourceCopyPurgeFileSystem(), TimeProvider.System).RunEligibleAsync();
+
+        Assert.Equal(new SourceCopyPurgeCycleResult(1, 1, 0), result);
+        Assert.False(File.Exists(poster));
+        Assert.False(Directory.Exists(VideoFaceCloseupStore.RevisionFolder(Cache, purged.Revision)));
+        Assert.True(File.Exists(VideoFaceCloseupStore.FilePath(Cache, other.Revision, other.Face)));
+    }
+
+    [Fact]
     public async Task Unavailable_closeups_are_plain_404s_and_leave_no_files()
     {
         if (!Available()) return;
@@ -146,16 +258,8 @@ public sealed class VideoFaceCloseupTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, await GetAsync(good.Revision, good.Face));
         Assert.Equal(HttpStatusCode.OK, await GetAsync(excluded.Revision, excluded.Face));
         Assert.Equal(HttpStatusCode.OK, await GetAsync(stale.Revision, stale.Face));
-        await ExecuteAsync(database, """
-            INSERT INTO source_copy_exclusions(source_id, source_key, excluded_at_utc, purge_state, purge_updated_at_utc)
-            SELECT asset.source_id, asset.source_key, now(), 'pending', now()
-            FROM assets asset JOIN asset_revisions r ON r.asset_id = asset.id WHERE r.id = @id;
-            """, excluded.Revision);
-        await ExecuteAsync(database, """
-            INSERT INTO asset_revisions(id, asset_id, content_sha256, size_bytes, observed_at_utc, media_type, media_kind)
-            SELECT gen_random_uuid(), asset_id, repeat('8', 64), 100, observed_at_utc + interval '1 hour', media_type, media_kind
-            FROM asset_revisions WHERE id = @id;
-            """, stale.Revision);
+        await ExcludeAsync(database, excluded);
+        await ReplaceAsync(database, stale);
 
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(good.Revision, other.Face));
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(good.Revision, Guid.NewGuid()));
@@ -187,7 +291,7 @@ public sealed class VideoFaceCloseupTests : IAsyncDisposable
         Seeded video = await SeedAsync(database, clip, new(1920, 1080), new(100, 100, 300, 300), timestampMs: 3900);
         AssetRevisionId revision = AssetRevisionId.From(video.Revision);
         VideoFaceCloseupService Service(double tool, double request) =>
-            new(new PostgresVideoPlaybackRepository(database), Configuration())
+            new(database, new PostgresVideoPlaybackRepository(database), Configuration())
             {
                 ToolTimeout = TimeSpan.FromMilliseconds(tool),
                 RequestTimeout = TimeSpan.FromMilliseconds(request),
@@ -351,6 +455,21 @@ public sealed class VideoFaceCloseupTests : IAsyncDisposable
         await seed.ExecuteNonQueryAsync();
         return new(revision, face);
     }
+
+    private static Task ExcludeAsync(PostgresCatalogueDatabase database, Seeded video) =>
+        ExecuteAsync(database, """
+            INSERT INTO source_copy_exclusions(source_id, source_key, excluded_at_utc, purge_state, purge_updated_at_utc)
+            SELECT asset.source_id, asset.source_key, now(), 'pending', now()
+            FROM assets asset JOIN asset_revisions r ON r.asset_id = asset.id WHERE r.id = @id;
+            """, video.Revision);
+
+    /// <summary>The file was replaced: the video gets a newer revision.</summary>
+    private static Task ReplaceAsync(PostgresCatalogueDatabase database, Seeded video) =>
+        ExecuteAsync(database, """
+            INSERT INTO asset_revisions(id, asset_id, content_sha256, size_bytes, observed_at_utc, media_type, media_kind)
+            SELECT gen_random_uuid(), asset_id, repeat('8', 64), 100, observed_at_utc + interval '1 hour', media_type, media_kind
+            FROM asset_revisions WHERE id = @id;
+            """, video.Revision);
 
     private static async Task ExecuteAsync(PostgresCatalogueDatabase database, string sql, Guid id)
     {

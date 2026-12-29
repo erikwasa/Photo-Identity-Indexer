@@ -378,25 +378,24 @@ public sealed class PostgresSourceCopyPurgeRepository : ISourceCopyPurgeReposito
 
         // An accidental root pointing inside the archive would make exclusion
         // destructive to original media. Treat it as a failed purge.
-        string sourceRoot = Path.GetFullPath(originalRoot!);
         string root = Path.GetFullPath(derivativeRoot);
-        StringComparison cmp = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        static string WithSeparator(string p) =>
-            p.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
-            Path.DirectorySeparatorChar;
-        if (root.Equals(sourceRoot, cmp) ||
-            root.StartsWith(WithSeparator(sourceRoot), cmp) ||
-            sourceRoot.StartsWith(WithSeparator(root), cmp))
+        if (VideoDerivativeCacheGuard.Overlaps(root, originalRoot!) ||
+            (roots.NormalizedVideoCacheRoot is { } cache &&
+             VideoDerivativeCacheGuard.Overlaps(cache, originalRoot!)))
             throw new InvalidOperationException("Video derivative root must be independent of originals.");
 
-        const string profile = "wi0151-sdr-still-v1";
-        string videoRoot = Path.Combine(root, "video-posters");
-        string profileRoot = Path.Combine(videoRoot, profile);
-        ValidateVideoDirectories(root, videoRoot, profileRoot);
+        AddCloseupFolders(roots.NormalizedVideoCacheRoot, revisions, artifacts);
 
-        foreach (Guid revision in revisions)
+        // Posters from the original, and from the playable version (WI-0211).
+        string[] profiles = ["wi0151-sdr-still-v1", "wi0211-proxy-still-v1"];
+        string videoRoot = Path.Combine(root, "video-posters");
+        ValidateVideoDirectories(root, videoRoot);
+
+        foreach ((Guid revision, string profile) in revisions.SelectMany(
+            revision => profiles.Select(profile => (revision, profile))))
         {
+            string profileRoot = Path.Combine(videoRoot, profile);
+            ValidateVideoDirectories(profileRoot);
             string revisionDir = Path.Combine(profileRoot, revision.ToString("D"));
             ValidateVideoDirectories(revisionDir);
             // Include database-backed JPEGs even if files have gone missing; the
@@ -415,8 +414,8 @@ public sealed class PostgresSourceCopyPurgeRepository : ISourceCopyPurgeReposito
                     string existingProfile = rows.GetString(0);
                     string hash = rows.GetString(1);
                     string relative = rows.GetString(2);
-                    string canonical = $"video-posters/{profile}/{revision:D}/{hash}.jpg";
-                    if (existingProfile != profile ||
+                    string canonical = $"video-posters/{existingProfile}/{revision:D}/{hash}.jpg";
+                    if (!profiles.Contains(existingProfile) ||
                         !Regex.IsMatch(hash, @"^[0-9a-f]{64}$", RegexOptions.CultureInvariant) ||
                         !string.Equals(relative, canonical, StringComparison.Ordinal))
                         throw new InvalidOperationException(
@@ -444,6 +443,21 @@ public sealed class PostgresSourceCopyPurgeRepository : ISourceCopyPurgeReposito
             // Never recursively delete a revision directory or other profiles.
             if (Directory.EnumerateDirectories(revisionDir).Any())
                 throw new InvalidOperationException("Unexpected nested video derivative directory.");
+        }
+    }
+
+    /// <summary>The saved face closeups of the video (#1076). Excluding it already deleted the
+    /// face rows, so the folder itself says what there is to remove.</summary>
+    private static void AddCloseupFolders(string? cacheRoot, List<Guid> revisions,
+        HashSet<SourceCopyPurgeArtifact> artifacts)
+    {
+        if (cacheRoot is null) return;
+        ValidateVideoDirectories(cacheRoot, Path.Combine(cacheRoot, VideoFaceCloseupStore.FolderName));
+        foreach (Guid revision in revisions)
+        {
+            string folder = VideoFaceCloseupStore.RevisionFolder(cacheRoot, revision);
+            ValidateVideoDirectories(folder);
+            if (Directory.Exists(folder)) artifacts.Add(new SourceCopyPurgeArtifact(folder, true));
         }
     }
 

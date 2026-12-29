@@ -7,12 +7,14 @@ using PhotoIdentity.VideoProcessing;
 namespace PhotoIdentity.Api;
 
 /// <summary>
-/// Cuts one face closeup from the current, SHA-verified playable version (#1068). The
-/// original is never opened, so online-only videos work too. Nothing is stored: FFmpeg's
+/// Gets one face closeup: the saved one, cut from the original when its faces were found
+/// (#1076), or else one cut now from the current, SHA-verified playable version (#1068). The
+/// original is never opened, so online-only videos work too. Nothing is stored here: FFmpeg's
 /// single frame lives in an owned scratch folder until the JPEG bytes are in memory.
 /// </summary>
 public sealed class VideoFaceCloseupService(
-    PostgresVideoPlaybackRepository playback, IConfiguration configuration)
+    PostgresCatalogueDatabase database, PostgresVideoPlaybackRepository playback,
+    IConfiguration configuration)
 {
     internal const string ScratchName = "photoidentity-frame-evidence-closeup";
 
@@ -27,6 +29,18 @@ public sealed class VideoFaceCloseupService(
     public async Task<byte[]?> RenderAsync(
         AssetRevisionId revision, Guid observationId, CancellationToken token)
     {
+        try
+        {
+            if (await new VideoFaceCloseupStore(database, VideoProcessingPaths.CacheRoot(configuration))
+                    .ReadAsync(revision, observationId, token) is { } saved)
+                return saved;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            InvalidOperationException or ArgumentException)
+        {
+            // An unreadable saved closeup is replaced by one from the playable version.
+        }
+
         string? ffmpeg = VideoProcessingPaths.Tool(configuration, "FfmpegPath");
         string? ffmpegSha = VideoProcessingPaths.Tool(configuration, "FfmpegSha256");
         if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(ffmpeg) ||

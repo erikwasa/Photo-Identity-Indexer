@@ -14,26 +14,38 @@ namespace PhotoIdentity.Api;
 /// </summary>
 public sealed partial class VideoArchiveProcessingService
 {
-    // Not tried again until the app restarts, so one bad file cannot hold up the others.
-    // Used only by the one active advance.
-    private readonly HashSet<Guid> _gpsFailed = [];
-    // Could not be made local (pinned, still releasing, download refused): the others go
-    // first, and these are tried again on a later advance.
-    private readonly HashSet<Guid> _gpsDeferred = [];
+    /// <summary>Videos that a fill-in step passes over. Used only by the one active advance.</summary>
+    private sealed class FillInSkips
+    {
+        /// <summary>Not tried again until the app restarts, so one bad file cannot hold up the others.</summary>
+        public HashSet<Guid> Failed { get; } = [];
+        /// <summary>Could not be made local (pinned, still releasing, download refused): the
+        /// others go first, and these are tried again on a later advance.</summary>
+        public HashSet<Guid> Deferred { get; } = [];
+    }
+
+    private readonly FillInSkips _gps = new();
 
     /// <returns>Found is false when no video needs a GPS check. The code is null when the
     /// original could not be made local.</returns>
     private async Task<(bool Found, string? Code)> TryReadNextGpsAsync(
-        ArchiveCoverageState coverage, CancellationToken token)
+        ArchiveCoverageState coverage, CancellationToken token) =>
+        await TryFillInNextAsync(coverage, await ReadGpsCandidatesAsync(token), _gps,
+            "video-gps-failed", (video, local) => ReadGpsAsync(video, local, token), token);
+
+    /// <summary>One fill-in step for one earlier processed video, local originals first.</summary>
+    private async Task<(bool Found, string? Code)> TryFillInNextAsync(
+        ArchiveCoverageState coverage, IReadOnlyList<VideoArchiveCandidate> candidates,
+        FillInSkips skips, string failedCode,
+        Func<VideoArchiveCandidate, string, Task<string>> run, CancellationToken token)
     {
         VideoArchiveCandidate? video = await VideoArchiveCandidateSelector.SelectAsync(
-            coverage, (await ReadGpsCandidatesAsync(token))
-                .Where(candidate => !_gpsFailed.Contains(candidate.RevisionId) &&
-                    !_gpsDeferred.Contains(candidate.RevisionId)),
+            coverage, candidates.Where(candidate => !skips.Failed.Contains(candidate.RevisionId) &&
+                !skips.Deferred.Contains(candidate.RevisionId)),
             preferences.Current.IncludeOnlineOnly, ReadAvailabilityAsync, token);
         if (video is null)
         {
-            _gpsDeferred.Clear();
+            skips.Deferred.Clear();
             return (false, null);
         }
 
@@ -42,20 +54,20 @@ public sealed partial class VideoArchiveProcessingService
         {
             await WithLocalOriginalAsync(video, async (local, _) =>
             {
-                code = await ReadGpsAsync(video, local, token);
+                code = await run(video, local);
                 return true;
             }, token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            _gpsFailed.Add(video.RevisionId); // The download timed out.
+            skips.Failed.Add(video.RevisionId); // The download timed out.
             throw;
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {
-            _gpsDeferred.Add(video.RevisionId);
-            logger.LogWarning("Video GPS check could not get the original; other videos go first.");
-            return (true, "video-gps-failed");
+            skips.Deferred.Add(video.RevisionId);
+            logger.LogWarning("{Code}: could not get the original; other videos go first.", failedCode);
+            return (true, failedCode);
         }
         return (true, code);
     }
@@ -63,7 +75,7 @@ public sealed partial class VideoArchiveProcessingService
     /// <summary>GPS for a video that another step downloaded, if it still needs the check.</summary>
     private async Task TryReadGpsOfAsync(Guid revisionId, string local, CancellationToken token)
     {
-        if (!_gpsFailed.Contains(revisionId) &&
+        if (!_gps.Failed.Contains(revisionId) &&
             (await ReadGpsCandidatesAsync(token)).FirstOrDefault(
                 candidate => candidate.RevisionId == revisionId) is { } video)
             await ReadGpsAsync(video, local, token);
@@ -105,7 +117,7 @@ public sealed partial class VideoArchiveProcessingService
         catch (Exception) when (!token.IsCancellationRequested)
         {
             // Neither the exception nor the path is logged: both can be private.
-            _gpsFailed.Add(video.RevisionId);
+            _gps.Failed.Add(video.RevisionId);
             logger.LogWarning("Video GPS check failed; nothing was saved for the video.");
             return "video-gps-failed";
         }

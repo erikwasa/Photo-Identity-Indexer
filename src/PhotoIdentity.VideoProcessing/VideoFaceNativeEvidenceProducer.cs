@@ -210,7 +210,6 @@ public sealed class VideoFaceNativeEvidenceProducer(
         ArgumentNullException.ThrowIfNull(beforeEachFrame);
         IReadOnlyList<long> timestamps =
             VideoFaceEvidenceLeaseIdentity.FrameTimestamps(durationMs);
-        var supervisor = new VideoToolProcessSupervisor();
         List<VideoFaceEmbeddingObservation> faces = [];
         int failed = 0;
         for (int i = 0; i < timestamps.Count; i++)
@@ -223,23 +222,23 @@ public sealed class VideoFaceNativeEvidenceProducer(
             try
             {
                 var sample = new VideoFrameSample(timestamps[i], null);
-                ImageFrame? frame = null;
-                VideoToolExecutionResult result = await supervisor.RunAsync(
-                    ffmpegPath, ffmpegSha256, scratchRoot,
-                    workspace => VideoFaceNativeFrameProfile.BuildArguments(
-                        stagedFile, workspace, sample, durationMs, toneMapHlg),
-                    FrameBudget,
-                    afterSuccessfulExit: async (workspace, ct) =>
-                        frame = await VideoFaceNativeFrameProfile.ReadValidatedFrameAsync(
-                            Path.Combine(workspace, VideoFaceNativeFrameProfile.OutputName), ct),
-                    cancellationToken: frameWork.Token);
-                if (result.ExitCode != 0 || frame is null)
+                ImageFrame? frame = await ExtractFrameAsync(
+                    ffmpegPath, ffmpegSha256, scratchRoot, stagedFile,
+                    sample.TimestampMilliseconds, durationMs, toneMapHlg, frameWork.Token);
+                if (frame is null)
                 {
                     failed++;
                     continue;
                 }
-                faces.AddRange(await analyzer.AnalyzeAsync(
-                    frame, i, sample.TimestampMilliseconds, frameWork.Token));
+                // Closeups are cut now, while the native frame is in memory (#1076).
+                faces.AddRange((await analyzer.AnalyzeAsync(
+                    frame, i, sample.TimestampMilliseconds, frameWork.Token))
+                    .Select(face => face with
+                    {
+                        Closeup = VideoFaceCloseupRenderer.Render(
+                            frame, face.FrameWidth, face.FrameHeight,
+                            face.X, face.Y, face.Width, face.Height, frameWork.Token).Bytes,
+                    }).ToArray());
             }
             catch (Exception error) when (
                 !token.IsCancellationRequested &&
@@ -254,6 +253,27 @@ public sealed class VideoFaceNativeEvidenceProducer(
                 new InvalidDataException("No video frame could be analysed."),
                 "native-frame-extraction");
         return new(timestamps.Count, failed, VideoFacesToReview.Select(faces));
+    }
+
+    /// <summary>
+    /// One upright frame at the original's own size, or null when FFmpeg fails. Its temporary
+    /// JPEG is deleted before this returns, also on failure.
+    /// </summary>
+    public static async Task<ImageFrame?> ExtractFrameAsync(
+        string ffmpegPath, string ffmpegSha256, string scratchRoot, string stagedFile,
+        long timestampMs, long durationMs, bool toneMapHlg, CancellationToken token)
+    {
+        ImageFrame? frame = null;
+        VideoToolExecutionResult result = await new VideoToolProcessSupervisor().RunAsync(
+            ffmpegPath, ffmpegSha256, scratchRoot,
+            workspace => VideoFaceNativeFrameProfile.BuildArguments(
+                stagedFile, workspace, new VideoFrameSample(timestampMs, null), durationMs, toneMapHlg),
+            FrameBudget,
+            afterSuccessfulExit: async (workspace, ct) =>
+                frame = await VideoFaceNativeFrameProfile.ReadValidatedFrameAsync(
+                    Path.Combine(workspace, VideoFaceNativeFrameProfile.OutputName), ct),
+            cancellationToken: token);
+        return result.ExitCode == 0 ? frame : null;
     }
 
     private static async Task MonitorLeaseAsync(
