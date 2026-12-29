@@ -301,6 +301,29 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Gps_check_of_a_refused_download_goes_after_the_others()
+    {
+        if (!await StartAsync()) return;
+        await SeedAsync("one.mp4", playable: true, location: "+59.3250+18.0650/", facesDone: true);
+        await SeedAsync("two.mp4", playable: true, location: "+59.3250+18.0650/", facesDone: true);
+        VideoArchiveProcessingService service = Service();
+
+        _platform.IsPinned = true; // refuses the first one
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal(("video-gps-failed", 0), (service.LastResult, _platform.Downloads));
+        _platform.IsPinned = false;
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal("video-gps-found", service.LastResult);
+        // The refused one ends this run, and a later one reads it.
+        Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+
+        Assert.Equal((59.325, true), await GpsAsync("one.mp4"));
+        Assert.Equal((59.325, true), await GpsAsync("two.mp4"));
+        Assert.Equal((2, 2), (_platform.Downloads, _platform.Releases));
+    }
+
+    [Fact]
     public async Task Gps_check_whose_download_times_out_saves_nothing_and_others_go_on()
     {
         if (!await StartAsync()) return;

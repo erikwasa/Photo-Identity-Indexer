@@ -17,6 +17,9 @@ public sealed partial class VideoArchiveProcessingService
     // Not tried again until the app restarts, so one bad file cannot hold up the others.
     // Used only by the one active advance.
     private readonly HashSet<Guid> _gpsFailed = [];
+    // Could not be made local (pinned, still releasing, download refused): the others go
+    // first, and these are tried again on a later advance.
+    private readonly HashSet<Guid> _gpsDeferred = [];
 
     /// <returns>Found is false when no video needs a GPS check. The code is null when the
     /// original could not be made local.</returns>
@@ -25,9 +28,14 @@ public sealed partial class VideoArchiveProcessingService
     {
         VideoArchiveCandidate? video = await VideoArchiveCandidateSelector.SelectAsync(
             coverage, (await ReadGpsCandidatesAsync(token))
-                .Where(candidate => !_gpsFailed.Contains(candidate.RevisionId)),
+                .Where(candidate => !_gpsFailed.Contains(candidate.RevisionId) &&
+                    !_gpsDeferred.Contains(candidate.RevisionId)),
             preferences.Current.IncludeOnlineOnly, ReadAvailabilityAsync, token);
-        if (video is null) return (false, null);
+        if (video is null)
+        {
+            _gpsDeferred.Clear();
+            return (false, null);
+        }
 
         string? code = null;
         try
@@ -42,6 +50,12 @@ public sealed partial class VideoArchiveProcessingService
         {
             _gpsFailed.Add(video.RevisionId); // The download timed out.
             throw;
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            _gpsDeferred.Add(video.RevisionId);
+            logger.LogWarning("Video GPS check could not get the original; other videos go first.");
+            return (true, "video-gps-failed");
         }
         return (true, code);
     }
@@ -64,6 +78,9 @@ public sealed partial class VideoArchiveProcessingService
             DateTime written = file.LastWriteTimeUtc;
             if (file.Length != video.Size)
                 throw new InvalidDataException("Video size differs from its revision.");
+            // After another step's long work: never let FFprobe make OneDrive download the file.
+            if (await ReadAvailabilityAsync(video, token) != AssetAvailability.Local)
+                throw new InvalidDataException("Video is no longer local.");
             VideoPilotMetadata media = await new VideoPilotMediaTools(
                 Required("FfprobePath"), TimeSpan.FromSeconds(20)).ProbeAsync(local, token);
             string hash;
