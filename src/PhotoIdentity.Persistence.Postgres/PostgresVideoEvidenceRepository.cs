@@ -37,7 +37,7 @@ public sealed partial class PostgresVideoEvidenceRepository(PostgresCatalogueDat
                     capture_at_utc, capture_time_provenance, camera_make, camera_model,
                     gps_latitude, gps_longitude, inspected_at_utc, tool_sha256,
                     inspection_profile_id, video_bitrate_bps, audio_sample_rate_hz,
-                    audio_channels, audio_channel_layout)
+                    audio_channels, audio_channel_layout, gps_checked_at_utc)
                 VALUES (
                     @revision, @status, @reason,
                     @container, @codec, @profile, @audio,
@@ -45,7 +45,7 @@ public sealed partial class PostgresVideoEvidenceRepository(PostgresCatalogueDat
                     @rotation, @duration, @frame_rate,
                     @capture, @provenance, @make, @model,
                     @latitude, @longitude, @inspected, @tool, @inspection_profile,
-                    @video_bitrate, @audio_sample_rate, @audio_channels, @audio_layout)
+                    @video_bitrate, @audio_sample_rate, @audio_channels, @audio_layout, @inspected)
                 ON CONFLICT (asset_revision_id) DO NOTHING;
                 """;
             Add(command, "revision", NpgsqlDbType.Uuid, inspection.RevisionId.Value);

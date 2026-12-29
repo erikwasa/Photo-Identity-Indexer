@@ -42,6 +42,9 @@ public static class VideoProcessingStatusMessages
         "video-faces-published" => "Looked for faces in a video",
         "video-faces-models-missing" => "Waiting for faces: the face models are not installed",
         "video-faces-not-configured" => "Waiting for faces: face analysis is not set up",
+        "video-gps-found" => "Found GPS in a video inspected earlier",
+        "video-gps-none" => "Checked a video for GPS: it has none",
+        "video-gps-failed" => "Could not check a video for GPS",
         _ when code.StartsWith("video-faces-", StringComparison.Ordinal) =>
             $"Faces step stopped ({Words(code["video-faces-".Length..])})",
         _ => Sentence(Words(code)),

@@ -214,7 +214,7 @@ public static class VideoPilotMetadataParser
     private static (double?, double?) SelectCoordinates(JsonElement format, JsonElement video)
     {
         // Accept only a defensible ISO-6709 decimal-degree subset used by iPhone
-        // QuickTime tags. Ambiguous DMS, non-ISO pairs, altitude-only, malformed or
+        // QuickTime tags and Android cameras. Ambiguous DMS, non-ISO pairs, altitude-only, malformed or
         // out-of-range values remain unknown rather than being guessed.
         foreach (JsonElement tags in new[] { format, video })
         {
@@ -232,8 +232,10 @@ public static class VideoPilotMetadataParser
     {
         latitude = longitude = default;
         if (string.IsNullOrWhiteSpace(input) || input.Length > 100) return false;
+        // Some cameras leave out leading zeros (#1078). That is accepted only with decimals:
+        // without them a value could also be degrees and minutes.
         Match match = Regex.Match(input.Trim(),
-            @"^([+-]\d{2}(?:\.\d+)?)([+-]\d{3}(?:\.\d+)?)(?:[+-]\d+(?:\.\d+)?)?/$",
+            @"^([+-](?:\d{1,2}\.\d+|\d{2}))([+-](?:\d{1,3}\.\d+|\d{3}))(?:[+-]\d+(?:\.\d+)?)?/$",
             RegexOptions.CultureInvariant);
         if (!match.Success ||
             !double.TryParse(match.Groups[1].Value,
@@ -243,7 +245,8 @@ public static class VideoPilotMetadataParser
                 NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture, out longitude) ||
             !double.IsFinite(latitude) || !double.IsFinite(longitude) ||
-            latitude is < -90 or > 90 || longitude is < -180 or > 180)
+            latitude is < -90 or > 90 || longitude is < -180 or > 180 ||
+            (latitude == 0 && longitude == 0))
             return false;
         return true;
     }

@@ -144,8 +144,36 @@ public sealed class VideoPilotParserTests
     }
 
     [Theory]
-    [InlineData("+91.0000+018.0000/")]
+    [InlineData("+59.3250+018.0650/", 59.325, 18.065)]
+    [InlineData("+59.3250+18.0650/", 59.325, 18.065)]
+    [InlineData("+9.5000+8.2500/", 9.5, 8.25)]
+    [InlineData("-3.1200-7.0650/", -3.12, -7.065)]
+    [InlineData("-33.1234-118.2500/", -33.1234, -118.25)]
+    [InlineData("+59.3250+18.0650+12.3/", 59.325, 18.065)]
+    [InlineData("+59.3250+18.0650-4/", 59.325, 18.065)]
+    [InlineData("+59+018/", 59, 18)]
+    public void Decimal_degrees_are_read_with_or_without_leading_zeros(
+        string coordinate, double latitude, double longitude)
+    {
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            format = new { tags = new { location = coordinate } }
+        });
+        VideoPilotMetadata result = VideoPilotMetadataParser.Parse(json);
+        Assert.Equal((latitude, longitude), (result.GpsLatitude, result.GpsLongitude));
+    }
+
+    [Theory]
+    [InlineData("+5930+1805/")]
+    [InlineData("+5930.5+1805.2/")]
+    [InlineData("+59+18/")]
+    [InlineData("+9+018/")]
+    [InlineData("+059.3250+18.0650/")]
+    [InlineData("+91.0000+18.0000/")]
     [InlineData("+59.0000+181.0000/")]
+    [InlineData("+0.0000+0.0000/")]
+    [InlineData("-00.0000+000.0000/")]
+    [InlineData("+91.0000+018.0000/")]
     [InlineData("+59.0000+018.0000")]
     [InlineData("59.0000,18.0000")]
     [InlineData("+5900.00+01800.00/")]
