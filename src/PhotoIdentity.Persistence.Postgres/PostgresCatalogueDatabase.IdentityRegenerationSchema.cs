@@ -87,7 +87,8 @@ public sealed partial class PostgresCatalogueDatabase
             new Migration(46, "human-approved-video-face-presence", VideoFacePresenceSchemaMigration),
             new Migration(47, "background-video-enrichment-failures", VideoEnrichmentSchemaMigration),
             new Migration(48, "video-frame-evidence-description", VideoFrameDescriptionSchemaMigration),
-            new Migration(49, "video-gps-check", VideoGpsCheckSchemaMigration)];
+            new Migration(49, "video-gps-check", VideoGpsCheckSchemaMigration),
+            new Migration(50, "video-face-closeup-digest", VideoFaceCloseupSchemaMigration)];
 
         // Keep historical runtime-owned extension DDL attached to the exact
         // v33 migration which originally introduced it; v34 is queue-only.

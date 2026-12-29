@@ -6,7 +6,8 @@ public sealed record SourceCopyPurgeRoots(
     string ArchiveAnalysisRoot,
     string? ReviewProxyRoot,
     string DetectorEvaluationRoot,
-    string? VideoPosterRoot = null)
+    string? VideoPosterRoot = null,
+    string? VideoCacheRoot = null)
 {
     /// <summary>
     /// Operator-owned video derivatives root. Null is accepted for photo-only
@@ -16,6 +17,11 @@ public sealed record SourceCopyPurgeRoots(
     public string? NormalizedVideoPosterRoot => string.IsNullOrWhiteSpace(VideoPosterRoot)
         ? null
         : Path.GetFullPath(VideoPosterRoot);
+
+    /// <summary>The video cache that holds saved face closeups (#1076).</summary>
+    public string? NormalizedVideoCacheRoot => string.IsNullOrWhiteSpace(VideoCacheRoot)
+        ? null
+        : Path.GetFullPath(VideoCacheRoot);
 
     public string NormalizedArchiveAnalysisRoot => Path.GetFullPath(ArchiveAnalysisRoot);
     public string? NormalizedReviewProxyRoot => string.IsNullOrWhiteSpace(ReviewProxyRoot)

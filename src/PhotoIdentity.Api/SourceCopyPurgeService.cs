@@ -220,7 +220,7 @@ public sealed class SourceCopyPurgeService
         string relative = Path.GetRelativePath(basePath, normalized).Replace('\\', '/');
         string[] parts = relative.Split('/');
         if (parts.Length != 4 || parts[0] != "video-posters" ||
-            parts[1] != "wi0151-sdr-still-v1" ||
+            parts[1] is not ("wi0151-sdr-still-v1" or "wi0211-proxy-still-v1") ||
             !Guid.TryParseExact(parts[2], "D", out Guid revision) ||
             parts[2] != revision.ToString("D") ||
             !System.Text.RegularExpressions.Regex.IsMatch(parts[3],

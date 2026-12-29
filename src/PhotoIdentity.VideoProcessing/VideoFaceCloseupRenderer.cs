@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using OpenCvSharp;
 using PhotoIdentity.Core.Imaging;
+using PhotoIdentity.Persistence.Postgres;
 
 namespace PhotoIdentity.VideoProcessing;
 
@@ -8,13 +9,14 @@ public sealed record VideoFaceCloseupBox(int X, int Y, int Width, int Height);
 public sealed record VideoFaceCloseupJpeg(byte[] Bytes, int Width, int Height);
 
 /// <summary>
-/// Cuts one face from a frame of the playable version (#1068). Boxes are stored as fractions
-/// of the upright frame the face was found in; the playable version is upright and only
-/// smaller, so they scale by the decoded frame's own size. No client-supplied geometry.
+/// Cuts one face, never enlarged, from the original's frame (#1076) or from a frame of the
+/// playable version (#1068). Boxes are stored as fractions of the upright frame the face was
+/// found in; the playable version is upright and only smaller, so they scale by the decoded
+/// frame's own size. No client-supplied geometry.
 /// </summary>
 public static class VideoFaceCloseupRenderer
 {
-    public const int MaximumEncodedBytes = 2 * 1024 * 1024;
+    public const int MaximumEncodedBytes = VideoFaceCloseupStore.MaximumBytes;
     private const int JpegQuality = 86;
 
     public static VideoFaceCloseupBox CalculateBox(
@@ -61,7 +63,7 @@ public static class VideoFaceCloseupRenderer
         double decoded = (double)frame.Size.Width / frame.Size.Height;
         if (!double.IsFinite(found) || found <= 0 || Math.Abs(decoded - found) / found > 0.03)
             throw new InvalidDataException(
-                "The playable version's proportions differ from the frame the face was found in.");
+                "The frame's proportions differ from the frame the face was found in.");
 
         VideoFaceCloseupBox box = CalculateBox(
             frame.Size.Width, frame.Size.Height, x, y, width, height);

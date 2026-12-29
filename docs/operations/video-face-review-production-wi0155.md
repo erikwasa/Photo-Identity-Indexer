@@ -2,7 +2,7 @@
 
 **Current state (#971):** Faces now run in the Archive run for local videos, and the review page is on whenever `VideoLibraryEnabled` is. `VideoFaceReviewEnabled` and `--max-frames` no longer exist: mentions of them below are historical. See the [handover](video-face-wi0155-handover.md#current-state-971).
 
-**Current state (#1068):** Every face on the review page shows its closeup straight away and can be decided at once. The "I can see this face clearly" checkbox and **Show face** are gone. Closeups come from `GET /api/videos/{revisionId}/face-review/{observationId}/closeup`, cut from the current, SHA-verified playable version with the FFmpeg configured for video processing. The original is never opened and nothing is stored. The native-crop route, `VideoFaceNativeCropEnabled`, the `VideoFaceNativeCrop` settings and the browser's visual-evidence gate no longer exist. Sections below that describe them are historical; do not follow their steps.
+**Current state (#1068, #1076):** Every face on the review page shows its closeup straight away and can be decided at once. The "I can see this face clearly" checkbox and **Show face** are gone. Closeups come from `GET /api/videos/{revisionId}/face-review/{observationId}/closeup`, which serves the closeup saved from the original's full-size frame when the face was found (#1076). Without a saved one it cuts a closeup from the current, SHA-verified playable version with the FFmpeg configured for video processing. The page never opens the original. The native-crop route, `VideoFaceNativeCropEnabled`, the `VideoFaceNativeCrop` settings and the browser's visual-evidence gate no longer exist. Sections below that describe them are historical; do not follow their steps.
 
 **Current state (#1055):** Confirming a person for a video face tags that person on the video in the same transaction. There is no separate approval step, setting, checkbox or presence route. If the person is already tagged (by hand or by another face), no duplicate is created. Changing the decision (another person, Unknown face, Not a face, Cannot tell, Clear decision) removes the tag only when this face added it, no other confirmed face of the video still supports it, and nobody has edited the tag since. A hand-added tag is never removed. Only faces from a succeeded, source-attested FaceEvidence job on a planned frame can be confirmed; a stale revision or an excluded video is refused with nothing written. The v46 sections below describe the earlier two-step flow and are historical.
 
@@ -543,7 +543,7 @@ remain outstanding.
 
 ## 2026-11-20 — Source-attested native face crop delivery (separate opt-in PR)
 
-**Historical: removed in #1068.** Closeups now come from the playable version.
+**Historical: removed in #1068.** Closeups are now saved when faces are found (#1076), or cut from the playable version.
 
 **Purpose:** remove the #849 persisted-review UI's reliance on a proxy-only
 visual cue without re-running a face-discovery experiment, storing images,

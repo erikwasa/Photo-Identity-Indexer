@@ -106,14 +106,23 @@ public sealed partial class VideoArchiveProcessingService
         Guid job = await new PostgresVideoProcessingJobRepository(database)
             .EnqueueAsync(identity, FaceJobBudget, admission, token);
 
+        var closeups = new VideoFaceCloseupStore(database, VideoProcessingPaths.CacheRoot(configuration));
         string scratch = PrepareFaceScratch();
         var producer = new VideoFaceNativeEvidenceProducer(database,
             new VideoFaceNativeProducerOptions(
                 scratch, ffmpeg, ffmpegHash, models.Manifests, models.Directory));
-        VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
-            .RunOneAsync(FaceJobBudget,
-                new VideoFaceEvidenceWorkerAdapter(database, producer),
-                selectedJobId: job, requireArchiveCoverage: true, token: token);
+        VideoWorkerCycleResult result;
+        try
+        {
+            result = await new VideoWorkerAttemptCoordinator(database)
+                .RunOneAsync(FaceJobBudget,
+                    new VideoFaceEvidenceWorkerAdapter(database, producer, closeups),
+                    selectedJobId: job, requireArchiveCoverage: true, token: token);
+        }
+        finally
+        {
+            await DeleteUnreferencedCloseupsAsync();
+        }
         if (result.Failure is not null)
             Volatile.Write(ref _lastAttemptFailure,
                 VideoAttemptFailureDiagnostics.Sanitize(result.Failure));

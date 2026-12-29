@@ -248,19 +248,23 @@ public sealed partial class VideoArchiveProcessingService(
             }
             if (candidate is null && discovery == VideoDiscoveryOutcome.None)
             {
+                // Faces found before closeups were saved: cut them now (#1076).
+                (bool found, string? filledIn) = await TryAddNextCloseupsAsync(
+                    coverage, ffmpeg, ffmpegHash, token);
                 // Inspected before GPS was read correctly: read it once more (#1078).
-                (bool found, string? gps) = await TryReadNextGpsAsync(coverage, token);
-                if (found && gps is null)
+                if (!found) (found, filledIn) = await TryReadNextGpsAsync(coverage, token);
+                if (found && filledIn is null)
                     return false; // The original could not be made local; the result says why.
-                if (gps is not null)
+                if (filledIn is not null)
                 {
-                    Volatile.Write(ref _lastResult, gps);
-                    Volatile.Write(ref _lastActivityResult, gps);
+                    Volatile.Write(ref _lastResult, filledIn);
+                    Volatile.Write(ref _lastActivityResult, filledIn);
                     return true;
                 }
             }
             if (candidate is null)
             {
+                await DeleteUnreferencedCloseupsAsync();
                 // Release previously managed, no-longer-needed video
                 // originals even when there is no new job this cycle.
                 // A bounded, operator-initiated sweep closes the
@@ -714,7 +718,7 @@ public sealed partial class VideoArchiveProcessingService(
     }
 
     /// <summary>
-    /// How many videos still need inspection, a playable version, faces or a GPS check and are online-only.
+    /// How many videos still need inspection, a playable version, faces, closeups or a GPS check and are online-only.
     /// Live file attributes only; nothing is opened or downloaded (#1067).
     /// </summary>
     private async Task<int> CountOnlineOnlyLeftAsync(
@@ -730,6 +734,7 @@ public sealed partial class VideoArchiveProcessingService(
             .. await ReadPendingAsync(toolSha256, sdrPresetVersion,
                 fullRangePresetVersion, hlgPresetVersion, token),
             .. await ReadFaceCandidatesAsync(database, toolSha256, token),
+            .. await ReadCloseupCandidatesAsync(token),
             .. await ReadGpsCandidatesAsync(token),
         ];
         foreach (VideoArchiveCandidate candidate in candidates)

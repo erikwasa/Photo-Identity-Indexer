@@ -801,6 +801,10 @@ public sealed class VideoFaceLeasedPublicationTests
     {
         string admin = PostgresTestDatabaseLease.AdminConnectionString;
         string name = "photoidentity_face_archive_" + Guid.NewGuid().ToString("N");
+        string cache = Directory.CreateTempSubdirectory("photoidentity-1076-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(cache, VideoDerivativeFilePublisher.CacheMarker),
+            VideoDerivativeFilePublisher.CacheMarkerContents);
+        string[] CloseupFiles() => Directory.GetFiles(cache, "*.jpg", SearchOption.AllDirectories);
 
         await using NpgsqlConnection administrator = new(
             new NpgsqlConnectionStringBuilder(admin) { Pooling = false }.ConnectionString);
@@ -845,7 +849,14 @@ public sealed class VideoFaceLeasedPublicationTests
             var candidate = new VideoProcessingCandidate(
                 true, false, true, true, 4000, 16000, 1);
             var queue = new PostgresVideoProcessingJobRepository(database);
-            var review = new PostgresVideoFaceReviewRepository(database, TimeProvider.System);
+            var closeups = new VideoFaceCloseupStore(database, cache);
+            byte[] jpeg = [.. Enumerable.Range(0, 200).Select(value => (byte)value)];
+            VideoFaceEmbeddingPublication WithCloseup(AssetRevisionId revision) =>
+                Evidence(revision) with
+                {
+                    Observations = [Evidence(revision).Observations[0] with { Closeup = jpeg }],
+                };
+            var review = new PostgresVideoFaceReviewRepository(database, TimeProvider.System, closeups);
             var publisher = new PostgresVideoFaceMatchPublisher(
                 new PostgresIdentityMatchRegenerationScorer(database), review);
             Task<Guid> EnqueueAsync(Guid video) => queue.EnqueueAsync(
@@ -867,7 +878,7 @@ public sealed class VideoFaceLeasedPublicationTests
             AssetRevisionId first = AssetRevisionId.From(videoId);
             var adapter = new VideoFaceEvidenceWorkerAdapter(database,
                 new SyntheticProducer((_, _) =>
-                    Task.FromResult<VideoFaceEmbeddingPublication?>(Evidence(first))));
+                    Task.FromResult<VideoFaceEmbeddingPublication?>(WithCloseup(first))), closeups);
             VideoWorkerCycleResult result = await new VideoWorkerAttemptCoordinator(database)
                 .RunOneAsync(budget, adapter, selectedJobId: firstJob,
                     requireArchiveCoverage: true);
@@ -883,10 +894,14 @@ public sealed class VideoFaceLeasedPublicationTests
                 Assert.Single(stored.Observations).Suggestions);
             Assert.Equal(person.ToString("D"), lead.PersonId);
             Assert.InRange(lead.Similarity, .999, 1.001);
+            // The closeup is saved together with its face (#1076).
+            Guid firstFace = Guid.Parse(stored.Observations[0].Id);
+            Assert.Equal(jpeg, await closeups.ReadAsync(first, firstFace));
+            string kept = Assert.Single(CloseupFiles());
 
             // Negative cases at the face save, on one live Archive lease.
             AssetRevisionId second = AssetRevisionId.From(secondVideo);
-            VideoFaceEmbeddingPublication proposal = Evidence(second);
+            VideoFaceEmbeddingPublication proposal = WithCloseup(second);
             VideoProcessingJobLease lease = Assert.IsType<VideoProcessingJobLease>(
                 await queue.TryClaimNextAsync(budget, photoWorkActive: false,
                     selectedJobId: secondJob, requireArchiveCoverage: true,
@@ -901,6 +916,8 @@ public sealed class VideoFaceLeasedPublicationTests
                 if (undo is not null) await ExecuteAsync(database, undo, ids);
                 Assert.Null(await review.GetCurrentAsync(second));
                 Assert.Equal("running", (await queue.GetAsync(secondJob))?.Status);
+                await closeups.DeleteUnreferencedAsync();
+                Assert.Equal([kept], CloseupFiles());
             }
 
             const string NoSelection = """
@@ -938,8 +955,18 @@ public sealed class VideoFaceLeasedPublicationTests
                 VALUES (@job,'running','{}',now());
                 """, "DELETE FROM processing_runs WHERE id=@job;");
 
+            // Other source bytes than catalogued.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => publisher.TryPublishLeasedAsync(
+                lease, proposal with { SourceSha256 = new string('9', 64) }));
+            // A closeup that can't be saved: no faces either.
+            await Assert.ThrowsAsync<InvalidDataException>(() => publisher.TryPublishLeasedAsync(
+                lease, proposal with { Observations = [proposal.Observations[0] with { Closeup = [1] }] }));
+            Assert.Null(await review.GetCurrentAsync(second));
+            Assert.Equal([kept], CloseupFiles());
+
             // With every change undone, the same lease saves its faces.
             Assert.NotNull(await publisher.TryPublishLeasedAsync(lease, proposal));
+            Assert.Equal(2, CloseupFiles().Length);
             Assert.Equal("succeeded", (await queue.GetAsync(secondJob))?.Status);
             Assert.Single(Assert.IsType<VideoFaceReviewBatch>(
                 await review.GetCurrentAsync(second)).Observations);
@@ -949,6 +976,7 @@ public sealed class VideoFaceLeasedPublicationTests
             await using NpgsqlCommand drop = administrator.CreateCommand();
             drop.CommandText = $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE);";
             await drop.ExecuteNonQueryAsync();
+            Directory.Delete(cache, recursive: true);
         }
     }
 

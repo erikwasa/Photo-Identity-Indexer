@@ -74,6 +74,14 @@ Place enrichment sends photo coordinates to a third party, GeoNames.
 
 See [Windows package](../operations/windows-package.md) for the settings.
 
+## Saved video face closeups
+
+Since #1076 the video faces step stores one JPEG closeup of each face to review. They are sensitive biometric data.
+
+- They are stored only in the private local video cache (`video-face-closeups/<revision>/<face>.jpg`). The app refuses a cache folder that overlaps a source folder. The catalogue holds only their SHA-256 digest.
+- They are served only to the video's Faces page, with `no-store`, after the revision, exclusion and digest are checked. They are never sent anywhere.
+- Excluding a video stops serving them at once, and the purge deletes them. Closeups of a replaced revision or a failed attempt are deleted at the next video step.
+
 ## Source-copy privacy exclusion
 
 ADR-0008 defines **Exclude from Photo Identity** as a source-copy privacy boundary rather than a normal visibility filter.

@@ -45,6 +45,16 @@ public sealed class VideoHlgGeneratedClipTests(ITestOutputHelper output) : IDisp
     }
 
     [Fact]
+    public async Task Hlg_closeup_is_cut_from_the_tone_mapped_native_frame()
+    {
+        if (!Available()) return;
+        string clip = await GenerateHlgAsync("closeup-hlg.mp4", "1280x720", 2, "arib-std-b67");
+        await VideoFaceGeneratedClipTests.AssertNativeCloseupAsync(Ffmpeg!, _scratch, clip, 2_000,
+            toneMapHlg: true, upright: false, new(.25, .25, .2, .3));
+        AssertScratchEmpty();
+    }
+
+    [Fact]
     public async Task Unmarked_8_bit_clip_gets_a_bt709_proxy_and_face_frames()
     {
         if (!Available()) return;

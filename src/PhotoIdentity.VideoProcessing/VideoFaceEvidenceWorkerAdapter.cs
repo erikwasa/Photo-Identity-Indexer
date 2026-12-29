@@ -21,10 +21,12 @@ public interface IVideoFaceEmbeddingProducer
 /// Used by the Archive run and the selected one-shot CLI.
 /// No HTTP inference route.
 /// No photo identity or video-person assignments are made.
+/// With a closeup store, each face's closeup is saved in the same transaction (#1076).
 /// </summary>
 public sealed class VideoFaceEvidenceWorkerAdapter(
     PostgresCatalogueDatabase database,
-    IVideoFaceEmbeddingProducer producer)
+    IVideoFaceEmbeddingProducer producer,
+    VideoFaceCloseupStore? closeups = null)
     : IVideoPublishedDerivativeAdapter
 {
     public string? RequiredDerivativeKind => VideoFaceEvidenceLeaseIdentity.Kind;
@@ -81,7 +83,8 @@ public sealed class VideoFaceEvidenceWorkerAdapter(
             try
             {
                 var scorer = new PostgresIdentityMatchRegenerationScorer(database);
-                var review = new PostgresVideoFaceReviewRepository(database, TimeProvider.System);
+                var review = new PostgresVideoFaceReviewRepository(
+                    database, TimeProvider.System, closeups);
                 var publisher = new PostgresVideoFaceMatchPublisher(scorer, review);
                 published = await publisher.TryPublishLeasedAsync(lease, evidence, work.Token);
             }

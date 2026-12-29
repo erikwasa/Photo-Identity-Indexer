@@ -101,7 +101,8 @@ public sealed class ArchiveAdvancementHostedService : BackgroundService
                 operatorConfiguration.OutputRoot,
                 proxyConfiguration.RootPath,
                 detectorEvaluationRoot,
-                videoPosterRoot),
+                videoPosterRoot,
+                VideoProcessingPaths.CacheRoot(configuration)),
             new SourceCopyPurgeFileSystem(),
             timeProvider);
     }

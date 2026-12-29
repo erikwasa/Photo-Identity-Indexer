@@ -10,12 +10,13 @@ using PhotoIdentity.Persistence.Postgres;
 using PhotoIdentity.Source.OneDriveSync;
 using PhotoIdentity.Testing.Postgres;
 using PhotoIdentity.Video;
+using PhotoIdentity.VideoProcessing;
 using Xunit;
 
 namespace PhotoIdentity_Integration_Tests;
 
 /// <summary>
-/// #1067, #1078: the real Advance archive video step on generated clips and a disposable PostgreSQL
+/// #1067, #1076, #1078: the real Advance archive video step on generated clips and a disposable PostgreSQL
 /// catalogue. No real media and no OneDrive: the Windows Offline attribute stands in for an
 /// online-only placeholder, and a fake platform sets and clears it. Needs
 /// PHOTOIDENTITY_TEST_FFMPEG (with ffprobe.exe next to it) and
@@ -166,6 +167,7 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         await SeedAsync("excluded.mp4", playable: true);
         await ExcludeAsync("excluded.mp4");
         await SeedAsync("stale.mp4", playable: true);
+        await SeedFaceAsync("stale.mp4");
         // The newest revision is an unsupported file, so the older one is stale.
         await ExecuteAsync("""
             WITH newer AS (
@@ -342,6 +344,105 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         Assert.Equal((59.325, true), await GpsAsync("local.mp4"));
         Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
         Assert.Equal(1, _platform.Downloads);
+    }
+
+    [Fact]
+    public async Task Closeups_of_faces_found_earlier_are_saved_once_and_nothing_else_changes()
+    {
+        if (!await StartAsync()) return;
+        string path = await SeedAsync("faces.mp4", playable: true, facesDone: true);
+        (Guid revision, Guid face) = await SeedFaceAsync("faces.mp4");
+        VideoArchiveProcessingService off = Service(includeOnlineOnly: false);
+        Assert.False(await off.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal(("online-only-left", 1, 0), (off.LastResult, off.OnlineOnlyLeft, _platform.Downloads));
+
+        VideoArchiveProcessingService service = Service();
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+
+        Assert.Equal("video-closeups-saved", service.LastResult);
+        Assert.Equal((1, 1), (_platform.Downloads, _platform.Releases));
+        Assert.True(IsOnlineOnly(path));
+        byte[]? closeup = await Closeups().ReadAsync(AssetRevisionId.From(revision), face);
+        // An 80x120 face with a margin of 24, at the original's own size.
+        Assert.Equal(new(128, 168), VideoFaceNativeFrameProfile.ReadBoundedJpegSize(closeup));
+        Assert.Equal(1L, await CountAsync("SELECT count(*) FROM video_face_observations"));
+        Assert.Equal(1L, await CountAsync(
+            "SELECT count(*) FROM video_face_review_actions WHERE decision = 'cannot-tell'"));
+        Assert.Equal(0L, await CountAsync("SELECT count(*) FROM video_person_actions"));
+        Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal(("no-eligible-video", 1), (service.LastResult, _platform.Downloads));
+    }
+
+    [Fact]
+    public async Task Failed_closeups_save_nothing_and_other_videos_go_on()
+    {
+        if (!await StartAsync()) return;
+        string changed = await SeedAsync("changed.mp4", playable: true, onlineOnly: false, facesDone: true);
+        await SeedFaceAsync("changed.mp4");
+        await using (FileStream file = new(changed, FileMode.Append)) file.WriteByte(1);
+        await SeedAsync("other-frame.mp4", playable: true, onlineOnly: false, facesDone: true);
+        await SeedFaceAsync("other-frame.mp4", frameWidth: 640);
+        await SeedAsync("good.mp4", playable: true, onlineOnly: false, facesDone: true);
+        (Guid good, _) = await SeedFaceAsync("good.mp4");
+        // Left by an attempt that was cut short.
+        string leftover = VideoFaceCloseupStore.FilePath(
+            Path.Combine(_work, "cache"), Guid.NewGuid(), Guid.NewGuid());
+        Directory.CreateDirectory(Path.GetDirectoryName(leftover)!);
+        await File.WriteAllBytesAsync(leftover, new byte[200]);
+        VideoArchiveProcessingService service = Service();
+
+        List<string> results = [];
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+            results.Add(service.LastResult);
+        }
+
+        Assert.Equal(["video-closeups-failed", "video-closeups-failed", "video-closeups-saved"], results.Order());
+        Assert.Equal(1L, await CountAsync(
+            "SELECT count(*) FROM video_face_observations WHERE closeup_sha256 IS NOT NULL"));
+        string folder = Assert.Single(Directory.GetDirectories(
+            Path.Combine(_work, "cache", VideoFaceCloseupStore.FolderName)));
+        Assert.Equal(good.ToString("D"), Path.GetFileName(folder));
+        Assert.Single(Directory.GetFiles(folder));
+        Assert.Equal([VideoFrameEvidenceScratchGuard.MarkerName], Directory.EnumerateFileSystemEntries(
+            Path.Combine(Path.GetTempPath(), VideoArchiveProcessingService.CloseupScratchName)).Select(Path.GetFileName));
+    }
+
+    private VideoFaceCloseupStore Closeups() => new(_database, Path.Combine(_work, "cache"));
+
+    /// <summary>One decided face, found before closeups were saved.</summary>
+    private async Task<(Guid Revision, Guid Face)> SeedFaceAsync(string name, int frameWidth = 320)
+    {
+        Guid face = Guid.NewGuid();
+        await ExecuteAsync("""
+            WITH batch AS (
+                INSERT INTO video_face_evidence_batches(id, asset_revision_id, source_sha256,
+                    payload_sha256, producer_version, detector_model_id, detector_model_hash,
+                    sface_model_id, sface_model_hash, alignment_protocol, observation_count, created_at_utc)
+                SELECT gen_random_uuid(), revision.id, revision.content_sha256, repeat('2', 64), 'synthetic',
+                       'synthetic', repeat('3', 64), 'synthetic', repeat('4', 64), 'synthetic', 1, @now
+                FROM asset_revisions revision JOIN assets asset ON asset.id = revision.asset_id
+                WHERE asset.source_key = @key RETURNING id)
+            INSERT INTO video_face_observations(id, batch_id, frame_ordinal, timestamp_ms, face_ordinal,
+                frame_width, frame_height, face_x, face_y, face_width, face_height)
+            SELECT @face, id, 0, 1000, 0, @width, 240, .25, .25, .25, .5 FROM batch;
+            INSERT INTO video_face_review_actions(observation_id, decision, actor, created_at_utc)
+            VALUES (@face, 'cannot-tell', 'synthetic', @now);
+            """, command =>
+        {
+            command.Parameters.AddWithValue("key", "videos/" + name);
+            command.Parameters.AddWithValue("face", face);
+            command.Parameters.AddWithValue("width", frameWidth);
+        });
+        await using NpgsqlConnection connection = await _database.OpenConnectionAsync();
+        await using NpgsqlCommand query = connection.CreateCommand();
+        query.CommandText = """
+            SELECT batch.asset_revision_id FROM video_face_evidence_batches batch
+            JOIN video_face_observations face ON face.batch_id = batch.id WHERE face.id = @face;
+            """;
+        query.Parameters.AddWithValue("face", face);
+        return ((Guid)(await query.ExecuteScalarAsync())!, face);
     }
 
     private VideoArchiveProcessingService Service(bool includeOnlineOnly = true)
