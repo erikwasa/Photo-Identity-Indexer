@@ -916,7 +916,7 @@ public sealed class VideoFaceLeasedPublicationTests
                 if (undo is not null) await ExecuteAsync(database, undo, ids);
                 Assert.Null(await review.GetCurrentAsync(second));
                 Assert.Equal("running", (await queue.GetAsync(secondJob))?.Status);
-                await closeups.DeleteUnreferencedAsync();
+                await closeups.ReconcileAsync();
                 Assert.Equal([kept], CloseupFiles());
             }
 

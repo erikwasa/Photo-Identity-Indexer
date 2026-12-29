@@ -10,7 +10,8 @@ using PhotoIdentity.VideoProcessing;
 namespace PhotoIdentity.Api;
 
 /// <summary>
-/// Saves closeups for videos whose faces were found before closeups were stored (#1076). Uses
+/// Saves closeups for faces without one (#1076): found before closeups were stored, or the
+/// file is gone. Uses
 /// the stored frame times and boxes: nothing is detected again, so face ids, decisions, tags
 /// and suggestions stay as they are.
 /// </summary>
@@ -78,22 +79,22 @@ public sealed partial class VideoArchiveProcessingService
         }
         finally
         {
-            await DeleteUnreferencedCloseupsAsync();
+            await ReconcileCloseupsAsync();
         }
     }
 
     /// <summary>Also runs after a pause, so it does not use the advance's own token.</summary>
-    private async Task DeleteUnreferencedCloseupsAsync()
+    private async Task ReconcileCloseupsAsync()
     {
         try
         {
             using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
             await new VideoFaceCloseupStore(database, VideoProcessingPaths.CacheRoot(configuration))
-                .DeleteUnreferencedAsync(timeout.Token);
+                .ReconcileAsync(timeout.Token);
         }
         catch (Exception)
         {
-            logger.LogWarning("Unused video face closeups could not be removed; the next video step tries again.");
+            logger.LogWarning("Saved video face closeups could not be checked; the next video step tries again.");
         }
     }
 

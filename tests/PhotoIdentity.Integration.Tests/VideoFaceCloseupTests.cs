@@ -168,10 +168,22 @@ public sealed class VideoFaceCloseupTests : IAsyncDisposable
         Assert.Null(await GetAsync(stale, app));
         await Assert.ThrowsAsync<InvalidOperationException>(() => AddAsync(excluded));
         await Assert.ThrowsAsync<InvalidOperationException>(() => AddAsync(stale));
-        Assert.Equal(2, await store.DeleteUnreferencedAsync());
+        Assert.Equal(2, await store.ReconcileAsync());
         Assert.False(File.Exists(PathOf(excluded)));
         Assert.False(File.Exists(PathOf(stale)));
         Assert.Equal(saved, await GetAsync(good, app));
+
+        // The earlier version becomes current again: its deleted closeup is made again.
+        await ExecuteAsync(database,
+            "UPDATE asset_revisions SET observed_at_utc = observed_at_utc + interval '2 hours' WHERE id = @id;",
+            stale.Revision);
+        Assert.Equal(0, await store.ReconcileAsync());
+        VideoFacesWithoutCloseup? again =
+            await repository.ReadFacesWithoutCloseupAsync(AssetRevisionId.From(stale.Revision));
+        Assert.Equal(stale.Face, Assert.Single(again!.Faces).Id);
+        Assert.Null(await repository.ReadFacesWithoutCloseupAsync(AssetRevisionId.From(good.Revision)));
+        await AddAsync(stale);
+        Assert.Equal(saved, await GetAsync(stale, app));
         Assert.False(Directory.Exists(SourceRoot));
     }
 

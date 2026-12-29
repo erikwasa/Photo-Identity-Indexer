@@ -22,7 +22,7 @@ public sealed class VideoFaceCloseupStore(PostgresCatalogueDatabase database, st
     /// <summary>
     /// Writes the files and their digests in the caller's transaction, which must hold the
     /// source lock. Without a commit the files stay unreferenced until
-    /// <see cref="DeleteUnreferencedAsync"/>.
+    /// <see cref="ReconcileAsync"/>.
     /// </summary>
     internal async Task SaveAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         AssetRevisionId revision, IReadOnlyDictionary<Guid, byte[]> closeups, CancellationToken token)
@@ -79,25 +79,36 @@ public sealed class VideoFaceCloseupStore(PostgresCatalogueDatabase database, st
 
     /// <summary>
     /// Deletes closeups that no face of a current, included video refers to: left by a failed or
-    /// interrupted attempt, an exclusion or a replaced revision. Must not run during a save.
+    /// interrupted attempt, an exclusion or a replaced revision. Also forgets the digest of a
+    /// saved closeup whose file is gone, so that it is made again: an earlier version of a video
+    /// can become current after its files were deleted here. Must not run during a save.
     /// </summary>
-    public async Task<int> DeleteUnreferencedAsync(CancellationToken token = default)
+    public async Task<int> ReconcileAsync(CancellationToken token = default)
     {
         string root = await VideoDerivativeCacheGuard.ValidateAsync(database, cacheRoot, token);
         string folder = Path.Combine(root, FolderName);
-        if (!Directory.Exists(folder)) return 0;
-        VideoDerivativeCacheGuard.AssertNoLinks(folder);
-
-        HashSet<string> referenced = new(StringComparer.OrdinalIgnoreCase);
-        await using (NpgsqlConnection connection = await database.OpenConnectionAsync(token))
+        Dictionary<string, Guid> referenced = new(StringComparer.OrdinalIgnoreCase);
+        await using NpgsqlConnection connection = await database.OpenConnectionAsync(token);
         await using (NpgsqlCommand query = connection.CreateCommand())
         {
             query.CommandText = SavedFaces("r.id, face.id") + ";";
             await using NpgsqlDataReader reader = await query.ExecuteReaderAsync(token);
             while (await reader.ReadAsync(token))
-                referenced.Add(FilePath(root, reader.GetGuid(0), reader.GetGuid(1)));
+                referenced.Add(FilePath(root, reader.GetGuid(0), reader.GetGuid(1)), reader.GetGuid(1));
         }
 
+        Guid[] missing = [.. referenced.Where(face => !File.Exists(face.Key)).Select(face => face.Value)];
+        if (missing.Length > 0)
+        {
+            await using NpgsqlCommand forget = connection.CreateCommand();
+            forget.CommandText =
+                "UPDATE video_face_observations SET closeup_sha256=NULL WHERE id=ANY(@missing);";
+            forget.Parameters.AddWithValue("missing", missing);
+            await forget.ExecuteNonQueryAsync(token);
+        }
+
+        if (!Directory.Exists(folder)) return 0;
+        VideoDerivativeCacheGuard.AssertNoLinks(folder);
         int deleted = 0;
         foreach (string revision in Directory.EnumerateDirectories(folder))
         {
@@ -107,7 +118,7 @@ public sealed class VideoFaceCloseupStore(PostgresCatalogueDatabase database, st
                 continue;
             foreach (string file in Directory.EnumerateFiles(revision, "*.jpg"))
             {
-                if (referenced.Contains(file) ||
+                if (referenced.ContainsKey(file) ||
                     !Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out _))
                     continue;
                 File.Delete(file);

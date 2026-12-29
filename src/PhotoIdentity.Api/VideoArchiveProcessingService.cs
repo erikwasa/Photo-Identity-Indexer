@@ -248,7 +248,8 @@ public sealed partial class VideoArchiveProcessingService(
             }
             if (candidate is null && discovery == VideoDiscoveryOutcome.None)
             {
-                // Faces found before closeups were saved: cut them now (#1076).
+                // Faces without a saved closeup, or whose file is gone: cut them now (#1076).
+                await ReconcileCloseupsAsync();
                 (bool found, string? filledIn) = await TryAddNextCloseupsAsync(
                     coverage, ffmpeg, ffmpegHash, token);
                 // Inspected before GPS was read correctly: read it once more (#1078).
@@ -264,7 +265,6 @@ public sealed partial class VideoArchiveProcessingService(
             }
             if (candidate is null)
             {
-                await DeleteUnreferencedCloseupsAsync();
                 // Release previously managed, no-longer-needed video
                 // originals even when there is no new job this cycle.
                 // A bounded, operator-initiated sweep closes the

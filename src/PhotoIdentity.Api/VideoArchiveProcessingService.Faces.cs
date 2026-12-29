@@ -121,7 +121,7 @@ public sealed partial class VideoArchiveProcessingService
         }
         finally
         {
-            await DeleteUnreferencedCloseupsAsync();
+            await ReconcileCloseupsAsync();
         }
         if (result.Failure is not null)
             Volatile.Write(ref _lastAttemptFailure,

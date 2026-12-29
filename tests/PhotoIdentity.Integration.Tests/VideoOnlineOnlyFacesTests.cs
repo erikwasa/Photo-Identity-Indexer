@@ -371,6 +371,16 @@ public sealed class VideoOnlineOnlyFacesTests : IAsyncDisposable
         Assert.Equal(0L, await CountAsync("SELECT count(*) FROM video_person_actions"));
         Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
         Assert.Equal(("no-eligible-video", 1), (service.LastResult, _platform.Downloads));
+
+        // A closeup whose file is gone is made again, also when it was the only one.
+        Directory.Delete(Path.Combine(_work, "cache", VideoFaceCloseupStore.FolderName), recursive: true);
+        Assert.False(await off.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal(("online-only-left", 1, 1), (off.LastResult, off.OnlineOnlyLeft, _platform.Downloads));
+        Assert.True(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal("video-closeups-saved", service.LastResult);
+        Assert.Equal(closeup, await Closeups().ReadAsync(AssetRevisionId.From(revision), face));
+        Assert.False(await service.AdvanceOnceAsync(_coverage, CancellationToken.None));
+        Assert.Equal(("no-eligible-video", 2), (service.LastResult, _platform.Downloads));
     }
 
     [Fact]
